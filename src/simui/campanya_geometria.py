@@ -1,0 +1,113 @@
+"""DIBUIX (coordinador, 29-11): la geometria de la caixa 10A (reflectors i barres) com a cossos, per DIBUIXAR-la.
+
+La UI no calcula res: els cossos (posició, mides, ordre i noms) surten de `neudet.disseny.caixa_10a`
+(`cossos_reflectors`, `cossos_barres`) — els mateixos que neudet munta a Geant4 i OpenMC. Aquí només es crida neudet i
+es passa el resultat a la pàgina. Si una dada no hi és o neudet la refusa, el motiu de neudet surt tal com és (mai
+s'inventa una barra, un reflector ni una mida de bloc).
+
+`simphy` no pot dibuixar-ho: el `.dat` no porta ni reflectors ni barres, i `Candidat.to_dat` es nega a escriure'n
+un amb forat quadrat o extres 10A («usa el camí GDML»). Per això el dibuix és d'aquí, amb els cossos de neudet.
+"""
+from __future__ import annotations
+
+import importlib
+from typing import Any, Dict, List, Optional
+
+from simphy.mcgen import design as DES
+
+
+def _caixa():
+    """El mòdul `caixa_10a` de neudet (de `NEUDET_ROOT`). Si no es pot importar, el motiu de neudet."""
+    DES._neudet()                                           # comprova que neudet és el que corre
+    return importlib.import_module("neudet.disseny.caixa_10a")
+
+
+def _mides_cub(bloc: Dict[str, Any]) -> Optional[List[float]]:
+    m = bloc.get("mides_cm") if isinstance(bloc, dict) else None
+    if (isinstance(m, (list, tuple)) and len(m) == 3
+            and all(isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 for v in m)):
+        return [float(v) for v in m]
+    return None
+
+
+def _info_reflectors(r) -> Dict[str, Any]:
+    return {"material": r.material, "densitat_gcm3": r.densitat_gcm3, "gruix_cm": r.gruix_cm, "llarg_cm": r.llarg_cm,
+            "descobert_davant_cm": r.descobert_davant_cm, "davant": r.davant, "cares": list(r.cares), "font": r.font}
+
+
+def _info_barres(b) -> Dict[str, Any]:
+    return {"material": b.material, "densitat_gcm3": b.densitat_gcm3, "radi_cm": b.radi_cm, "alzada_cm": b.alzada_cm,
+            "n": len(b.posicions_cm), "font": b.font}
+
+
+def _de_objectes(c, refl, barres, mides: Optional[List[float]], forma: str = "cub") -> Dict[str, Any]:
+    """Els cossos de neudet per a uns reflectors i unes barres ja validats (objectes `Reflectors`/`Barres`)."""
+    out: Dict[str, Any] = {"reflectors": [], "barres": [], "reflectors_info": None, "barres_info": None, "errors": []}
+    if refl is None and barres is None:
+        return out
+    if forma != "cub":
+        out["errors"].append(f"domini.bloc: reflectors/barres només amb bloc cub (forma {forma}) — neudet, caixa_10a.py")
+        return out
+    if mides is None:
+        out["errors"].append("domini.bloc.mides_cm: calen les tres mides del bloc (> 0) per situar reflectors i barres; "
+                             "no tenen valor per defecte (§22)")
+        return out
+    if refl is not None:
+        out["reflectors"] = c.cossos_reflectors(refl, mides)
+        out["reflectors_info"] = _info_reflectors(refl)
+    if barres is not None:
+        out["barres"] = c.cossos_barres(barres)
+        out["barres_info"] = _info_barres(barres)
+    return out
+
+
+def geometria_10a(bloc: Dict[str, Any]) -> Dict[str, Any]:
+    """Els cossos dels reflectors i de les barres de `domini.bloc` (el dict del formulari), tal com els dona neudet.
+
+    Retorna `{reflectors: [cos], barres: [cos], reflectors_info, barres_info, errors: [motiu]}`; cada cos és el de
+    neudet (`nom`, `material`, `forma`, `pos_cm` = centre, `mides_cm` | `radi_cm` + `alzada_cm`). Amb una part invàlida,
+    surt el motiu de neudet a `errors` (sense dibuix d'aquesta part) i l'altra part es dibuixa igualment."""
+    if not isinstance(bloc, dict):
+        raise ValueError("geometria: cal el bloc (domini.bloc)")
+    refl_y, barr_y = bloc.get("reflectors"), bloc.get("barres")
+    out: Dict[str, Any] = {"reflectors": [], "barres": [], "reflectors_info": None, "barres_info": None, "errors": []}
+    if refl_y is None and barr_y is None:
+        return out
+    try:
+        c = _caixa()
+    except DES.DesignError as exc:
+        raise ValueError(str(exc)) from None
+    refl = barres = None
+    if refl_y is not None:
+        try:
+            refl = c.reflectors_del_yaml(refl_y)
+        except ValueError as exc:
+            out["errors"].append(str(exc))
+    if barr_y is not None:
+        try:
+            barres = c.barres_del_yaml(barr_y)
+        except ValueError as exc:
+            out["errors"].append(str(exc))
+    if refl is None and barres is None:
+        return out
+    r = _de_objectes(c, refl, barres, _mides_cub(bloc), str(bloc.get("forma") or "cub"))
+    r["errors"] = out["errors"] + r["errors"]
+    return r
+
+
+def geometria_de_candidat(cand) -> Dict[str, Any]:
+    """Tot el que cal per dibuixar un candidat de neudet que no té `.dat` (forat quadrat o extres 10A): el bloc, el forat,
+    els tubs i els cossos dels reflectors i de les barres (`cand.bloc`). Només en llegeix; no hi calcula res."""
+    b = cand.bloc
+    c = _caixa()
+    g = _de_objectes(c, b.reflectors, b.barres, [float(v) for v in b.mides_cm] if b.mides_cm else None, b.forma)
+    if b.forat_quadrat_cm is not None:
+        forat = {"forma": "quadrat", "costat_cm": float(b.forat_quadrat_cm)}
+    elif b.forat_cm and b.forat_cm > 0:
+        forat = {"forma": "cilindre", "radi_cm": float(b.forat_cm)}
+    else:
+        forat = None
+    g["bloc"] = {"forma": b.forma, "mides_cm": [float(v) for v in b.mides_cm] if b.mides_cm else None,
+                 "radi_cm": b.radi_cm, "alzada_cm": b.alzada_cm, "material": b.material, "forat": forat}
+    g["tubs"] = [{"x": t.x, "y": t.y, "z": t.z, "tipus": t.tipus, "eix": t.eix, "sentit": t.sentit} for t in cand.tubs]
+    return g

@@ -31,6 +31,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from simphy.mcgen import design as DES
 from simphy.mcgen import design_view as VIEW
 
+from . import campanya_geometria as GEO
+
 #: el script de certificació de neudet (CAMP-1); si no hi és, no es certifica res
 SCRIPT_REL = "scripts/disseny/comprova_campanya.py"
 #: quants candidats vàlids es mostren (amb el seu visor) per a la llista de C3
@@ -114,12 +116,21 @@ def _visor(dat: Path, font: Optional[Dict[str, Any]]) -> str:
 def _candidats(valids, tmp: Path, font: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
     out = []
     for i, (c, _) in enumerate(valids[:MOSTRA]):
-        dat = c.to_dat(tmp / f"v{i:03d}.dat")
-        out.append({"nom": c.nom, "hash": c.hash(),
-                    "xy": [[round(x, 6), round(y, 6)] for x, y in c.xy],
-                    "tubs": [{"x": t.x, "y": t.y, "z": t.z, "tipus": t.tipus} for t in c.tubs],
-                    "dat_text": dat.read_text(), "json_text": dat.with_suffix(".json").read_text(),
-                    "xy_svg": _visor(dat, font)})
+        base = {"nom": c.nom, "hash": c.hash(),
+                "xy": [[round(x, 6), round(y, 6)] for x, y in c.xy],
+                "tubs": [{"x": t.x, "y": t.y, "z": t.z, "tipus": t.tipus} for t in c.tubs]}
+        try:
+            dat = c.to_dat(tmp / f"v{i:03d}.dat")
+        except (SystemExit, Exception) as exc:          # noqa: BLE001 — el motiu de neudet, verbatim
+            # DIBUIX: amb forat quadrat o extres 10A neudet es nega a escriure el `.dat` («usa el camí GDML»). El candidat
+            # és vàlid igualment: sense `.dat` ni visor de simphy, però amb els cossos de neudet perquè la pàgina el dibuixi.
+            if not (c.bloc.te_extres_10a() or c.bloc.forat_quadrat_cm is not None):
+                raise
+            out.append(dict(base, dat_text=None, json_text=None, xy_svg=None, sense_dat=_motiu_de(exc),
+                            geometria=GEO.geometria_de_candidat(c)))
+            continue
+        out.append(dict(base, dat_text=dat.read_text(), json_text=dat.with_suffix(".json").read_text(),
+                        xy_svg=_visor(dat, font)))
     return out
 
 
@@ -216,6 +227,10 @@ def dat_de_candidat(dir_: Path, hash_: str, etapa: Optional[str] = None) -> Dict
             dat_text = Path(dat).read_text()
             json_text = Path(dat).with_suffix(".json").read_text()
         except (SystemExit, Exception) as exc:          # noqa: BLE001 — el missatge de neudet, verbatim
+            # DIBUIX: un candidat amb forat quadrat o extres 10A no té `.dat` (neudet ho refusa), però sí geometria per dibuixar.
+            if cand.bloc.te_extres_10a() or cand.bloc.forat_quadrat_cm is not None:
+                return {"etapa": nom_etapa, "nom": cand.nom, "hash": hash_, "dat_text": None, "json_text": None,
+                        "sense_dat": _motiu_de(exc), "geometria": GEO.geometria_de_candidat(cand)}
             raise ValueError(_motiu_de(exc)) from None
     return {"etapa": nom_etapa, "nom": cand.nom, "hash": hash_, "dat_text": dat_text, "json_text": json_text}
 

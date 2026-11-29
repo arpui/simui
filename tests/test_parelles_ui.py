@@ -40,7 +40,8 @@ def test_els_punts_es_creen_per_forat_amb_parella():
 def test_cTubsPunt_expandeix_el_parell_en_dos_tubs():
     """Un parell es dibuixa com dos tubs (sentit ±1), amb z = ±zc i el parell emmirallat."""
     assert "const cTubsPunt = p => {" in INDEX
-    assert "if(!p.parella) return [{z, sentit: 1," in INDEX
+    # DIBUIX: un tub de candidat amb sentit −1 també s'emmiralla (el sentit el dona neudet)
+    assert "if(!p.parella){" in INDEX and "return [{z, sentit: s, R: q.R, zlo: s > 0 ? q.zlo : -q.zhi, zhi: s > 0 ? q.zhi : -q.zlo, za: s * q.za," in INDEX
     assert "const zc = sep / 2 + mm.lactive_cm / 2 - mm.dZav_cm;" in INDEX
     assert "{z: -zc, sentit: -1," in INDEX
     assert "zlo: -q.zhi, zhi: -q.zlo, za: -q.za" in INDEX

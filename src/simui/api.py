@@ -38,6 +38,7 @@ from simphy.mcgen import design_view as VIEW
 from simphy.mcgen import results_tub as RES
 from . import campanya_form as CF
 from . import campanya_check as CC
+from . import campanya_geometria as GEO
 from . import campanya_vista as CV
 from . import campanya_desa as CD
 from . import inventari as INV
@@ -462,6 +463,11 @@ def campanya_exemple(body: Dict[str, Any]) -> Dict[str, Any]:
     """UI-DIB2: els tubs del dibuix d'exemple (`tubs`) davant les restriccions de la campanya (`form`), amb `violacions` de neudet."""
     text = CF.to_yaml(body.get("form"))
     return CC.exemple(text, body.get("tubs") or [])
+
+
+def campanya_geometria(body: Dict[str, Any]) -> Dict[str, Any]:
+    """DIBUIX: els cossos de neudet (`cossos_reflectors`, `cossos_barres`) de `domini.bloc` (`bloc`), per dibuixar-los. No escriu res."""
+    return GEO.geometria_10a(body.get("bloc"))
 
 
 def campanya_objectius(body: Dict[str, Any]) -> Dict[str, Any]:

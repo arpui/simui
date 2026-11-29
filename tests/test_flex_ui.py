@@ -477,7 +477,7 @@ def test_la_pagina_porta_la_vista_lateral_i_les_dimensions_al_selector():
 def test_les_tres_vistes_es_veuen_alhora_sense_desplegable():
     """VISTA-3: de dalt, lateral XZ i lateral YZ, una al costat de l'altra, al formulari i al full del candidat."""
     form = INDEX.split("function cBlocSvg")[1].split("function cBlocLateral")[0]
-    assert "cBlocXY(id, V, D)" in form and "cBlocLateral(id + '-xz', 'xz', V, D)" in form and "cBlocLateral(id + '-yz', 'yz', V, D)" in form
+    assert "cBlocXY(id, V, D, G)" in form and "cBlocLateral(id + '-xz', 'xz', V, D, G)" in form and "cBlocLateral(id + '-yz', 'yz', V, D, G)" in form
     for ja_no in ("data-vista", 'id="d-lat"', "dPintaLateral", "CP.vista", "DS.lat"):
         assert ja_no not in INDEX, ja_no
     assert 'id="d-xy"' in INDEX and 'id="d-xz"' in INDEX and 'id="d-yz"' in INDEX
@@ -585,7 +585,7 @@ def test_visor_3d_isometric_al_formulari_i_al_full_del_candidat():
     for tros in ("function v3dSvg", "function v3dHtml", "function cEscena", "const V3D", "per restablir"):
         assert tros in INDEX, tros
     # els mateixos dos llocs, amb una crida diferent: el del formulari és editable (tercer argument), el del full no
-    assert "v3dHtml(id + '-3d', cEscena(V), true)" in INDEX and "v3dHtml('d-3d-svg', v.escena)" in INDEX and 'id="d-3d"' in INDEX
+    assert "v3dHtml(id + '-3d', cEscena(V, G), true)" in INDEX and "v3dHtml('d-3d-svg', v.escena)" in INDEX and 'id="d-3d"' in INDEX
     assert "dEscalaComuna" in INDEX                                                      # el full encongeix les tres vistes amb un sol factor
 
 

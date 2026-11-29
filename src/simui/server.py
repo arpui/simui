@@ -208,6 +208,8 @@ class Handler(BaseHTTPRequestHandler):
             self._tracta(api.campanya_desa_criteri, body)
         elif path == "/api/campanya/exemple":
             self._tracta(api.campanya_exemple, body)
+        elif path == "/api/campanya/geometria":
+            self._tracta(api.campanya_geometria, body)
         elif path == "/api/campanya/objectius":
             self._tracta(api.campanya_objectius, body)
         elif path == "/api/campanya/desa":
