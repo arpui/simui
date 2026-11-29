@@ -113,20 +113,50 @@ def empremtes_tpe(cand, tpe) -> List[Dict[str, Any]]:
     return out
 
 
+def geometria_cossos(domini: Dict[str, Any]) -> Dict[str, Any]:
+    """UNIF-XARXA v2: valida i serialitza `domini.cossos` amb `neudet.disseny.cossos` (`violacions_cossos` + `de_dict`),
+    en l'ordre declarat (el posterior mana). No inventa res; si hi ha errors de neudet, els torna a `errors`."""
+    if not isinstance(domini, dict):
+        raise ValueError("geometria: cal el domini (domini.cossos)")
+    raw = domini.get("cossos")
+    if raw is None:
+        return {"cossos": [], "errors": []}
+    try:
+        DES._neudet()
+        import importlib
+        cm = importlib.import_module("neudet.disseny.cossos")
+    except DES.DesignError as exc:
+        raise ValueError(str(exc)) from None
+    errs = list(cm.violacions_cossos(raw))
+    if errs:
+        return {"cossos": [], "errors": errs}
+    cossos = [cm.a_dict(cm.de_dict(c)) for c in raw]
+    return {"cossos": cossos, "errors": []}
+
+
 def geometria_de_candidat(cand, tpe=None) -> Dict[str, Any]:
-    """Tot el que cal per dibuixar un candidat de neudet que no té `.dat` (forat quadrat o extres 10A): el bloc, el forat,
-    els tubs i els cossos dels reflectors i de les barres (`cand.bloc`). Només en llegeix; no hi calcula res."""
+    """Tot el que cal per dibuixar un candidat de neudet (amb cossos unificats, forat quadrat o tPE):
+    el bloc, el forat, els tubs, els cossos (`cossos_efectius` en ordre de prioritat) i les petjades tPE."""
     b = cand.bloc
-    c = _caixa()
-    g = _de_objectes(c, b.reflectors, b.barres, [float(v) for v in b.mides_cm] if b.mides_cm else None, b.forma)
+    DES._neudet()
+    import importlib
+    cm = importlib.import_module("neudet.disseny.cossos")
+    eff = list(cm.cossos_efectius(cand))
     if b.forat_quadrat_cm is not None:
         forat = {"forma": "quadrat", "costat_cm": float(b.forat_quadrat_cm)}
     elif b.forat_cm and b.forat_cm > 0:
         forat = {"forma": "cilindre", "radi_cm": float(b.forat_cm)}
     else:
         forat = None
-    g["bloc"] = {"forma": b.forma, "mides_cm": [float(v) for v in b.mides_cm] if b.mides_cm else None,
-                 "radi_cm": b.radi_cm, "alzada_cm": b.alzada_cm, "material": b.material, "forat": forat}
-    g["tubs"] = [{"x": t.x, "y": t.y, "z": t.z, "tipus": t.tipus, "eix": t.eix, "sentit": t.sentit} for t in cand.tubs]
-    g["tpe"] = empremtes_tpe(cand, tpe)                    # MB10A-B: petjades dels tPE (buit sense `tpe_lliure`)
-    return g
+    return {
+        "reflectors": [],
+        "barres": [],
+        "reflectors_info": None,
+        "barres_info": None,
+        "errors": [],
+        "cossos": [cm.a_dict(cos) for cos in eff],
+        "bloc": {"forma": b.forma, "mides_cm": [float(v) for v in b.mides_cm] if b.mides_cm else None,
+                 "radi_cm": b.radi_cm, "alzada_cm": b.alzada_cm, "material": b.material, "forat": forat},
+        "tubs": [{"x": t.x, "y": t.y, "z": t.z, "tipus": t.tipus, "eix": t.eix, "sentit": t.sentit} for t in cand.tubs],
+        "tpe": empremtes_tpe(cand, tpe),                    # MB10A-B: petjades dels tPE (buit sense `tpe_lliure`)
+    }

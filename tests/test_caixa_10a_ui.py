@@ -66,22 +66,19 @@ def test_neudet_valida_reflectors_i_barres_a_les_linies_que_diu_i_els_claus_i_ma
 def test_materials_de_la_ui_surten_de_neudet_i_no_són_escrits_a_index_html():
     _neudet()
     import importlib
-    c = importlib.import_module("neudet.disseny.caixa_10a")
-    S = CF.caixa_10a_info_ui()
-    assert S["materials_barres"] == list(c.materials_barres())
-    assert S["materials_reflectors"] == list(c.MATERIAL_REFLECTORS)
-    # la UI només dibuixa les llistes del schema: cap defecte ni material escrit al codi de la pàgina
-    assert 'S.materials_reflectors' in INDEX and 'S.materials_barres' in INDEX
-    assert 'S.cares' in INDEX and 'S.davants' in INDEX
-    # les barres porten el defecte de neudet quan neixen (Steel), mai inventat aquí
-    assert 'material_barres_defecte' in INDEX
+    c = importlib.import_module("neudet.disseny.cossos")
+    m = importlib.import_module("neudet.disseny.motor")
+    S = CF.schema()["cossos"]
+    assert set(c.materials_cossos()).issubset(set(S["materials"]))
+    assert set(S["mat_xarxa"]["materials"]) == set(m.MAT_XARXA)
+    # UNIF-XARXA: les seccions separades reflectors/barres de caixa_10a han estat retirades en favor de domini.cossos
+    assert 'data-act="refl+"' not in INDEX and 'data-act="barr+"' not in INDEX
+    assert 'data-bloc-retirats' in INDEX and 'bloc-ret-del' in INDEX
+    assert 'data-act="cos-tpl"' in INDEX and 'data-act="cos-up"' in INDEX and 'data-act="cos-dn"' in INDEX
     assert 'Steel' not in INDEX and 'SST_PC' not in INDEX
-    assert 'data-act="refl+"' in INDEX and 'data-act="refl-"' in INDEX
-    assert 'data-act="barr+"' in INDEX and 'data-act="barr-"' in INDEX
-    assert 'data-act="barres+"' in INDEX and 'data-act="barres-"' in INDEX
 
 
-def test_el_schema_porta_les_claus_de_neudet():
+def test_el_schema_porta_les_claus_retirades_i_plantilles():
     _neudet()
     s = CF.schema()
     assert "caixa_10a" in s
@@ -90,82 +87,58 @@ def test_el_schema_porta_les_claus_de_neudet():
               "materials_reflectors", "materials_barres", "material_barres_defecte"):
         assert k in S and S[k] is not None, k
     assert S["fitxer"] == "disseny/caixa_10a.py"
-    assert S["neudet"]["reflectors"]["validat"] is True
+    C = s["cossos"]
+    assert C["claus_bloc_retirades"] == ["reflectors", "barres", "forat_quadrat", "forat_quadrat_cm"]
+    tpl_ids = {t["id"] for t in C["plantilles"]}
+    assert {"forat_aire", "barra_sst", "bloc_pe", "reflector_pe"}.issubset(tpl_ids)
 
 
-# ── la UI i neudet reboten el mateix ──────────────────────────────────────────
+# ── claus retirades rebotades com a neudet ───────────────────────────────────
 
-def test_la_ui_rebota_el_que_rebota_neudet_pels_mateixos_motius():
+def test_claus_retirades_a_domini_bloc_reboten_com_a_neudet():
     _neudet()
     import importlib
-    c = importlib.import_module("neudet.disseny.caixa_10a")
-    probes_r = [
-        _r(),                                    # vàlid
-        _r(material="Aluminio"),                 # material no conegut
-        _r(cares=["+x", "+x"]),                 # care repetit
-        _r(davant="+x"),                         # davant no conegut
-        _r(font=""),                             # font buida
-        _r(llarg_cm=0),                          # mida no positiva
-        _r(descobert_davant_cm=-1),             # descobert negatiu
-    ]
-    for r in probes_r:
-        assert bool(CF._errors_caixa_10a({"reflectors": r})) == bool(c.violacions_reflectors(r)), r
-    probes_b = [
-        _b(),                                    # vàlid
-        _b(material="Fe"),                       # barra fora del registre
-        _b(posicions_cm=[[0, 0], [0.5, 0.5]]),   # barres solapades
-        _b(posicions_cm=[]),                     # llista buida
-        _b(font=""),                             # font buida
-        _b(radi_cm=0),                           # radi no positiu
-        _b(alzada_cm=-1),                        # alzada no positiva
-        _b(posicions_cm=[[0, 0], [1]]),          # fila de posició mal formada
-    ]
-    for b in probes_b:
-        assert bool(CF._errors_caixa_10a({"barres": b})) == bool(c.violacions_barres(b)), b
+    cand = importlib.import_module("neudet.disseny.candidat")
+    for k, val in [("reflectors", _r()), ("barres", _b()),
+                   ("forat_quadrat", 7), ("forat_quadrat_cm", 7)]:
+        errs = CF._errors_bloc({"material": "PE", "mides_cm": [30, 30, 80], k: val})
+        assert any(f"domini.bloc.{k}: clau retirada (UNIF-XARXA)" in e for e in errs), (k, errs)
+        with pytest.raises(ValueError, match=k):
+            cand.bloc_del_yaml({"material": "PE", "mides_cm": [30, 30, 80], k: val})
 
 
 def test_absent_no_inventa_cap_fila():
     _neudet()
-    assert CF._errors_caixa_10a({"material": "PE"}) == []
-    assert CF._errors_caixa_10a({"reflectors": None, "barres": None}) == []
-    import importlib
-    c = importlib.import_module("neudet.disseny.caixa_10a")
-    info = CF.caixa_10a_info()
-    assert info["reflectors"]["sidecar"]["materials_reflectors"] == list(c.MATERIAL_REFLECTORS)
-    assert info["barres"]["sidecar"]["materials_barres"] == list(c.materials_barres())
+    assert CF._errors_cossos(None) == []
+    assert CF._errors_cossos([]) == []
+    info = CF.cosos_info()
+    assert info["defecte_files"] == 0
+    assert info["eixos"] == ["x", "y", "z"]
 
 
 # ── el formulari no escriu res implícit ────────────────────────────────────────
 
-def test_c_edita_no_pot_escriure_claus_desconegudes():
+def test_c_edita_no_pot_escriure_claus_retirades():
     _neudet()
-    import importlib
-    c = importlib.import_module("neudet.disseny.caixa_10a")
-    reflectors_claus = CF._EDITABLE["domini"]["bloc"]["reflectors"]
-    barres_claus = CF._EDITABLE["domini"]["bloc"]["barres"]
-    assert set(reflectors_claus) == set(c.CLAUS_REFLECTORS)
-    assert set(barres_claus) == set(c.CLAUS_BARRES)
-    assert barres_claus["posicions_cm"] == [[None, None]]
+    bloc_claus = CF._EDITABLE["domini"]["bloc"]
+    for k in CF.CLAUS_BLOC_RETIRADES:
+        assert k not in bloc_claus, k
+    assert "cossos" in CF._EDITABLE["domini"]
 
 
-def test_yaml_escrit_per_la_ui_queda_idèntic_si_no_ha_canviat():
+def test_yaml_sense_claus_retirades_no_escriu_reflectors_ni_barres():
     _neudet()
     f = CF.defaults()
-    f["domini"]["bloc"]["reflectors"] = _r()
-    f["domini"]["bloc"]["barres"] = _b()
     y = CF.to_yaml(f)
-    assert "reflectors:" in y and "barres:" in y and "material: PE" in y and "material: Steel" in y
-    f2 = CF.defaults()                                      # sense reflectors ni barres: no s'escriu res
-    y2 = CF.to_yaml(f2)
-    assert "reflectors:" not in y2 and "barres:" not in y2
+    assert "reflectors:" not in y and "barres:" not in y
 
 
-def test_el_yaml_no_porta_colors_implícits_i_errors_surten():
+def test_claus_retirades_donen_FormError_a_to_yaml():
     _neudet()
     f = CF.defaults()
     f["domini"]["bloc"] = {"material": "PE", "mides_cm": [30, 30, 80],
-                            "reflectors": _r(font=""), "barres": _b(font="")}
+                            "reflectors": _r(), "barres": _b()}
     with pytest.raises(CF.FormError) as exc:
         CF.to_yaml(f)
     msg = str(exc.value)
-    assert "font" in msg
+    assert "domini.bloc.reflectors: clau retirada" in msg and "domini.bloc.barres: clau retirada" in msg

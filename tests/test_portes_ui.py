@@ -86,24 +86,27 @@ def test_kPortes_sobre_el_comprova_real(camp):
     # la prova de fum, tal com la diu neudet (mai «feta» si no ho és)
     assert f'data-fum="{doc["fum"]["estat"]}"' in h and doc["fum"]["estat"] != "feta" and "no feta" in h
     assert "panel ok\" data-fum" not in h
-    # la diferència declarada, amb la seva decisió; res en vermell si neudet no en té de no declarades
+    # UNIF-XARXA: coherència per llista de cossos + cota quantitativa de l'aire + avisos literals
     assert doc["coherencia_motors"]["no_declarades"] == [] and "data-no-declarades" not in h
-    assert "data-dif-declarades" in h
-    for t in doc["diferencies_declarades"]:
-        assert _esc(t) in h
-    assert all(dd["decisio"] in h for dd in doc["coherencia_motors"]["diferencies"] if dd["declarada"])
+    assert "data-coherencia-cossos" in h
+    for motor, llista in doc["coherencia_motors"]["vistes"].items():
+        assert motor in h and _esc(f"({len(llista)} cossos)") in h
+    assert "data-cota-aire" in h and _esc(doc["cota_aire"]["en_paraules"]) in h
     # avisos per motor i per tema, literals
     for m in doc["motors"]:
-        assert m["text"] in h
-    assert "data-avisos-tema" in h and "caixa_10a" in h
+        assert _esc(m["text"]) in h
+    assert "data-avisos-tema" in h
 
 
 @NODE
 def test_kPortes_pinta_en_vermell_una_diferencia_no_declarada_i_calla_sense_bloc():
     cert = {"disponible": True, "coherencia_motors": {"no_declarades": [
-        {"motor": "salts", "aspecte": "reflectors", "motor_veu": "no transportats", "referencia_veu": "transportats"}]}}
+        {"motor": "salts", "aspecte": "cos_0", "motor_veu": "absent", "referencia_veu": "PE"}],
+        "vistes": {"geant4": [{"nom": "forat_quadrat", "material": "Air"}]}},
+        "cota_aire": {"en_paraules": "aire lliure a la xarxa: P_xoc <= 0.04 %/cm"}}
     h = _js("kPortes(C)", cert)
-    assert "data-no-declarades" in h and "salts · reflectors: no transportats (referència: transportats)" in h
+    assert "data-no-declarades" in h and "salts · cos_0: absent (referència: PE)" in h
+    assert "data-cota-aire" in h and "aire lliure a la xarxa" in h
     assert _js("[kPortes({disponible: true}), kPortes({disponible: false}), kPortes(null)]", {}) == ["", "", ""]
 
 

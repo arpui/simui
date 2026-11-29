@@ -116,7 +116,10 @@ def test_la_petjada_del_tpe_es_la_d_empremta_de_neudet(tmp_path):
     c = valids[0][0]
     g = GEO.geometria_de_candidat(c, C.tpe)
     assert len(g["tpe"]) == len(c.params["tpe"]) >= 1
-    assert len(g["barres"]) == 2 * len(g["tpe"])                 # 2 barres per tPE
+    assert g["barres"] == []                                     # UNIF-XARXA: les barres dels tPE ara són dins `cossos`
+    tpe_barres = [x for x in g["cossos"] if x["nom"].startswith("tpe_barra_")]
+    assert len(tpe_barres) == 2 * len(g["tpe"])                  # 2 barres per tPE
+    assert len(g["cossos"]) == 5 + 2 * len(g["tpe"])             # 5 cossos del domini + 2 barres per tPE
     for q, f in zip(c.params["tpe"], g["tpe"]):
         w, h = M._empremta(C.tpe, q["rot"])
         assert (f["w"], f["h"]) == (w, h) and f["centre"] == [q["centre"][0], q["centre"][1]] and f["rot"] == q["rot"]

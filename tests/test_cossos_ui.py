@@ -85,7 +85,8 @@ def test_formes_de_cos_són_tres_i_cada_una_amb_les_seves_mides():
 
 
 def test_formes_i_camps_reservats_reboten_en_paraules():
-    assert CF.FORMES_RESERVADES == ("esfera", "con", "semiespai") and CF.CAMPS_RESERVATS == ("eix", "regio", "transport")
+    assert CF.FORMES_RESERVADES == ("esfera", "con", "semiespai") and CF.CAMPS_RESERVATS == ("regio", "transport")
+    assert CF.EIXOS_COS == ("x", "y", "z")
     for forma in CF.FORMES_RESERVADES:                                            # §25: mai ignorades en silenci
         e = CF._errors_cossos([{"nom": "a", "material": "Pb", "forma": forma, "pos_cm": [0, 0, 0],
                                 "radi_cm": 5, "densitat_gcm3": 11.35}])
@@ -94,6 +95,10 @@ def test_formes_i_camps_reservats_reboten_en_paraules():
     for camp in CF.CAMPS_RESERVATS:
         e = CF._errors_cossos([_pb(**{camp: "z"})])
         assert any(f".{camp}: camp reservat" in x and "no s'ignora en silenci" in x for x in e), (camp, e)
+    # `eix` és opcional i vàlid en cilindre/tub, però rebotat en caixa
+    assert CF._errors_cossos([{"nom": "c_x", "material": "Pb", "forma": "cilindre", "pos_cm": [0, 0, 0],
+                               "radi_cm": 2, "alzada_cm": 10, "eix": "x", "densitat_gcm3": 11.35}]) == []
+    assert any("eix" in x for x in CF._errors_cossos([_pb(eix="x")]))
 
 
 def test_les_semides_del_24_no_hi_són_i_es_reboten():
@@ -111,7 +116,8 @@ def test_sense_cossos_no_gha_res_i_camp_per_defecte_no_nhi_ha():
     assert CF._errors_cossos([]) == []
     i = CF.cosos_info()
     assert i["defecte_files"] == 0 and "transport_defecte" not in i               # la UI no afegeix files ni valors
-    assert i["opcionals"] == []                                                   # §25: cap camp opcional acceptat
+    assert i["opcionals"] == ["eix"]                                              # UNIF-XARXA: `eix` opcional en cilindre/tub
+    assert i["eixos"] == ["x", "y", "z"]
     assert i["mides"] == {k: list(v) for k, v in CF.MIDES_COS.items()}
     assert "centre" in i["pos_cm"]
     assert CF._errors_cossos([_pb()]) == []                                       # amb tot escrit, no es queixa de res
@@ -397,8 +403,10 @@ def test_el_js_del_bloc_i_els_cossos_dona_el_mateix_que_el_python():
                             "radi_cm": 1.27, "alzada_cm": 68, "densitat_gcm3": 11.35},
                            {"nom": "col", "material": "Pb", "forma": "tub", "pos_cm": [0, 0, 45],
                             "radi_int_cm": 3, "radi_ext_cm": 6, "alzada_cm": 10, "densitat_gcm3": 11.35},
-                           {"nom": "eixat", "material": "Pb", "forma": "cilindre", "pos_cm": [0, 0, 0],
-                            "radi_cm": 2, "alzada_cm": 10, "eix": "z"},                 # reservat §25: rebotat
+                           {"nom": "eixat_cil", "material": "Pb", "forma": "cilindre", "pos_cm": [0, 0, 0],
+                            "radi_cm": 2, "alzada_cm": 10, "eix": "x", "densitat_gcm3": 11.35},
+                           {"nom": "regio_res", "material": "Pb", "forma": "caixa", "pos_cm": [0, 0, 0],
+                            "mides_cm": [4, 4, 4], "regio": "a - b", "densitat_gcm3": 11.35},  # reservat: rebotat
                            {"nom": "vell", "material": "Pb", "forma": "caixa", "pos_cm": [0, 0, 0],
                             "dx_cm": 4, "dy_cm": 4, "dz_cm": 4},                        # semides §24 fora de §25
                            {"nom": "", "material": "", "forma": "", "pos_cm": []}]}]
@@ -419,12 +427,12 @@ def test_el_js_del_bloc_i_els_cossos_dona_el_mateix_que_el_python():
                      "/".join(k for k in CF.SEMIDES_FORA if k in c))
                     for k, c in enumerate(d.get("cossos", []))]              # sense `nom`, el dibuix en posa un de *visual* (no al yaml)
         assert [(n, f, rs, sf) for n, f, rs, sf, _ in cossos] == esperats
-        if cossos:                                                           # el quart domini: la taula de §25 sencera
+        if cossos:                                                           # el quart domini: la taula sencera
             mal = [m for *_, m in cossos]
-            assert mal == [False, False, False, True, True, True], cossos    # les bones no es marquen; reservat, semides i fila buida, sí
+            assert mal == [False, False, False, False, True, True, True], cossos
             cs = d["cossos"]
-            assert [CF._errors_cossos(cs[i:i + 1]) == [] for i in range(3)] == [True, True, True]
-            assert [CF._errors_cossos(cs[i:i + 1]) != [] for i in (3, 4, 5)] == [True, True, True]   # mateix veredicte, JS i Python
+            assert [CF._errors_cossos(cs[i:i + 1]) == [] for i in range(4)] == [True, True, True, True]
+            assert [CF._errors_cossos(cs[i:i + 1]) != [] for i in (4, 5, 6)] == [True, True, True]   # mateix veredicte, JS i Python
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="cal node per executar les funcions pures de la UI")

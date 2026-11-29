@@ -466,8 +466,10 @@ def campanya_exemple(body: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def campanya_geometria(body: Dict[str, Any]) -> Dict[str, Any]:
-    """DIBUIX: els cossos de neudet (`cossos_reflectors`, `cossos_barres`) de `domini.bloc` (`bloc`), per dibuixar-los. No escriu res."""
-    return GEO.geometria_10a(body.get("bloc"))
+    """DIBUIX: els cossos de neudet (`domini.cossos` o `domini.bloc`), per dibuixar-los. No escriu res."""
+    if isinstance(body, dict) and ("domini" in body or "cossos" in body):
+        return GEO.geometria_cossos(body.get("domini") if "domini" in body else body)
+    return GEO.geometria_10a(body.get("bloc") if isinstance(body, dict) else body)
 
 
 def campanya_objectius(body: Dict[str, Any]) -> Dict[str, Any]:

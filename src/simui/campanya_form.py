@@ -58,7 +58,7 @@ CANDIDAT_PY = "candidat.py"
 FITXA_PY = "fitxa.py"
 # MB01-PARELLES (neudet 26-11): les línies d'on neudet diu cada regla; el test bessó i `_linia` les segueixen si neudet es mou
 FORAT_ALT_LINIA = 32                         # fitxa.py: FORAT_ALTERNATIVA (forat {forma, costat_cm|radi_cm}, alternatiu a forat_cm)
-FORAT_LINIA = 425                             # candidat.py: def violacions_forat
+FORAT_LINIA = 442                             # candidat.py: def violacions_forat
 #: MB10A (neudet 27-11): les línies de fitxa.py on neudet diu el què és cada camp de `domini.bloc.reflectors` i `domini.bloc.barres`
 EXTRES_10A_REFLECTORS_LINIA = 45                    # fitxa.py: EXTRES_10A («domini.bloc.reflectors»)
 EXTRES_10A_BARRES_LINIA = 52                         # fitxa.py: EXTRES_10A («domini.bloc.barres»)
@@ -69,12 +69,12 @@ PARELLA_LINIA = 620                          # generadors.py: def _parella_anell
 #: MB10A-B (neudet 29-11): la font `tpe_lliure` i què n'exigeix neudet (cada ⛔ és d'on es llegeix)
 TPE_CTX_LINIA = 1002                         # generadors.py: ⛔ «demana domini.tpe i domini.col_locacio»
 TPE_MOSTRES_LINIA = 1010                    # generadors.py: ⛔ «cal seleccio: {mostres: N}» (no s'enumera)
-TPE_LLAVOR_LINIA = 1025                     # generadors.py: ⛔ seleccio.llavor ≠ col_locacio.mostreig.llavor
-TPE_TIPUS_LINIA = 1030                      # generadors.py: ⛔ un sol `tipus` a la tongada
-TPE_EIX_LINIA = 1035                        # generadors.py: ⛔ només eix z
+TPE_LLAVOR_LINIA = 1037                     # generadors.py: ⛔ seleccio.llavor ≠ col_locacio.mostreig.llavor
+TPE_TIPUS_LINIA = 1043                      # generadors.py: ⛔ un sol `tipus` a la tongada
+TPE_EIX_LINIA = 1048                        # generadors.py: ⛔ només eix z
 TPE_FITXA_LINIA = 518                        # fitxa.py: `elif font == "tpe_lliure"` (seleccio.mostres i tipus obligatoris)
 PARELLA_FALTA_LINIA = 512                    # fitxa.py: parella sense buit_parella_cm (falten)
-PARETO_ARRELS_LINIA = 1129                   # campanya.py: ob.pareto[-1], ob.pareto[0]
+PARETO_ARRELS_LINIA = 1141                   # campanya.py: ob.pareto[-1], ob.pareto[0]
 GRAELLA_PAPER_LINIA = 33                     # objectius.py: GRAELLA_PAPER_MEV (24 energies del paper)
 PAPER_LINIA = 35                             # objectius.py: PAPER {mètrica: (tipus, E_max)}
 MAI_AUTO_LINIA = 117                          # objectius.py: MAI_AUTO (no surten soles a `informatives: auto`)
@@ -290,11 +290,7 @@ _EDITABLE: Dict[str, Any] = {
     "deriva_de": _L, "substituïda_per": _L, "substituïda_data": _L, "substituïda_motiu": _L,
     "domini": {
         "bloc": {"material": _L, "densitat_gcm3": _L, "mides_cm": _L, "forat_cm": _L, "forma": _L, "radi_cm": _L, "alzada_cm": _L,
-                 "forat": {"forma": _L, "costat_cm": _L, "radi_cm": _L},
-                 "reflectors": {"material": _L, "densitat_gcm3": _L, "gruix_cm": _L, "llarg_cm": _L,
-                                "descobert_davant_cm": _L, "davant": _L, "cares": _L, "font": _L},
-                 "barres": {"material": _L, "densitat_gcm3": _L, "radi_cm": _L, "alzada_cm": _L,
-                            "posicions_cm": [[_L, _L]], "font": _L}},
+                 "forat": {"forma": _L, "costat_cm": _L, "radi_cm": _L}},
         "energies_MeV": _L, "entre": _L, "tipus_tub": _L, "diagnostic": _L, "cossos": _L, "humitat_relativa_pct": _L, "temperatura_C": _L,
         "font": {"tipus": _L, "pos_cm": _L},
         "restriccions": {"n_tubs": _L, "marge_bloc_cm": _L, "sep_min_cm": _L, "r_min_font_cm": _L},
@@ -706,12 +702,15 @@ FORMA_BLOC = ("cub", "cilindre")
 FORMA_BLOC_DEFECTE = "cub"                    # §22: absent = `cub`; els yaml vells no el porten i els hashos no canvien
 FORMA_BLOC_TEXT = {"cub": "cub (caixa: `mides_cm`)", "cilindre": "cilindre (`radi_cm` + `alzada_cm`)"}
 
-#: §25: `forma` és `caixa | cilindre | tub` — el que hi ha a `neudet/disseny/cossos.py::FORMES_COS`
+#: §25 + UNIF-XARXA v2: `forma` és `caixa | cilindre | tub` — el que hi ha a `neudet/disseny/cossos.py::FORMES_COS`
 FORMES_COS = ("caixa", "cilindre", "tub")
-#: §25: declarades al contracte, **encara no acceptades per neudet**: qualsevol ús rebota en paraules
+#: UNIF-XARXA v2: `eix` és `x | y | z` opcional per a `cilindre` i `tub` (absent = z; refusat a `caixa`)
+EIXOS_COS = ("x", "y", "z")
+#: UNIF-XARXA v2 (`cossos.py::CLAUS_RESERVADES`): `regio` i `transport` per cos són RESERVATS; usar-los rebota
 FORMES_RESERVADES = ("esfera", "con", "semiespai")
-#: §25: camps RESERVATS (`eix` avui només z; `regio` i `transport` esperen `PLOM-F-B2`): usar-los rebota
-CAMPS_RESERVATS = ("eix", "regio", "transport")
+CAMPS_RESERVATS = ("regio", "transport")
+#: claus del bloc retirades en YAML a UNIF-XARXA v2 (`candidat.py:490`) — tots els cossos van a `domini.cossos`
+CLAUS_BLOC_RETIRADES = ("reflectors", "barres", "forat_quadrat", "forat_quadrat_cm")
 MIDES_COS: Dict[str, Tuple[str, ...]] = {                                  # les mides que demana cada forma (§25)
     "caixa": ("mides_cm",),                                                # costats TOTALS, com la primera línia del `.dat`
     "cilindre": ("radi_cm", "alzada_cm"),
@@ -722,14 +721,14 @@ SEMIDES_FORA = ("dx_cm", "dy_cm", "dz_cm")
 MIDES_COS_TOTES = tuple(dict.fromkeys(c for m in MIDES_COS.values() for c in m))
 COS_DENSITAT = "densitat_gcm3"                                             # §25: obligatòria (cap valor implícit)
 COS_OBLIGATORIS = ("nom", "material", "forma", "pos_cm", COS_DENSITAT)
-COS_OPCIONALS: Tuple[str, ...] = ()                                        # §25: no n'hi ha cap d'acceptat
-COSSOS_CONTRACTE = ("contracte `simphy_ui.md` §25 (v1.22, 2026-11-12: corregeix el §24) i §22; és el vocabulari de "
-                    "`neudet/disseny/cossos.py` (sidecar Geant4). Què en fa neudet al `campanya.yaml` AVUI ho diu el "
-                    "rètol de dalt, llegit del seu codi (`fitxa.py`), no copiat aquí")
+COS_OPCIONALS: Tuple[str, ...] = ("eix",)                                  # UNIF-XARXA v2: `eix` opcional en cilindre/tub (absent = z)
+COSSOS_CONTRACTE = ("contracte `simphy_ui.md` §25 (v1.22, 2026-11-12: corregeix el §24) i §22 + UNIF-XARXA v2; "
+                    "és el vocabulari de `neudet/disseny/cossos.py` (compartit per tots els motors). Què en fa neudet "
+                    "al `campanya.yaml` AVUI ho diu el rètol de dalt, llegit del seu codi (`fitxa.py`), no copiat aquí")
 COSSOS_CANVI_24 = ("§25 (v1.22) corregeix el §24 (v1.21): `box` → `caixa`; `dx_cm`/`dy_cm`/`dz_cm` (semides) → "
                    "`mides_cm` amb els costats TOTALS; `pos_cm` = **centre per a totes les formes** (ja no «base per "
-                   "cilindre/con»); i `eix`, `regio`, `transport`, `esfera`, `con` i `semiespai` queden RESERVATS — "
-                   "si un yaml els porta, reboten en paraules, mai en silenci.")
+                   "cilindre/con»); i `regio`, `transport`, `esfera`, `con` i `semiespai` queden RESERVATS — "
+                   "si un yaml els porta, reboten en paraules, mai en silenci (`eix` s'accepta a cilindre/tub).")
 #: materials que **el contracte ja ha decidit** però que neudet encara no registra. §5 de `COORDINACIO.md` (v1.28,
 #: 2026-11-14, ordre directa de l'Albert) obre el registre de cossos a **{Pb, PE, Air, buit}** — «en cossos, hauria de
 #: permetre's altres materials com el propi Air o Aire humit o PE… no cal validar aquest material» i, per a `buit`,
@@ -743,9 +742,9 @@ COSSOS_CANVI_24 = ("§25 (v1.22) corregeix el §24 (v1.21): `box` → `caixa`; `
 #: **marcat** (amb on està escrit), mai com a registre, i «Comprova» el rebutja en paraules.
 MATERIALS_COSSOS_CONTRACTE: Tuple[Dict[str, str], ...] = ()
 AVIS_NEUDET_CAMPS = "neudet encara no valida aquests camps"
-AVIS_COSSOS_MOTOR = ("§22 i §25: `transport` per cos és RESERVAT (fila `PLOM-F-B2`). Mentre `domini.mon.transport` "
-                     "sigui absent o `false`, el motor de la xarxa no transporta els cossos: el que es mesura fora "
-                     "del bloc és a Geant4 (`verificacio.g4_cossos`).")
+AVIS_COSSOS_MOTOR = ("UNIF-XARXA v2: `domini.cossos` és llegida per tots els motors (xarxa, Geant4, OpenMC). "
+                     "Els materials de `motor.MAT_XARXA` es transporten directament; qualsevol altre material "
+                     "(com Pb sense `domini.mon.transport.cossos`) fa que `comprova` aturi amb «material no transportable per la xarxa».")
 #: l'estat del Pb en les dues potes que mana §6 B (no és un veredicte de neudet: és el contracte, i ho diu)
 ESTAT_PIOM = (
     {"pota": "Geant4", "text": "vàlid ara (`verificacio.g4_cossos: true`): l'app munta els cossos; ε citable només de Geant4.",
@@ -812,6 +811,9 @@ def _errors_bloc(bloc: Dict[str, Any], ruta: str = "domini.bloc", tub_sol: bool 
         return _errors_bloc_tub_sol(bloc, ruta) + ([f"{ruta}.densitat_gcm3: un número positiu (g/cm³) o null"]
                                                   if bloc.get(COS_DENSITAT) is not None and not _pos(bloc.get(COS_DENSITAT)) else [])
     e: List[str] = []
+    for k in CLAUS_BLOC_RETIRADES:
+        if k in bloc:
+            e.append(f"{ruta}.{k}: clau retirada (UNIF-XARXA) — declara tots els cossos a `domini.cossos`")
     forma = bloc.get("forma")
     if forma is not None and forma not in FORMA_BLOC:
         return [f"{ruta}.forma: cal {' o '.join(FORMA_BLOC)} (§22; absent = {FORMA_BLOC_DEFECTE})"]
@@ -897,10 +899,14 @@ def _errors_cossos(cossos: Any, ruta: str = "domini.cossos") -> List[str]:
         if f in FORMES_COS:
             claus = MIDES_COS[f]
             permeses = set(COS_OBLIGATORIS) | set(claus) | set(CAMPS_RESERVATS)   # les reservades ja són a (1)
+            if f in ("cilindre", "tub"):
+                permeses.add("eix")                                                # UNIF-XARXA v2: `eix` opcional en cilindre/tub
             altres = sorted(k for k in c if k not in permeses)
             if altres:
                 e_r.append(f"{r}: porta {', '.join('`%s`' % a for a in altres)}, que no és un camp de la forma: {f} "
                            f"(un typo donaria un cos amb les mides equivocades i la tanda seguiria) (§25)")
+            if f in ("cilindre", "tub") and c.get("eix") not in (None, "") and c.get("eix") not in EIXOS_COS:
+                e_r.append(f"{r}.eix: «{c.get('eix')}» no és vàlid (cal {' | '.join(EIXOS_COS)})")
             for k in claus:
                 if c.get(k) in (None, ""):
                     e_r.append(f"{r}.{k}: obligatori amb forma: {f}, cap valor implícit (§25)")
@@ -999,7 +1005,9 @@ def estat_geometria_neudet() -> Dict[str, Any]:
         # `domini.materials_cossos` de `validacions.json`, que llegeix `materials_cossos()`. Si no hi és o és buit,
         # surt el seu ValueError amb on buscar-lo: MAI INVENTIS, mai una llista buida passada en silenci.
         costat = {"formes": list(getattr(c, "FORMES_COS", ())),
+                  "eixos": list(getattr(c, "EIXOS_COS", EIXOS_COS)),
                   "mides": {k: list(v) for k, v in (getattr(c, "MIDES_COS", {}) or {}).items()},
+                  "camps_reservats": list(getattr(c, "CLAUS_RESERVADES", CAMPS_RESERVATS)),
                   "materials": list(ma.materials_cossos()),
                   "on": "disseny/cossos.py"}
     out["cossos"] = {"validat": lin_c is not None, "on": f"{FITXA_PY}:{lin_c}" if lin_c else None,
@@ -1071,23 +1079,84 @@ def materials_xarxa() -> Dict[str, Any]:
             "n_de_la_xarxa": vars_.get("N_GAMMA_MATERIALS")}
 
 
+def _mat_xarxa_neudet() -> Dict[str, Any]:
+    """Taula única de materials transportables per la xarxa (`motor.MAT_XARXA` i `MAT_ALIES_XARXA` de neudet).
+    Llegida live de neudet, mai copiada aquí."""
+    try:
+        import importlib
+        DES._neudet()
+        m = importlib.import_module("neudet.disseny.motor")
+    except Exception:                                          # noqa: BLE001
+        return {"disponible": False, "materials": {}, "alies": {}}
+    tab = getattr(m, "MAT_XARXA", None)
+    al = getattr(m, "MAT_ALIES_XARXA", None)
+    if not isinstance(tab, dict):
+        return {"disponible": False, "materials": {}, "alies": {}}
+    nets = {
+        nom: {k: v for k, v in info.items() if k in ("codi", "E_min_MeV", "E_max_MeV", "transport", "provisional", "backlog", "nota")}
+        for nom, info in tab.items() if isinstance(info, dict)
+    }
+    return {"disponible": True, "materials": nets, "alies": dict(al or {})}
+
+
+def _plantilles_cossos(neudet_mats: Optional[List[str]] = None) -> List[Dict[str, Any]]:
+    """Plantilles opcionals («+ plantilla») per afegir cossos ràpidament a `domini.cossos` sense inventar
+    valors implícits en obrir o desar: només s'afegeixen quan qui omple el formulari prem el botó."""
+    if not neudet_mats:
+        return []
+    mats = set(neudet_mats)
+    rho_aire = None
+    rho_sst = None
+    try:
+        import importlib
+        DES._neudet()
+        entre = importlib.import_module("neudet.disseny.entre")
+        rho_aire = float(entre.composicio({"entre": "aire"})["rho_gcm3"])
+        motor = importlib.import_module("neudet.disseny.motor")
+        rho_sst = float((getattr(motor, "MAT_XARXA", {}).get("SST_PC") or {}).get("rho") or 0) or None
+    except Exception:                                          # noqa: BLE001
+        pass
+    out: List[Dict[str, Any]] = []
+    if "PE" in mats:
+        out.append({"id": "bloc_pe", "etiqueta": "+ plantilla: bloc PE",
+                    "cos": {"nom": "bloc_pe", "material": "PE", "forma": "caixa",
+                            "mides_cm": [10.0, 7.0, 70.0], "pos_cm": [0.0, 0.0, 0.0], "densitat_gcm3": 0.95}})
+        out.append({"id": "reflector_pe", "etiqueta": "+ plantilla: reflector PE",
+                    "cos": {"nom": "reflector_px", "material": "PE", "forma": "caixa",
+                            "mides_cm": [4.0, 35.0, 60.0], "pos_cm": [27.0, 0.0, 5.0], "densitat_gcm3": 0.95}})
+    if "SST_PC" in mats and rho_sst is not None:
+        out.append({"id": "barra_sst", "etiqueta": "+ plantilla: barra SST_PC",
+                    "cos": {"nom": "barra_00", "material": "SST_PC", "forma": "cilindre",
+                            "radi_cm": 0.5, "alzada_cm": 74.0, "pos_cm": [0.0, 0.0, 0.0], "densitat_gcm3": rho_sst}})
+    if "Air" in mats and rho_aire is not None:
+        out.append({"id": "forat_aire", "etiqueta": "+ plantilla: forat d'aire",
+                    "cos": {"nom": "forat_quadrat", "material": "Air", "forma": "caixa",
+                            "mides_cm": [7.0, 7.0, 70.0], "pos_cm": [0.0, 0.0, 0.0], "densitat_gcm3": rho_aire}})
+    return out
+
+
 def cosos_info(neudet: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """El vocabulari de §25, per al formulari i el visor. Són les paraules del contracte, no dades de neudet:
+    """El vocabulari de §25 + UNIF-XARXA v2, per al formulari i el visor. Són les paraules del contracte, no dades de neudet:
     per això cada bloc porta on està escrit i què fa neudet avui (`neudet` — `estat_geometria_neudet`, llegit
-    del seu codi). `materials` és la llista tancada del registre de neudet: la llegeix live, no la copia aquí."""
-    return {"formes": [{"valor": f, "text": f} for f in FORMES_COS],
-            "formes_reservades": list(FORMES_RESERVADES), "camps_reservats": list(CAMPS_RESERVATS),
+    del seu codi). `materials` i `mat_xarxa` són les llistes tancades del registre de neudet: es llegeixen live."""
+    sidecar = (neudet or {}).get("sidecar") or {}
+    mats_neudet = sidecar.get("materials")
+    return {"formes": [{"valor": f, "text": f} for f in (sidecar.get("formes") or FORMES_COS)],
+            "eixos": list(sidecar.get("eixos") or EIXOS_COS),
+            "formes_reservades": list(FORMES_RESERVADES),
+            "camps_reservats": list(sidecar.get("camps_reservats") or CAMPS_RESERVATS),
+            "claus_bloc_retirades": list(CLAUS_BLOC_RETIRADES),
             "semides_fora": list(SEMIDES_FORA), "canvi_25": COSSOS_CANVI_24,
             "mides": {f: list(MIDES_COS[f]) for f in FORMES_COS},
             "obligatoris": list(COS_OBLIGATORIS), "opcionals": list(COS_OPCIONALS), "densitat": COS_DENSITAT,
             "defecte_files": 0, "pos_cm": "centre del cos, per a totes les formes (§25)",
-            "materials": ((neudet or {}).get("sidecar") or {}).get("materials"),
-            "materials_nota": "§25: el registre de materials per a cossos és de neudet i la UI el llegeix live: "
+            "materials": mats_neudet,
+            "mat_xarxa": _mat_xarxa_neudet(),
+            "plantilles": _plantilles_cossos(mats_neudet),
+            "materials_nota": "§25 + UNIF-XARXA v2: el registre de materials per a cossos és de neudet i la UI el llegeix live: "
                               "`materials_cossos()` (`neudet/detector/materials.py`) llegeix `domini.materials_cossos` "
-                              "de `validacions.json` — aquí no se'n copia ni se n'inventa cap nom. §5 v1.28 (14-11) "
-                              "l'obre a Pb, PE, Air i `buit`, amb la decisió que el `buit` d'un cos és `Galactic` (el "
-                              "material que l'app Geant4 fa servir per al món, cap material nou); la fila `COSSOS-MAT` "
-                              "de neudet ja l'ha registrat (mesurat aquí), per això surt sol a la llista.",
+                              "de `validacions.json` i `motor.MAT_XARXA` diu quins transporta la xarxa — aquí no se'n "
+                              "copia ni se n'inventa cap nom. El `buit` d'un cos és `Galactic`.",
             "materials_xarxa": materials_xarxa(),
             "materials_contracte": [dict(m) for m in MATERIALS_COSSOS_CONTRACTE],
             "estat_piom": list(ESTAT_PIOM), "avis_transport": AVIS_COSSOS_MOTOR,
@@ -1913,9 +1982,8 @@ def _errors_domini(dom: Dict[str, Any], tub_sol: bool = False) -> List[str]:
     bloc = dom.get("bloc") if isinstance(dom.get("bloc"), dict) else {}
     if not isinstance(dom.get("bloc"), dict):
         e.append("domini.bloc: falta el bloc (material, la forma amb les seves mides, forat_cm, densitat_gcm3)")
-    e += _errors_bloc(bloc, tub_sol=tub_sol)    # §22: forma del bloc (absent = cub) i les seves mides
-    e += _errors_cossos(dom.get("cossos"))      # §25: la llista explícita de cossos (absent = cap cos)
-    e += _errors_caixa_10a(bloc)                # §26 (MB10A): reflectors i barres — absent = cap fila
+    e += _errors_bloc(bloc, tub_sol=tub_sol)    # §22: forma del bloc (absent = cub), mides i claus retirades (UNIF-XARXA)
+    e += _errors_cossos(dom.get("cossos"))      # §25 + UNIF-XARXA v2: llista explícita ordenada de cossos (absent = cap cos)
     mon = dom.get("mon")
     if mon is not None:
         if not isinstance(mon, dict):

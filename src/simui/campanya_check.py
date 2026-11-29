@@ -87,7 +87,10 @@ def _certifica(script: Path, dir_: Path) -> Dict[str, Any]:
         base["motiu"] = "comprova_campanya.py no ha escrit el JSON: vegeu la sortida d'error de neudet"
         return base
     inf = json.loads(out.read_text(encoding="utf-8"))
-    base.update(disponible=True, motiu="", atura=bool(inf.get("atura")), draft=inf.get("draft"),
+    portes = {k: inf[k] for k in ("fum", "coherencia_motors", "diferencies_declarades", "motors",
+                                  "cota_aire", "a_punt", "avisos_en_paraules") if k in inf}
+    portes["avisos_tema"] = {k: v for k, v in inf.items() if k.startswith("avisos_") and k != "avisos_en_paraules"}
+    base.update(**portes, disponible=True, motiu="", atura=bool(inf.get("atura")), draft=inf.get("draft"),
                 camps_falten=inf.get("camps_falten"), etapes=inf.get("etapes") or {},
                 elements=inf.get("elements") or [])
     return base
@@ -113,6 +116,13 @@ def _visor(dat: Path, font: Optional[Dict[str, Any]]) -> str:
     return VIEW.preview(dat, font=f)["xy_svg"]
 
 
+def _necessita_geometria(c) -> bool:
+    """True si el candidat té cossos unificats, tubs invertits (`sentit != 1`), extres 10A o forat quadrat."""
+    return bool(c.bloc.te_extres_10a() or c.bloc.forat_quadrat_cm is not None
+                or any(getattr(t, "sentit", 1) != 1 for t in c.tubs)
+                or getattr(c, "cossos", ()))
+
+
 def _candidats(valids, tmp: Path, font: Optional[Dict[str, Any]], tpe=None) -> List[Dict[str, Any]]:
     out = []
     for i, (c, _) in enumerate(valids[:MOSTRA]):
@@ -120,17 +130,19 @@ def _candidats(valids, tmp: Path, font: Optional[Dict[str, Any]], tpe=None) -> L
                 "xy": [[round(x, 6), round(y, 6)] for x, y in c.xy],
                 "tubs": [{"x": t.x, "y": t.y, "z": t.z, "tipus": t.tipus} for t in c.tubs]}
         try:
-            dat = c.to_dat(tmp / f"v{i:03d}.dat")
+            dat = c.to_dat(tmp / f"v{i:03d}.dat", cossos=getattr(c, "cossos", None) or None)
         except (SystemExit, Exception) as exc:          # noqa: BLE001 — el motiu de neudet, verbatim
-            # DIBUIX: amb forat quadrat o extres 10A neudet es nega a escriure el `.dat` («usa el camí GDML»). El candidat
-            # és vàlid igualment: sense `.dat` ni visor de simphy, però amb els cossos de neudet perquè la pàgina el dibuixi.
-            if not (c.bloc.te_extres_10a() or c.bloc.forat_quadrat_cm is not None):
+            # DIBUIX: amb forat quadrat, sentit != 1 o cossos que impedeixen `.dat`, es dibuixa amb els cossos de neudet.
+            if not _necessita_geometria(c):
                 raise
             out.append(dict(base, dat_text=None, json_text=None, xy_svg=None, sense_dat=_motiu_de(exc),
                             geometria=GEO.geometria_de_candidat(c, tpe)))
             continue
-        out.append(dict(base, dat_text=dat.read_text(), json_text=dat.with_suffix(".json").read_text(),
-                        xy_svg=_visor(dat, font)))
+        item = dict(base, dat_text=dat.read_text(), json_text=dat.with_suffix(".json").read_text(),
+                    xy_svg=_visor(dat, font))
+        if getattr(c, "cossos", None):
+            item["geometria"] = GEO.geometria_de_candidat(c, tpe)
+        out.append(item)
     return out
 
 
@@ -221,22 +233,25 @@ def dat_de_candidat(dir_: Path, hash_: str, etapa: Optional[str] = None) -> Dict
     Els candidats d'una campanya no tenen `.dat` al disc: neudet els genera, i el mateix `candidat_de` que fa
     servir el tanteig els troba. Llegeix la campanya; no n'escriu res (el `.dat` surt d'un directori temporal)."""
     nom_etapa, cand = candidat_de(dir_, hash_, etapa)
-    tpe = None
-    if (getattr(cand, "params", None) or {}).get("tpe"):          # MB10A-B: la petjada del tPE ve de `domini.tpe`
-        from neudet.disseny.campanya import Campanya
-        tpe = Campanya(Path(dir_)).tpe
+    from neudet.disseny.campanya import Campanya
+    C = Campanya(Path(dir_))
+    tpe = C.tpe if (getattr(cand, "params", None) or {}).get("tpe") else None
+    mon = C.mon_g4() if hasattr(C, "mon_g4") else None
     with tempfile.TemporaryDirectory(prefix="simphy_candidat_") as tmp:
         try:
-            dat = cand.to_dat(Path(tmp) / f"{cand.nom}.dat")
+            dat = cand.to_dat(Path(tmp) / f"{cand.nom}.dat", cossos=getattr(cand, "cossos", None) or None, mon=mon)
             dat_text = Path(dat).read_text()
             json_text = Path(dat).with_suffix(".json").read_text()
         except (SystemExit, Exception) as exc:          # noqa: BLE001 — el missatge de neudet, verbatim
-            # DIBUIX: un candidat amb forat quadrat o extres 10A no té `.dat` (neudet ho refusa), però sí geometria per dibuixar.
-            if cand.bloc.te_extres_10a() or cand.bloc.forat_quadrat_cm is not None:
+            # DIBUIX: un candidat sense `.dat` (sentit != 1, forat quadrat o extres) sí té geometria per dibuixar tots els cossos.
+            if _necessita_geometria(cand):
                 return {"etapa": nom_etapa, "nom": cand.nom, "hash": hash_, "dat_text": None, "json_text": None,
                         "sense_dat": _motiu_de(exc), "geometria": GEO.geometria_de_candidat(cand, tpe)}
             raise ValueError(_motiu_de(exc)) from None
-    return {"etapa": nom_etapa, "nom": cand.nom, "hash": hash_, "dat_text": dat_text, "json_text": json_text}
+    out = {"etapa": nom_etapa, "nom": cand.nom, "hash": hash_, "dat_text": dat_text, "json_text": json_text}
+    if getattr(cand, "cossos", None):
+        out["geometria"] = GEO.geometria_de_candidat(cand, tpe)
+    return out
 
 
 def comprova(yaml_text: str, etapa: Optional[str] = None) -> Dict[str, Any]:

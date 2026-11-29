@@ -1466,26 +1466,56 @@ function cBlocExt(d){
   const m = Array.isArray(b.mides_cm) ? b.mides_cm : [30, 30, 80];
   return {forma: 'cub', radi: 0, alzada: 0, m, sense: !(Array.isArray(b.mides_cm) && b.mides_cm.length === 3 && b.mides_cm.every(x => Number(x) > 0))};
 }
-// El color és del material (§6 D: «contorns amb el material al costat»); és una tria de dibuix, no una dada.
-const COL_MATERIAL = {Pb: '#6e6e6e', PE: '#3f7fbf', aire: '#9aa7b0', buit: '#c9cfd6', SST: '#8a6db1', SSTaisi316: '#6d8fb1',
-  Air: '#9aa7b0', AirHumid: '#7fa8b8', Concrete: '#a89a86'};
-const cColMat = m => COL_MATERIAL[m] || '#8a8a8a';
-// L'escena dels cossos (§25): forma `caixa|cilindre|tub`, `pos_cm` = CENTRE per a totes, `mides_cm` = costats TOTALS.
-// `eix`/`regio`/`transport` són RESERVATS i `dx_cm`/`dy_cm`/`dz_cm` són fora de §25: la escena els recull per rebotar-los
-// en paraules a la taula i al visor — no per donar-los cap comportament.
+// El color és una tria visual de dibuix derivada de l'ORDRE viu dels materials a neudet (mai una taula escrita a mà aquí).
+const PAL_MAT = ['#3f7fbf', '#6e6e6e', '#5a6672', '#c0752b', '#4f8a5b', '#9aa7b0', '#c9cfd6', '#8a6db1', '#a0526b', '#7fa8b8'];
+const cMatCanon = (m, S) => ((S && S.mat_xarxa && S.mat_xarxa.alies) || {})[String(m || '').trim().toLowerCase()] || m || '';
+const cMatOrdre = S => {
+  const l = [], add = x => { if(x && !l.includes(x)) l.push(x); };
+  if(S && Array.isArray(S.materials)) S.materials.forEach(add);
+  const mx = S && S.mat_xarxa && S.mat_xarxa.materials;
+  if(mx) Object.keys(mx).forEach(add);
+  const xa = S && S.materials_xarxa && S.materials_xarxa.materials;
+  if(xa) xa.forEach(x => add(x && x.nom));
+  return l;
+};
+const cMatInfo = (m, S) => {
+  const mx = S && S.mat_xarxa && S.mat_xarxa.materials;
+  if(!mx || !m) return null;
+  return mx[cMatCanon(m, S)] || mx[m] || null;
+};
+const cColMat = (m, S) => {
+  if(!m) return '#8a8a8a';
+  const canon = cMatCanon(m, S), ord = cMatOrdre(S);
+  const i = ord.indexOf(canon) >= 0 ? ord.indexOf(canon) : ord.indexOf(m);
+  if(i >= 0) return PAL_MAT[i % PAL_MAT.length];
+  let h = 0; for(let k = 0; k < m.length; k++) h = (h * 31 + m.charCodeAt(k)) >>> 0;
+  return PAL_MAT[h % PAL_MAT.length];
+};
+// L'escena dels cossos (§25 + UNIF-XARXA v2): forma `caixa|cilindre|tub`, `pos_cm` = CENTRE per a totes, `mides_cm` = costats TOTALS,
+// `eix` opcional (`x|y|z`, absent = `z`) per a `cilindre|tub`. `regio`/`transport` són RESERVATS i `dx_cm`/`dy_cm`/`dz_cm` són fora de §25.
 const cFormesReservades = ['esfera', 'con', 'semiespai'];
 const cSemidesFora = ['dx_cm', 'dy_cm', 'dz_cm'];
-function cCossosEscena(d){
-  return ((d && d.cossos) || []).map((c, i) => ({
-    nom: c.nom || `cos ${i + 1}`, material: c.material || '', forma: c.forma || '',
-    pos: [0, 1, 2].map(k => Number((c.pos_cm || [])[k]) || 0),
-    mides: (Array.isArray(c.mides_cm) ? c.mides_cm : []).map(Number),
-    radi: Number(c.radi_cm) || 0, alzada: Number(c.alzada_cm) || 0,
-    rint: Number(c.radi_int_cm) || 0, rext: Number(c.radi_ext_cm) || 0,
-    reservats: ['eix', 'regio', 'transport'].filter(k => c[k] !== undefined),
-    semidesFora: cSemidesFora.filter(k => c[k] !== undefined)}));
+function cCossosEscena(d, S){
+  const S0 = S || (typeof CP !== 'undefined' && CP && CP.schema && CP.schema.cossos) || null;
+  return ((d && d.cossos) || []).map((c, i) => {
+    const forma = c.forma || '', eix = c.eix || 'z';
+    const mi = cMatInfo(c.material, S0);
+    const eixMal = (forma === 'caixa' && c.eix !== undefined) ||
+      ((forma === 'cilindre' || forma === 'tub') && c.eix !== undefined && !['x', 'y', 'z'].includes(c.eix));
+    return {
+      nom: c.nom || `cos ${i + 1}`, material: c.material || '', forma, eix,
+      pos: [0, 1, 2].map(k => Number((c.pos_cm || [])[k]) || 0),
+      mides: (Array.isArray(c.mides_cm) ? c.mides_cm : []).map(Number),
+      radi: Number(c.radi_cm) || 0, alzada: Number(c.alzada_cm) || 0,
+      rint: Number(c.radi_int_cm) || 0, rext: Number(c.radi_ext_cm) || 0,
+      reservats: ['regio', 'transport'].filter(k => c[k] !== undefined),
+      semidesFora: cSemidesFora.filter(k => c[k] !== undefined),
+      eixMal, matInfo: mi, enXarxa: !!mi, lliure: !!(mi && mi.transport === 'lliure'),
+      color: cColMat(c.material, S0),
+    };
+  });
 }
-const cCosMal = c => !c.forma || cFormesReservades.includes(c.forma) || c.reservats.length > 0 ||
+const cCosMal = c => !c.forma || cFormesReservades.includes(c.forma) || c.reservats.length > 0 || c.semidesFora.length > 0 || !!c.eixMal ||
   (c.forma === 'caixa' && !(c.mides.length === 3 && c.mides.every(x => x > 0))) ||
   (c.forma === 'cilindre' && !(c.radi > 0 && c.alzada > 0)) ||
   (c.forma === 'tub' && !(c.rint > 0 && c.rext > c.rint && c.alzada > 0));
@@ -1596,7 +1626,8 @@ function cBlocSvg(id = 'c-bloc'){
   const parells = V.punts.filter(p => p.parella && !p.tenue);
   const legParells = parells.length ? parells.map(p => `<span class="leg"><i style="background:${cColP(V, p)}"></i>forat ${p.num} · parella · buit ${p.buit} cm</span>`).join('') : '';
   const E = cBlocExt(d), cossos = cCossosEscena(d);
-  const legCos = cossos.map(c => `<span class="leg"><i style="background:${cColMat(c.material)}"></i>${escD(c.nom)} <span class="hint">${escD(c.material || 'sense material')} · ${escD(c.forma || 'sense forma')}${c.reservats.length ? ` · <b>${c.reservats.join('/')}: reservat §25</b>` : ''} · només Geant4</span></span>`).join('');
+  const cosEstat = c => c.matInfo ? c.matInfo.transport : (d.mon && d.mon.transport ? 'món transportat' : 'no transportable per la xarxa');
+  const legCos = cossos.map((c, idx) => `<span class="leg"><i style="background:${c.color}"></i>#${idx + 1} ${escD(c.nom)} <span class="hint">${escD(c.material || 'sense material')} · ${escD(c.forma || 'sense forma')}${c.eix && c.eix !== 'z' ? ` (${escD(c.eix)})` : ''}${c.reservats.length ? ` · <b>${c.reservats.join('/')}: reservat §25</b>` : ''} · ${escD(cosEstat(c))}</span></span>`).join('');
   const avisBloc = E.sense ? `<div class="panel warn">El bloc és ${E.forma === 'cilindre' ? 'cilíndric però encara no hi ha `radi_cm` i `alzada_cm` escrites' : 'de forma cub i encara no hi ha les tres mides escrites'}: el dibuix és orientatiu, no és la teva geometria (§22: aquestes mides no tenen valor per defecte).</div>` : '';
   return `<div class="tres"><div>${cBlocXY(id, V, D, G)}</div><div>${cBlocLateral(id + '-xz', 'xz', V, D, G)}</div><div>${cBlocLateral(id + '-yz', 'yz', V, D, G)}</div><div>${v3dHtml(id + '-3d', cEscena(V, G), true)}</div></div>
     <div class="bar blocbar">${V.exemple ? `<span class="hint"><b>Exemple a l'atzar</b> dels recursos pels llocs (respecta els fixats): no és cap candidat.</span> <button type="button" class="ghost" data-act="altra">una altra</button>` : ''}
@@ -1627,7 +1658,11 @@ function v3dCil(c, eix, lo, hi, R, n = 14){
 const v3dBBase = esc => {
   let r = Math.hypot(...esc.bloc) / 2;
   (esc.tubs || []).forEach(t => { r = Math.max(r, Math.hypot(t.x, t.y, t.z) + Math.max(-t.zlo, t.zhi)); });
-  (esc.cossos || []).forEach(c => { r = Math.max(r, Math.hypot(...c.pos) + Math.max(c.radi, c.rext, c.alzada, ...c.mides, 1)); });
+  (esc.cossos || []).forEach(c => {
+    const rh = c.forma === 'caixa' ? 0 : Math.max(c.radi, c.rext), hz = (c.alzada || 0) / 2;
+    const h = c.forma === 'caixa' ? Math.hypot(...c.mides) / 2 : Math.hypot(c.eix === 'x' ? hz : rh, c.eix === 'y' ? hz : rh, c.eix === 'z' ? hz : rh);
+    r = Math.max(r, Math.hypot(...c.pos) + Math.max(h, 1));
+  });
   if(esc.g10){                                                                  // DIBUIX: plaques i barres de la caixa 10A (abast = distància al centre + semidiagonal)
     esc.g10.plaques.forEach(c => { r = Math.max(r, Math.hypot(...c.pos) + Math.hypot(...c.mides) / 2); });
     esc.g10.barres.forEach(c => { r = Math.max(r, Math.hypot(...c.pos) + Math.hypot(c.radi, c.radi, c.alzada / 2)); });
@@ -1653,7 +1688,8 @@ function v3dSvg(esc, st){
   const P = p => { const q = v3dProj(p, st); return [q[0] * K, -q[1] * K, q[2]]; };
   let own = null;                                                    // qui és el darrer dibuixat: la peça que s'agafa per moure'l
   let tag = null;                                                    // DIBUIX: marca de la peça de la caixa 10A (`barra:<i>`) perquè el DOM es pugui comptar
-  const poli = (pts, fill, op, stroke, sw, dash) => { const q = pts.map(P); faces.push({q, d: q.reduce((s, a) => s + a[2], 0) / q.length, fill, op, stroke, sw, dash, o: own, t: tag}); };
+  let ord = 0;                                                       // ordre de prioritat: el posterior mana
+  const poli = (pts, fill, op, stroke, sw, dash) => { const q = pts.map(P); faces.push({q, d: q.reduce((s, a) => s + a[2], 0) / q.length, ord: ord++, fill, op, stroke, sw, dash, o: own, t: tag}); };
   const cilindre = (c, eix, lo, hi, R, fill, op, stroke, sw, dash) => {
     const [A, B] = v3dCil(c, eix, lo, hi, R), n = A.length;
     for(let k = 0; k < n; k++) poli([A[k], A[(k + 1) % n], B[(k + 1) % n], B[k]], fill, op, stroke, sw, dash);
@@ -1674,23 +1710,24 @@ function v3dSvg(esc, st){
     esc.g10.plaques.forEach(c => caixaCos(c.pos, c.mides[0] / 2, c.mides[1] / 2, c.mides[2] / 2, cColMat(c.material), 0.3, cColMat(c.material), 0.8));
     esc.g10.barres.forEach((c, i) => { tag = 'barra:' + i; cilindre(c.pos, 'z', -c.alzada / 2, c.alzada / 2, c.radi, c.col, 0.9, '#222', 0.3); }); tag = null;
   }
-  // §25: `pos_cm` és el CENTRE per a totes les formes i l'eix de revolució és z (`eix` per cos, RESERVAT).
-  // El contorn de ratlles diu on viu el cos: avui neudet només el munta a Geant4 (el `transport` per cos espera `PLOM-F-B2`).
+  // UNIF-XARXA v2: `pos_cm` és el CENTRE per a totes les formes; `eix` (`x|y|z`) per a `cilindre|tub`.
+  // L'ordre de la llista és la prioritat (el posterior mana). Contorn sòlid = transportable per la xarxa (`MAT_XARXA`); de ratlles = no transportable.
   (esc.cossos || []).forEach((c, i) => {
     own = 'cos:' + i;                                              // les seves cares són el que s'agafa per moure aquest cos
     // `st.agafat` (durant l'arrossegament): el cos seleccionat es ressalta — «ha de quedar clar quin cos he seleccionat» (15-11)
-    const agaf = st.agafat === 'cos:' + i, col = c.color || cColMat(c.material), op = agaf ? 0.62 : 0.34, am = agaf ? 1.5 : 0.7;
+    const agaf = st.agafat === 'cos:' + i, col = c.color || cColMat(c.material), eix = c.eix || 'z';
+    const fill = c.lliure ? '#f7fafc' : col, op = agaf ? 0.72 : (c.lliure ? 0.65 : 0.45), am = agaf ? 1.5 : 0.75, dash = c.enXarxa ? '' : '4 3';
     if(c.forma === 'caixa' && c.mides.length === 3 && c.mides.every(x => x > 0))
-      caixaCos(c.pos, c.mides[0] / 2, c.mides[1] / 2, c.mides[2] / 2, col, op, col, am, '4 3');
+      caixaCos(c.pos, c.mides[0] / 2, c.mides[1] / 2, c.mides[2] / 2, fill, op, col, am, dash);
     if(c.forma === 'cilindre' && c.radi > 0 && c.alzada > 0)
-      cilindre(c.pos, 'z', -c.alzada / 2, c.alzada / 2, c.radi, col, op, col, am, '4 3');
+      cilindre(c.pos, eix, -c.alzada / 2, c.alzada / 2, c.radi, fill, op, col, am, dash);
     if(c.forma === 'tub' && c.rint > 0 && c.rext > c.rint && c.alzada > 0){
-      cilindre(c.pos, 'z', -c.alzada / 2, c.alzada / 2, c.rext, col, op, col, am, '4 3');
-      cilindre(c.pos, 'z', -c.alzada / 2, c.alzada / 2, c.rint, '#fdfdfd', 0.7, col, 0.5);   // el cilindre de dins: buidat
+      cilindre(c.pos, eix, -c.alzada / 2, c.alzada / 2, c.rext, fill, op, col, am, dash);
+      cilindre(c.pos, eix, -c.alzada / 2, c.alzada / 2, c.rint, '#fdfdfd', 0.7, col, 0.5);   // el cilindre de dins: buidat
     }
   });
   own = null;
-  faces.sort((a, b) => b.d - a.d);
+  faces.sort((a, b) => (b.d - a.d) || (a.ord - b.ord));
   const sv = (x, y, z) => P([x, y, z]), lin = (a, b, st2) => `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" ${st2}/>`;
   const cantonades = []; for(const x of [-1, 1]) for(const y of [-1, 1]) for(const z of [-1, 1]) cantonades.push(sv(x * bx / 2, y * by / 2, z * bz / 2));
   const idx = (x, y, z) => ((x > 0) << 2) | ((y > 0) << 1) | (z > 0), arestes = [];
@@ -1724,7 +1761,7 @@ function v3dHtml(id, esc, edit){
   return `<div class="v3d"><svg id="${id}" class="v3d-svg${m3 ? (CP.mov3d ? ' mou' : '') : ''}"${m3 ? ' data-v3d-edit="1"' : ''} tabindex="0" viewBox="-160 -160 320 320" aria-label="vista 3D">${v3dSvg(esc, st)}</svg>
     <div class="hint">3D, cada tub a mida real (cilindre clar: el que ocupa; fosc: el gas actiu). Arrossega per girar; roda del ratolí, o <code>+</code>/<code>−</code> amb la vista enfocada (clic abans), per fer zoom; doble clic o <code>0</code> per restablir (també el zoom).</div>
     ${m3 ? `<div class="bar"><button type="button" class="ghost${CP.mov3d ? ' on' : ''}" data-act="mov3d">${CP.mov3d ? 'deixa de moure a la 3D' : 'mou la font i els cossos a la 3D'}</button>${CP.mov3d ? `<span class="hint">Ara pots agafar la <b>font</b> (el punt vermell) o qualsevol <b>cos</b> amb el ratolí: escriu <code>pos_cm</code> (el centre, §25). <code>⇧</code>+arrossegar el mou en fondària; el cos agafat es ressalta i se'n mostra el <b>nom</b> i el <code>pos_cm</code> que s'escriu; si comences fora d'una peça, l'escena gira com sempre.</span>` : ''}</div>` : ''}
-    ${nc ? `<div class="hint">Cossos (§25): <b>${nc}</b>, tots amb contorn de ratlles = <b>només a Geant4</b> — el motor no transporta res fora del bloc i el «transport» per cos és RESERVAT (fila PLOM-F-B2).${(esc.cossos || []).some(c => cFormesReservades.includes(c.forma)) ? ' Una forma reservada (esfera/con/semiespai) no es dibuixa: §25 la refusa en paraules.' : ''}${(esc.cossos || []).some(c => c.reservats.length) ? ' Un cos amb eix/regio/transport tampoc: reboten a la taula.' : ''}</div>` : ''}</div>`;
+    ${nc ? `<div class="hint">Cossos (§25 / UNIF-XARXA): <b>${nc}</b> en ordre de prioritat (el darrer mana). Contorn sòlid = transportable per la xarxa; de ratlles = no transportable per la xarxa.${(esc.cossos || []).some(c => cFormesReservades.includes(c.forma)) ? ' Una forma reservada (esfera/con/semiespai) no es dibuixa: §25 la refusa en paraules.' : ''}${(esc.cossos || []).some(c => c.reservats.length) ? ' Un cos amb regio/transport tampoc: reboten a la taula.' : ''}</div>` : ''}</div>`;
 }
 // Arrossegar la font o un cos de la 3D (l'Albert, 14-11: «poder moure els blocs creats i la font… caldria valorar
 // l'esforç» → vol la versió completa). S'agafa amb el punter DAMUNT la peça i només amb «mou la font i els cossos a la
@@ -1831,11 +1868,12 @@ function cVistaDims(V, G, d0){
     const ez = Math.max(...ts.map(t => Math.abs(t.z) + (p.eix === 'z' ? Math.max(-t.zlo, t.zhi) : q.R)));
     xy = Math.max(xy, Math.min(ex, cap), Math.min(ey, cap)); wxz = Math.max(wxz, Math.min(ex, cap)); wyz = Math.max(wyz, Math.min(ey, cap)); h = Math.max(h, Math.min(ez, cap));
   });
-  cCossosEscena(d).forEach(c => {                                                     // §25: els cossos també amplien el dibuix (`pos_cm` centre)
-    const rhor = c.forma === 'caixa' ? 0 : Math.max(c.radi, c.rext), zmed = c.forma === 'caixa' ? (c.mides[2] || 0) / 2 : (c.alzada || 0) / 2;
-    const ex = Math.abs(c.pos[0]) + (c.forma === 'caixa' ? (c.mides[0] || 0) / 2 : rhor),
-          ey = Math.abs(c.pos[1]) + (c.forma === 'caixa' ? (c.mides[1] || 0) / 2 : rhor),
-          ez = Math.abs(c.pos[2]) + zmed;
+  cCossosEscena(d).forEach(c => {                                                     // §25 + UNIF-XARXA v2: els cossos (amb `eix`) amplien el dibuix
+    const rhor = c.forma === 'caixa' ? 0 : Math.max(c.radi, c.rext), hz = (c.alzada || 0) / 2;
+    const hxm = c.forma === 'caixa' ? (c.mides[0] || 0) / 2 : (c.eix === 'x' ? hz : rhor),
+          hym = c.forma === 'caixa' ? (c.mides[1] || 0) / 2 : (c.eix === 'y' ? hz : rhor),
+          hzm = c.forma === 'caixa' ? (c.mides[2] || 0) / 2 : (c.eix === 'z' ? hz : rhor);
+    const ex = Math.abs(c.pos[0]) + hxm, ey = Math.abs(c.pos[1]) + hym, ez = Math.abs(c.pos[2]) + hzm;
     xy = Math.max(xy, Math.min(ex, cap), Math.min(ey, cap)); wxz = Math.max(wxz, Math.min(ex, cap)); wyz = Math.max(wyz, Math.min(ey, cap)); h = Math.max(h, Math.min(ez, cap));
   });
   const ge = g10Ext(G);                                                               // DIBUIX: plaques i barres (sobresurten del bloc) també amplien el dibuix
@@ -1852,21 +1890,31 @@ function cCota(x1, y1, x2, y2, txt, D, vertical){
   return `<g stroke="#555" stroke-width="${sw}" fill="#444" font-size="${D.fs}" pointer-events="none"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>${marques}<g stroke="none">${text}</g></g>`;
 }
 const cG = x => +(+x).toFixed(2);
-// Un cos de §25 a la vista lateral (pla h, z): secció real de la forma, centrada a `pos_cm` (l'eix de revolució és z).
-// Contorn de ratlles = només Geant4: el motor no transporta els cossos (el «transport» per cos és reservat, PLOM-F-B2).
+// Un cos de §25 / UNIF-XARXA a la vista lateral (pla h, z): secció real de la forma, centrada a `pos_cm`, respectant `eix` (x|y|z).
+// Contorn sòlid = transportable per la xarxa (`MAT_XARXA`); contorn de ratlles = no transportable per la xarxa.
 function cCosPlan(c, h, sw, k){
-  const col = cColMat(c.material), op = 0.3, est = `stroke="${col}" stroke-width="${sw}" stroke-dasharray="${5 / k} ${5 / k}"`;
-  const f = `fill="${col}" fill-opacity="${op}" ${est}`;
+  const col = c.color || cColMat(c.material), eix = c.eix || 'z';
+  const op = c.lliure ? 0.78 : 0.48, fill = c.lliure ? '#f7fafc' : col;
+  const est = `stroke="${col}" stroke-width="${sw}"${c.enXarxa ? '' : ` stroke-dasharray="${5 / k} ${5 / k}"`}`;
+  const f = `fill="${fill}" fill-opacity="${op}" ${est}`;
   const al = c.pos[h === 'x' ? 0 : 1], z = c.pos[2];
   if(c.forma === 'caixa' && c.mides.length === 3 && c.mides.every(x => x > 0)){
     const hm = (h === 'x' ? c.mides[0] : c.mides[1]) / 2, vm = c.mides[2] / 2;
     return `<rect x="${al - hm}" y="${-(z + vm)}" width="${2 * hm}" height="${2 * vm}" ${f}/>`;
   }
-  if(c.forma === 'cilindre' && c.radi > 0 && c.alzada > 0)
-    return `<rect x="${al - c.radi}" y="${-(z + c.alzada / 2)}" width="${2 * c.radi}" height="${c.alzada}" ${f}/>`;
-  if(c.forma === 'tub' && c.rint > 0 && c.rext > c.rint && c.alzada > 0)
-    return `<rect x="${al - c.rext}" y="${-(z + c.alzada / 2)}" width="${2 * c.rext}" height="${c.alzada}" ${f}/>` +
-           `<rect x="${al - c.rint}" y="${-(z + c.alzada / 2)}" width="${2 * c.rint}" height="${c.alzada}" fill="#fdfdfd" fill-opacity="0.8" stroke="${col}" stroke-width="${sw * 0.7}" stroke-dasharray="${5 / k} ${5 / k}"/>`;
+  if(c.forma === 'cilindre' && c.radi > 0 && c.alzada > 0){
+    if(eix === 'z') return `<rect x="${al - c.radi}" y="${-(z + c.alzada / 2)}" width="${2 * c.radi}" height="${c.alzada}" ${f}/>`;
+    if(eix === h) return `<rect x="${al - c.alzada / 2}" y="${-(z + c.radi)}" width="${c.alzada}" height="${2 * c.radi}" ${f}/>`;
+    return `<circle cx="${al}" cy="${-z}" r="${c.radi}" ${f}/>`;
+  }
+  if(c.forma === 'tub' && c.rint > 0 && c.rext > c.rint && c.alzada > 0){
+    const dash = c.enXarxa ? '' : ` stroke-dasharray="${5 / k} ${5 / k}"`;
+    if(eix === 'z') return `<rect x="${al - c.rext}" y="${-(z + c.alzada / 2)}" width="${2 * c.rext}" height="${c.alzada}" ${f}/>` +
+      `<rect x="${al - c.rint}" y="${-(z + c.alzada / 2)}" width="${2 * c.rint}" height="${c.alzada}" fill="#fdfdfd" fill-opacity="0.8" stroke="${col}" stroke-width="${sw * 0.7}"${dash}/>`;
+    if(eix === h) return `<rect x="${al - c.alzada / 2}" y="${-(z + c.rext)}" width="${c.alzada}" height="${2 * c.rext}" ${f}/>` +
+      `<rect x="${al - c.alzada / 2}" y="${-(z + c.rint)}" width="${c.alzada}" height="${2 * c.rint}" fill="#fdfdfd" fill-opacity="0.8" stroke="${col}" stroke-width="${sw * 0.7}"${dash}/>`;
+    return `<circle cx="${al}" cy="${-z}" r="${c.rext}" ${f}/><circle cx="${al}" cy="${-z}" r="${c.rint}" fill="#fdfdfd" fill-opacity="0.8" stroke="${col}" stroke-width="${sw * 0.7}"${dash}/>`;
+  }
   return '';
 }
 
@@ -1898,14 +1946,14 @@ function cBlocLateral(id, pla, V0, D0, G, d0){
   const F = cForat(d.bloc), fh = F.forma === 'quadrat' ? F.m / 2 : F.m;                                  // semiample del forat al tall lateral
   const forat = F.forma ? `<rect data-forat="${F.forma}" x="${-fh}" y="${-hz}" width="${2 * fh}" height="${2 * hz}" fill="#fff" stroke="#777" stroke-width="${sw}"/>` : '';   // el forat travessa el bloc: es veu BUIT (ple blanc), amb la seva forma
   const font = d.font.tipus === 'iso' ? `<circle cx="${pos[pla === 'xz' ? 0 : 1]}" cy="${-(pos[2] ?? 0)}" r="${Math.max(0.9, 3 / D.k)}" fill="#c00000"/>` : '';
-  const cosos = cCossosEscena(d).map((c, i) => { const s = cCosPlan(c, h, sw, D.k); return s ? `<g data-cos="${i}" style="cursor:grab">${s}</g>` : ''; }).join('');
+  const cosos = cCossosEscena(d).map((c, i) => { const s = cCosPlan(c, h, sw, D.k); return s ? `<g data-cos="${i}" data-cos-nom="${escD(c.nom)}" data-cos-mat="${escD(c.material)}" style="cursor:grab">${s}</g>` : ''; }).join('');
   const cotes = cCota(-hh, hz + D.mc * 0.45, hh, hz + D.mc * 0.45, `${cG(2 * hh)} cm`, D, false) + cCota(hh + D.mc * 0.45, -hz, hh + D.mc * 0.45, hz, `${cG(2 * hz)} cm`, D, true);
   const g = g10Vista(G, pla, D, m);                                                                         // DIBUIX: reflectors i barres
   const sense = V.punts.some(p => !dim(p).real) ? ' Un tub sense mides al catàleg es dibuixa orientatiu.' : '';
   const cosNoms = cCossosEscena(d).filter(c => c.nom).map(c => `${escD(c.nom)} (${escD(c.material || 'sense material')}, ${escD(c.forma || 'sense forma')})`).join(' · ');
   return `<svg id="${id}" viewBox="${-W} ${-H} ${2 * W} ${2 * H}" class="blocl${CP.movFont ? ' mou' : ''}" style="width:${Math.round(2 * W * D.k)}px;max-width:100%;height:auto" aria-label="vista lateral ${pla}">
     <rect x="${-hh}" y="${-hz}" width="${2 * hh}" height="${2 * hz}" fill="#f4f4f4" stroke="#4d4d4d" stroke-width="${sw}"/>${forat}${g.plaques}${g.barres}${cosos}${tubs}${font}${g.davant}${cotes}</svg>
-    <div class="hint">Lateral (${h}, z), a escala: cada tub sencer (clar: el que ha de cabre) i amb el gas actiu (fosc); font en vermell. Arrossega un tub o un cos: s'escriuen (${h}, z).${sense}${cosNoms ? ' Cossos en secció: ' + cosNoms + '; contorn de ratlles = només Geant4 (§25).' : ''}</div>`;
+    <div class="hint">Lateral (${h}, z), a escala: cada tub sencer (clar: el que ha de cabre) i amb el gas actiu (fosc); font en vermell. Arrossega un tub o un cos: s'escriuen (${h}, z).${sense}${cosNoms ? ' Cossos en ordre de prioritat (' + cCossosEscena(d).length + '): ' + cosNoms + '.' : ''}</div>`;
 }
 function cBlocXY(id = 'c-bloc', V0, D0, G, d0){
   const d = d0 || CP.f.domini, V = V0 || cTubsVista(), D = D0 || cVistaDims(V), m = D.m, hx = m[0] / 2, hy = m[1] / 2, L = D.xy, sw = 1.2 / D.k;
@@ -1928,18 +1976,23 @@ function cBlocXY(id = 'c-bloc', V0, D0, G, d0){
   const E = cBlocExt(d), g = g10Vista(G, 'xy', D, m);                                          // DIBUIX: reflectors i barres
   const fon = E.forma === 'cilindre' ? `<circle r="${E.radi || hx}" fill="#f4f4f4" stroke="#4d4d4d" stroke-width="${sw}"/>`
     : `<rect x="${-hx}" y="${-hy}" width="${2 * hx}" height="${2 * hy}" fill="#f4f4f4" stroke="#4d4d4d" stroke-width="${sw}"/>`;
-  const cososXY = cCossosEscena(d).map((c, i) => {                                             // §25: caixa (mides totals), cilindre i tub (forat); el cos és sempre de ratlles = només Geant4
-    const col = cColMat(c.material), st = ` stroke-dasharray="${5 / D.k} ${5 / D.k}"`, op = 0.25;
-    const s = c.forma === 'caixa' && c.mides.length === 3 && c.mides.every(x => x > 0)
-      ? `<rect x="${c.pos[0] - c.mides[0] / 2}" y="${-(c.pos[1] + c.mides[1] / 2)}" width="${c.mides[0]}" height="${c.mides[1]}" fill="${col}" fill-opacity="${op}" stroke="${col}" stroke-width="${sw}"${st}/>`
-      : c.forma === 'cilindre' && c.radi > 0
-      ? `<circle cx="${c.pos[0]}" cy="${-c.pos[1]}" r="${c.radi}" fill="${col}" fill-opacity="${op}" stroke="${col}" stroke-width="${sw}"${st}/>`
-      : c.forma === 'tub' && c.rext > c.rint && c.rint > 0
-      ? `<circle cx="${c.pos[0]}" cy="${-c.pos[1]}" r="${c.rext}" fill="${col}" fill-opacity="${op}" stroke="${col}" stroke-width="${sw}"${st}/><circle cx="${c.pos[0]}" cy="${-c.pos[1]}" r="${c.rint}" fill="#fdfdfd" stroke="${col}" stroke-width="${sw}"${st}/>`
-      : '';
-    return s ? `<g data-cos="${i}" style="cursor:grab">${s}</g>` : '';                         // agafable per moure'l, com els tubs (l'Albert, 15-11)
+  const cososXY = cCossosEscena(d).map((c, i) => {                                             // UNIF-XARXA v2: caixa, cilindre, tub (amb `eix`); ordre de llista = prioritat (el posterior mana)
+    const col = c.color || cColMat(c.material), st = c.enXarxa ? '' : ` stroke-dasharray="${5 / D.k} ${5 / D.k}"`;
+    const op = c.lliure ? 0.78 : 0.45, fill = c.lliure ? '#f7fafc' : col, eix = c.eix || 'z';
+    let s = '';
+    if(c.forma === 'caixa' && c.mides.length === 3 && c.mides.every(x => x > 0))
+      s = `<rect x="${c.pos[0] - c.mides[0] / 2}" y="${-(c.pos[1] + c.mides[1] / 2)}" width="${c.mides[0]}" height="${c.mides[1]}" fill="${fill}" fill-opacity="${op}" stroke="${col}" stroke-width="${sw}"${st}/>`;
+    else if(c.forma === 'cilindre' && c.radi > 0 && c.alzada > 0)
+      s = eix === 'z' ? `<circle cx="${c.pos[0]}" cy="${-c.pos[1]}" r="${c.radi}" fill="${fill}" fill-opacity="${op}" stroke="${col}" stroke-width="${sw}"${st}/>`
+        : eix === 'x' ? `<rect x="${c.pos[0] - c.alzada / 2}" y="${-(c.pos[1] + c.radi)}" width="${c.alzada}" height="${2 * c.radi}" fill="${fill}" fill-opacity="${op}" stroke="${col}" stroke-width="${sw}"${st}/>`
+        : `<rect x="${c.pos[0] - c.radi}" y="${-(c.pos[1] + c.alzada / 2)}" width="${2 * c.radi}" height="${c.alzada}" fill="${fill}" fill-opacity="${op}" stroke="${col}" stroke-width="${sw}"${st}/>`;
+    else if(c.forma === 'tub' && c.rext > c.rint && c.rint > 0 && c.alzada > 0)
+      s = eix === 'z' ? `<circle cx="${c.pos[0]}" cy="${-c.pos[1]}" r="${c.rext}" fill="${fill}" fill-opacity="${op}" stroke="${col}" stroke-width="${sw}"${st}/><circle cx="${c.pos[0]}" cy="${-c.pos[1]}" r="${c.rint}" fill="#fdfdfd" stroke="${col}" stroke-width="${sw}"${st}/>`
+        : eix === 'x' ? `<rect x="${c.pos[0] - c.alzada / 2}" y="${-(c.pos[1] + c.rext)}" width="${c.alzada}" height="${2 * c.rext}" fill="${fill}" fill-opacity="${op}" stroke="${col}" stroke-width="${sw}"${st}/><rect x="${c.pos[0] - c.alzada / 2}" y="${-(c.pos[1] + c.rint)}" width="${c.alzada}" height="${2 * c.rint}" fill="#fdfdfd" stroke="${col}" stroke-width="${sw}"${st}/>`
+        : `<rect x="${c.pos[0] - c.rext}" y="${-(c.pos[1] + c.alzada / 2)}" width="${2 * c.rext}" height="${c.alzada}" fill="${fill}" fill-opacity="${op}" stroke="${col}" stroke-width="${sw}"${st}/><rect x="${c.pos[0] - c.rint}" y="${-(c.pos[1] + c.alzada / 2)}" width="${2 * c.rint}" height="${c.alzada}" fill="#fdfdfd" stroke="${col}" stroke-width="${sw}"${st}/>`;
+    return s ? `<g data-cos="${i}" data-cos-nom="${escD(c.nom)}" data-cos-mat="${escD(c.material)}" style="cursor:grab">${s}</g>` : '';
   }).join('');
-  const nomCosos = cCossosEscena(d).filter(c => c.nom).map(c => `${escD(c.nom)} (${escD(c.material || 'sense material')}, només Geant4)`).join(' · ');
+  const nomCosos = cCossosEscena(d).filter(c => c.nom).map(c => `${escD(c.nom)} (${escD(c.material || 'sense material')})`).join(' · ');
   return `<svg id="${id}" viewBox="${-L} ${-L} ${2 * L} ${2 * L}" class="bloc${CP.movFont ? ' mou' : ''}" style="width:${Math.round(2 * L * D.k)}px;max-width:100%;height:auto" aria-label="bloc, font i tubs">
     ${g.plaques}${fon}${g.tpe}${cososXY}${forat}${cercles}${g.barres}${tubs}${font}${cotes}</svg>
     <div class="hint">Vista de dalt (x, y), a escala, del bloc ${E.forma === 'cilindre' ? `cilíndric de Ø ${cG(2 * E.radi)} cm` : `de ${m[0]} × ${m[1]} cm`}: la font en vermell${V.punts.length ? ', els tubs amb el color del seu tipus' : ''}. Orientativa: no valida res (ho fa «Comprova»). ${escD(V.nota)}${nomCosos ? ` Cossos: ${nomCosos}.` : ''}</div>`;
@@ -2307,7 +2360,13 @@ const cSelForma = (p, v, S) => `<select data-p="${escD(p)}" data-t="ostr" data-s
 // els amaga ni els corregeix, i «Comprova» en dona el rebot de neudet tal com surt.
 const cSelMat = (p, v, S) => {
   const X = S.materials_xarxa || {}, xa = X.materials || [], reg = S.materials || [];
+  const mx = S.mat_xarxa && S.mat_xarxa.disponible ? (S.mat_xarxa.materials || {}) : null;
   const hi = n => reg.includes(n) || xa.some(m => m.nom === n);
+  const xarxaTag = n => {
+    if(!mx) return '';
+    const info = mx[n];
+    return info ? ` · ${info.transport} (codi ${info.codi}${info.provisional ? ', provisional' : ''})` : ' · no transportable per la xarxa';
+  };
   // Mecanisme §5: un material decidit al contracte i encara no registrat surt MARCAT (és el pendent, no el
   // registre). Des que `COSSOS-MAT` (v1.28) va aterrar, `S.materials_contracte` ve buit: `buit` ja és al registre
   // com a `Galactic` i la cua es va buidar sola, com estava dissenyat. Si algun dia en falta un de nou, cau aquí.
@@ -2315,10 +2374,10 @@ const cSelMat = (p, v, S) => {
   const op = (nom, marca) => `<option value="${escD(nom)}" ${nom === v ? 'selected' : ''}>${escD(nom)}${marca ? ` · ${marca}` : ''}</option>`;
   const fora = reg.filter(n => !xa.some(m => m.nom === n));
   return `<select data-p="${escD(p)}" data-t="ostr" data-s><option value="">—</option>` +
-    fora.map(n => op(n, 'registrat per a cossos (neudet)')).join('') +
+    fora.map(n => op(n, 'registrat per a cossos (neudet)' + xarxaTag(n))).join('') +
     pc.map(m => op(m.nom, 'decidit al contracte, neudet encara no el registra')).join('') +
     (xa.length ? `<optgroup label="a la xarxa (simnet)">` + xa.map(m =>
-      op(m.nom, `mat_id ${m.mat_id}` + (reg.includes(m.nom) ? ' · registrat per a cossos' : ' · neudet el rebutja avui'))).join('') + `</optgroup>` : '') +
+      op(m.nom, `mat_id ${m.mat_id}` + (reg.includes(m.nom) ? ' · registrat per a cossos' + xarxaTag(m.nom) : ' · neudet el rebutja avui'))).join('') + `</optgroup>` : '') +
     (v && !hi(v) && !pc.some(m => m.nom === v) ? op(v, 'no és al registre de neudet ni a la xarxa') : '') +
     `</select>`;
 };
@@ -2330,33 +2389,43 @@ const cSelMat = (p, v, S) => {
 const cCososRhoXarxa = (cs, xa, transport) => transport ? []
   : (cs || []).filter(c => (xa || []).some(m => m.nom === c.material)).map(c => c.nom || '(sense nom)');
 // MATERIALS-DEF-END
-// Les mides que demana la forma triada (§25): `mides_cm` = els 3 costats TOTALS; `radi_cm`/`alzada_cm`/`radi_int_cm`/`radi_ext_cm`, un número cadascun.
+// Les mides que demana la forma triada (§25 + UNIF-XARXA v2): `mides_cm` = els 3 costats TOTALS; `radi_cm`/`alzada_cm`/`radi_int_cm`/`radi_ext_cm`, i `eix` opcional per cilindre/tub.
 function cCosMides(p, c, S){
   const f = c.forma, camps = (S.mides || {})[f] || [];
-  return camps.map(k => k === 'mides_cm'
+  const m = camps.map(k => k === 'mides_cm'
     ? `mides_cm [x, y, z totals]: ${[0, 1, 2].map(j => cNumIn(`${p}.${k}.${j}`, (c[k] || [])[j])).join('')}`
     : cNumIn(`${p}.${k}`, c[k], {min: 0, ph: k})).join(' ');
+  if(f === 'cilindre' || f === 'tub'){
+    const eixos = (S.eixos || ['x', 'y', 'z']).map(x => ({valor: x, text: 'eix ' + x}));
+    return m + ' ' + cSel(p + '.eix', [{valor: '', text: 'eix z (defecte)'}].concat(eixos), c.eix || '', 'ostr', 'data-s');
+  }
+  return m;
 }
 function cCossosHtml(d){
   const S = CP.schema.cossos || {}, cs = d.cossos || [], ES = CP.schema.escenaris || {}, es = ES.escenaris || [];
-  const rebot = c => {                                                            // §25: els reservats i les semides velles reboten EN PARAULES, no en silenci
-    const r = ['eix', 'regio', 'transport'].filter(k => c[k] !== undefined), s = (S.semides_fora || []).filter(k => c[k] !== undefined);
-    return (r.length ? `porta ${r.join('/')}: reservat §25 — rebutja` : '') + (r.length && s.length ? '; ' : '') + (s.length ? `porta ${s.join('/')}: semides fora de §25 (usa \`mides_cm\`)` : '');
+  const resKeys = S.camps_reservats || ['regio', 'transport'];
+  const rebot = c => {                                                            // §25 + UNIF-XARXA v2: reservats, semides velles i `eix` a caixa reboten EN PARAULES
+    const r = resKeys.filter(k => c[k] !== undefined), s = (S.semides_fora || []).filter(k => c[k] !== undefined);
+    const ex = c.forma === 'caixa' && c.eix !== undefined ? 'porta eix: només per a cilindre o tub' : '';
+    return [r.length ? `porta ${r.join('/')}: reservat §25 — rebutja` : '', s.length ? `porta ${s.join('/')}: semides fora de §25 (usa \`mides_cm\`)` : '', ex].filter(Boolean).join('; ');
   };
+  const tpls = S.plantilles || [];
   const fil = (c, i) => {
     const p = `domini.cossos.${i}`, rb = rebot(c);
-    return `<tr><td>${cIn(p + '.nom', c.nom, 'ostr', 'nom')}</td><td>${cSelMat(p + '.material', c.material, S)}</td>
+    return `<tr><td><span class="hint">#${i + 1}</span> <button type="button" class="ghost" data-act="cos-up" data-i="${i}"${i === 0 ? ' disabled' : ''} title="mou amunt">↑</button><button type="button" class="ghost" data-act="cos-dn" data-i="${i}"${i === cs.length - 1 ? ' disabled' : ''} title="mou avall">↓</button></td>
+      <td>${cIn(p + '.nom', c.nom, 'ostr', 'nom')}</td><td>${cSelMat(p + '.material', c.material, S)}</td>
       <td>${cSelForma(p + '.forma', c.forma, S)}</td><td>${[0, 1, 2].map(j => cNumIn(`${p}.pos_cm.${j}`, (c.pos_cm || [])[j])).join('')}</td>
       <td>${cCosMides(p, c, S)}</td><td>${cNumIn(p + '.' + S.densitat, c[S.densitat], {min: 0})}</td>
       <td>${rb ? `<span class="hint"><b>${escD(rb)}</b></span>` : ''}</td>
       <td><button type="button" class="ghost" data-act="cos-" data-i="${i}">treu</button></td></tr>`;
   };
-  return `<h2>Cossos <span class="hint">(domini.cossos · contracte §25 (v1.22); §22: absent = cap cos)</span></h2>
-    ${cs.length ? `<div class="tblwrap"><table class="tbl tbl-cossos"><thead><tr><th>nom</th><th>material</th><th>forma</th><th>pos_cm [x, y, z]<br><span class="hint">centre</span></th>
+  return `<h2>Cossos <span class="hint">(domini.cossos · UNIF-XARXA v2 / §25: llista única ordenada — el darrer mana; absent = cap cos)</span></h2>
+    ${cs.length ? `<div class="tblwrap"><table class="tbl tbl-cossos"><thead><tr><th>ordre</th><th>nom</th><th>material</th><th>forma</th><th>pos_cm [x, y, z]<br><span class="hint">centre</span></th>
         <th>mides (cm) segons la forma</th><th>${escD(S.densitat || 'densitat_gcm3')}</th><th></th><th></th></tr></thead>
       <tbody>${cs.map(fil).join('')}</tbody></table></div>`
-      : `<div class="hint">Ara no hi ha cap cos: <b>absent = cap cos</b>. La UI no n'afegeix cap per defecte ni n'emplenja cap camp (§25 regla 1); prem «+ afegeix un cos» i escriu-lo tu.</div>`}
+      : `<div class="hint">Ara no hi ha cap cos: <b>absent = cap cos</b>. La UI no n'afegeix cap per defecte ni n'emplenja cap camp (§25 regla 1); prem «+ afegeix un cos» o una plantilla opcional.</div>`}
     <div class="row"><button type="button" class="ghost" data-act="cos+">+ afegeix un cos</button>
+      ${tpls.map(t => `<button type="button" class="ghost" data-act="cos-tpl" data-tpl="${escD(t.id)}">${escD(t.etiqueta)}</button>`).join('')}
       <label class="chk"><input type="checkbox" data-p="domini.mon.transport" data-t="bool" ${d.mon && d.mon.transport === true ? 'checked' : ''}> el món fora del bloc el transporta el motor (<code>domini.mon.transport</code>)</label></div>
     ${ES.disponible ? `<div class="panel" data-cossos-escenaris><b>Escenaris que simphy ja té</b> <span class="hint">(${escD(ES.carpeta || '')}): és dada de simphy; la UI la llegeix i no en copia res. «carrega» posa els seus cossos a la taula de dalt (no és cap valor per defecte: és una acció teva).</span>
       ${(es || []).map(e => `<div class="row"><span><b>${escD(e.nom)}</b> — ${e.n_cossos === null ? 'sense llista de cossos' : e.n_cossos + ' cossos'}${e.vocabulari ? ' · vocabulari ' + escD(e.vocabulari) : ''}${(e.errors || []).length ? ` · <b>les regles de §25 d'aquí no l'accepten (la dada no es corregeix):</b> ${escD(e.errors[0])}` : ' · les regles de §25 d\'aquí l\'accepten'}</span>
@@ -2365,7 +2434,7 @@ function cCossosHtml(d){
       ${CP.escDes ? `<div class="hint">Taula omplerta des de <code>${escD(CP.escDes.arxiu)}</code> (${CP.escDes.n} cossos${CP.escDes.vocabulari ? ', vocabulari ' + escD(CP.escDes.vocabulari) : ''}). ${CP.escErr ? '<b>' + escD(CP.escErr) + '</b>' : 'Els camps que l\'escenari no porta s\'han escrit a mà; la UI no n\'ha emplenja cap.'}</div>` : ''}</div>`
       : `<div class="hint">Els escenaris de simphy no són accessibles: ${escD(ES.motiu || '')}</div>`}
     <div class="panel${S.neudet && S.neudet.validat ? '' : ' warn'}" data-cossos-neudet><b>${escD((S.neudet || {}).text || S.avis_neudet || 'neudet encara no valida aquests camps')}</b> <span class="hint">(${escD(S.font || '')})</span></div>
-    ${cs.length ? `<div class="panel warn">${escD(S.avis_transport || '')}</div>` : ''}
+    ${cs.length ? `<div class="panel">${escD(S.avis_transport || '')}</div>` : ''}
     ${(() => { const n = cCososRhoXarxa(cs, (S.materials_xarxa || {}).materials, !!(d.mon && d.mon.transport === true));
       return n.length ? `<div class="panel warn"><b>${n.map(escD).join(', ')}</b>: ${escD(S.avis_rho_xarxa || '')}</div>` : ''; })()}
     <div class="panel">${(S.estat_piom || []).map(p => `<div><b>${escD(p.pota)}:</b> ${escD(p.text)} <span class="hint">(${escD(p.font)})</span></div>`).join('')}</div>
@@ -2375,51 +2444,17 @@ function cCossosHtml(d){
     ${(S.materials_contracte || []).map(m => `<div class="hint warn">«${escD(m.nom)}» és un material decidit al contracte, encara no registrat: ${escD(m.motiu || '')} <span class="src">(${escD(m.on || '')})</span> «Comprova» en dona el veredicte de neudet tal com surt.</div>`).join('')}`;
 }
 
-// ── §26 (MB10A, neudet 27-11): reflectors i barres del bloc — domini.bloc.reflectors i domini.bloc.barres ──
-// Cap fila ni camp per defecte: la UI no n'inventa cap i no n'emplenja cap (com §25: absent = cap reflector/barra).
-// Els materials surten de neudet (caixa_10a.py: MATERIAL_REFLECTORS / materials_barres()), mai es copien.
-function cPosicionsHtml(v){
-  const arr = Array.isArray(v) ? v : [];
-  return `<div class="nl"><div class="nl-h">posicions_cm (cm; centre de cada barra en [x, y])</div>${arr.map((q, i) =>
-    `<span class="nlc nl-pos">${cNumIn(`domini.bloc.barres.posicions_cm.${i}.0`, (q || [])[0])}${cNumIn(`domini.bloc.barres.posicions_cm.${i}.1`, (q || [])[1])}<button class="x" data-act="barres-" data-i="${i}">×</button></span>`).join('')}
-    <button class="ghost" data-act="barres+">+ posició</button></div>`;
-}
-function cCaixa10aHtml(d){
-  const S = CP.schema.caixa_10a || {}, b = d.bloc, R = b.reflectors, B = b.barres;
-  const matOpts = (arr, v) => (arr || []).map(n => ({valor: n, text: n})).concat(v && !(arr || []).includes(v) ? [{valor: v, text: String(v) + ' (no és a la llista de neudet)'}] : []);
-  const cares = S.cares || [], davants = S.davants || [];
-  const refl = R ? `<div class="panel">
-      <h3>Reflectors <span class="hint">(domini.bloc.reflectors · plaques de PE; ${escD(S.fitxer || '')})</span></h3>
-      <div class="row3">${cLab('material (neudet)', cSel('domini.bloc.reflectors.material', matOpts(S.materials_reflectors, R.material), R.material, 'str', 'data-s'))}
-        ${cLab('densitat (g/cm³)', cNumIn('domini.bloc.reflectors.densitat_gcm3', R.densitat_gcm3, {min: 0, ph: 'densitat_gcm3'}))}
-        ${cLab('gruix (cm)', cNumIn('domini.bloc.reflectors.gruix_cm', R.gruix_cm, {min: 0, ph: 'gruix_cm'}))}</div>
-      <div class="row3">${cLab('llarg (cm; des de la cara davant cap endins)', cNumIn('domini.bloc.reflectors.llarg_cm', R.llarg_cm, {min: 0, ph: 'llarg_cm'}))}
-        ${cLab('descobert davant (cm; 0 = la placa arrenca a la cara)', cNumIn('domini.bloc.reflectors.descobert_davant_cm', R.descobert_davant_cm, {min: 0, ph: 'descobert_davant_cm'}))}
-        ${cLab('davant', davants.length ? cSel('domini.bloc.reflectors.davant', davants.map(v => ({valor: v, text: v})), R.davant, 'str', 'data-s') : cIn('domini.bloc.reflectors.davant', R.davant, 'ostr', 'davant'))}</div>
-      <div class="row">${cLab('cares (quina care cobren les plaques)', `<span>${cares.map(c => `<label class="chk"><input type="checkbox" data-p="domini.bloc.reflectors.cares" data-t="multi" data-val="${escD(c)}" ${(Array.isArray(R.cares) ? R.cares : []).includes(c) ? 'checked' : ''}> ${escD(c)}</label>`).join(' ')}</span>`)}</div>
-      <div class="row3">${cLab('font (d\'on surt la mida: paper, estimat, Albert…)', cIn('domini.bloc.reflectors.font', R.font, 'ostr', 'font'))}</div>
-      <div class="row"><button type="button" class="ghost" data-act="refl-">treu els reflectors</button></div>
-    </div>`
-    : `<div class="hint"><b>Absent = cap reflector.</b> La UI no en posa cap per defecte; prem «+ afegeix els reflectors» i omple\'ls, o no n\'hi ha cap.</div>
-       <div class="row"><button type="button" class="ghost" data-act="refl+">+ afegeix els reflectors</button></div>`;
-  const barr = B ? `<div class="panel">
-      <h3>Barres <span class="hint">(domini.bloc.barres · cilindres d\'acer sota el bloc; ${escD(S.fitxer || '')})</span></h3>
-      <div class="row3">${cLab('material (neudet)', cSel('domini.bloc.barres.material', matOpts(S.materials_barres, B.material), B.material, 'str', 'data-s'))}
-        ${cLab('densitat (g/cm³)', cNumIn('domini.bloc.barres.densitat_gcm3', B.densitat_gcm3, {min: 0, ph: 'densitat_gcm3'}))}
-        ${cLab('radi (cm)', cNumIn('domini.bloc.barres.radi_cm', B.radi_cm, {min: 0, ph: 'radi_cm'}))}
-        ${cLab('alzada (cm)', cNumIn('domini.bloc.barres.alzada_cm', B.alzada_cm, {min: 0, ph: 'alzada_cm'}))}</div>
-      ${cPosicionsHtml(B.posicions_cm)}
-      <div class="row">${cLab('font (d\'on surten posicions i ⌀: Fig. 6, estimat, FLUKA d\'Albert…)', cIn('domini.bloc.barres.font', B.font, 'ostr', 'font'))}</div>
-      <div class="row"><button type="button" class="ghost" data-act="barr-">treu les barres</button></div>
-    </div>`
-    : `<div class="hint"><b>Absent = cap barra.</b> La UI no n\'emplenja cap camp; el material neix amb el defecte de neudet; la resta queda buida. Prem «+ afegeix les barres» i omple\'ls, o no n\'hi ha cap.</div>
-       <div class="row"><button type="button" class="ghost" data-act="barr+">+ afegeix les barres</button></div>`;
-  const n = (S.neudet || {}), r = (n.reflectors || {}), b2 = (n.barres || {});
-  const reBot = (r.validat || b2.validat) ? '' : `<div class="panel warn"><b>${escD((r.text) || (b2.text) || 'neudet no valida encara aquests camps')}</b> <span class="hint">(${escD(S.fitxer || '')})</span></div>`;
-  return `<h2>Reflectors i barres <span class="hint">(domini.bloc.reflectors i domini.bloc.barres · MB10A, neudet 27-11; absent = cap)</span></h2>
-    ${reBot}
-    ${refl}
-    ${barr}`;
+// ── Claus retirades a domini.bloc (UNIF-XARXA v2) ──
+// «Reflectors i barres» i `forat_quadrat`/`forat_quadrat_cm` ja no s'editen a `domini.bloc`: tots els cossos van a `domini.cossos`.
+// Si un yaml antic porta alguna d'aquestes claus retirades, es mostra l'error clar de neudet i es pot treure.
+function cBlocRetiratsHtml(b){
+  const S = CP.schema.cossos || {}, ret = S.claus_bloc_retirades || ['reflectors', 'barres', 'forat_quadrat', 'forat_quadrat_cm'];
+  const trob = ret.filter(k => b && b[k] !== undefined);
+  if(!trob.length) return '';
+  return `<div class="panel bad" data-bloc-retirats><b>Claus retirades a <code>domini.bloc</code> (UNIF-XARXA):</b><ul class="msgs">` +
+    trob.map(k => `<li><code>domini.bloc.${escD(k)}</code>: clau retirada (UNIF-XARXA) — declara tots els cossos a <code>domini.cossos</code> ` +
+      `<button type="button" class="ghost" data-act="bloc-ret-del" data-k="${escD(k)}">treu ${escD(k)}</button></li>`).join('') +
+    `</ul></div>`;
 }
 function cFormHtml(){
   const f = CP.f, d = f.domini, E = CP.etapa, et = f.etapes[E] || {}, S = CP.schema;
@@ -2442,7 +2477,7 @@ function cFormHtml(){
     : `<div class="row3">${['x', 'y', 'z'].map((c, i) => cLab(`mida ${c} (cm)`, cNumIn('domini.bloc.mides_cm.' + i, (Array.isArray(d.bloc.mides_cm) ? d.bloc.mides_cm : [null, null, null])[i], {min: 0}))).join('')}</div>`}
   ${cForatHtml(d.bloc)}
   ${d.bloc.forma === 'cilindre' ? `<div class="panel${S.bloc.neudet && S.bloc.neudet.validat ? '' : ' warn'}" data-bloc-neudet><b>${escD(S.bloc.avis_neudet)}</b> — ${escD(S.bloc.nota)}</div>` : ''}
-  ${cCaixa10aHtml(d)}
+  ${cBlocRetiratsHtml(d.bloc)}
   ${cCossosHtml(d)}
 
   <h2>Font</h2>
@@ -2921,13 +2956,22 @@ function cAccio(act, ds){
   if(act === 'fontfora'){ if(!cAplicaFontDefecte(CP.f.domini)) cErr('per posar la font a fora calen les mides del bloc: amb forma: cilindre, `radi_cm` i `alzada_cm` escrites (§22: no tenen valor per defecte).'); }   // §19 i §6 E
   if(act === 'cos+')(CP.f.domini.cossos = CP.f.domini.cossos || []).push({});   // §25: la fila nova és buida, cap valor per defecte
   if(act === 'cos-')(CP.f.domini.cossos || []).splice(+ds.i, 1);
+  if(act === 'cos-up'){ const cs = CP.f.domini.cossos || [], i = +ds.i; if(i > 0){ [cs[i - 1], cs[i]] = [cs[i], cs[i - 1]]; } }
+  if(act === 'cos-dn'){ const cs = CP.f.domini.cossos || [], i = +ds.i; if(i + 1 < cs.length){ [cs[i + 1], cs[i]] = [cs[i], cs[i + 1]]; } }
+  if(act === 'cos-tpl'){
+    const t = ((CP.schema.cossos || {}).plantilles || []).find(x => x.id === ds.tpl);
+    if(t && t.cos){
+      const cs = CP.f.domini.cossos = CP.f.domini.cossos || [], nou = JSON.parse(JSON.stringify(t.cos));
+      const noms = new Set(cs.map(x => x && x.nom).filter(Boolean));
+      if(noms.has(nou.nom)){
+        let k = 2; while(noms.has(`${nou.nom}_${k}`)) k++;
+        nou.nom = `${nou.nom}_${k}`;
+      }
+      cs.push(nou);
+    }
+  }
   if((act === 'cos+' || act === 'cos-') && !(CP.f.domini.cossos || []).length) delete CP.f.domini.cossos;   // §25: l'absència és cap cos
-  if(act === 'refl+') CP.f.domini.bloc.reflectors = {};                    // §26: la fila nova és buida, cap valor per defecte
-  if(act === 'refl-') delete CP.f.domini.bloc.reflectors;
-  if(act === 'barr+'){ const def = (CP.schema.caixa_10a || {}).material_barres_defecte; CP.f.domini.bloc.barres = def ? {material: def} : {}; }   // §26: el defecte és el de neudet, mai inventat aquí
-  if(act === 'barr-') delete CP.f.domini.bloc.barres;
-  if(act === 'barres+'){ const b = CP.f.domini.bloc.barres = CP.f.domini.bloc.barres || {}; (b.posicions_cm = b.posicions_cm || []).push([null, null]); }   // §26: la posició nova no porta cap valor inventat; l'ompleix qui la posarà
-  if(act === 'barres-'){ const b = CP.f.domini.bloc.barres; b.posicions_cm = (b.posicions_cm || []).filter((_, i) => i !== +ds.i); if(!b.posicions_cm.length) delete b.posicions_cm; }
+  if(act === 'bloc-ret-del' && CP.f.domini && CP.f.domini.bloc) delete CP.f.domini.bloc[ds.k];
   if(act === 'cos-esc'){ CP.escPend = ds.nom; cPintaForm(); cCarregaEscenari(ds.nom); return; }             // §25: l'escenari ve de simphy, no d'aquí
   if(act === 'rec-'){ const t = cGetS(CP.f, ds.p); cSyncInv(t); t.inventari.splice(+ds.i, 1); cSyncInv(t); }
   if(act === 'nl+') cArr(ds.p).push(ds.d === undefined ? 0 : Number(ds.d));
@@ -3029,6 +3073,9 @@ function cPintaCert(c){
     ? `<div class="panel bad"><b>⛔ neudet diu: cal aturar</b>${c.draft ? '' : ' (sense <code>draft: true</code>, el que no està validat atura)'}</div>`
     : `<div class="panel ok"><b>Certificació de neudet:</b> es pot córrer${c.draft ? ' (draft: el que no està validat només avisa)' : ''}.</div>`;
   if(c.camps_falten) h += `<div class="panel bad"><b>Falten camps de la fitxa:</b><pre class="pre">${escD(c.camps_falten)}</pre></div>`;
+  const proh = (c.elements || []).filter(e => e.estat === 'prohibit');
+  if(proh.length) h += `<div class="panel bad" data-elements-prohibits><b>⛔ Elements prohibits per la xarxa (${proh.length}):</b><ul class="msgs">${
+    proh.map(e => `<li>${escD(e.motiu || e.element)}</li>`).join('')}</ul></div>`;
   if(c.elements && c.elements.length) h += `<div class="tblwrap"><table class="tbl"><thead><tr><th></th><th>element</th><th>estat</th><th>motiu</th><th>document</th></tr></thead><tbody>${
     c.elements.map(e => `<tr><td>${marca[e.estat] || '?'}</td><td>${escD(e.element)}</td><td>${escD(e.estat)}</td><td>${escD(e.motiu || '')}</td><td>${escD(e.document || '')}</td></tr>`).join('')}</tbody></table></div>`;
   return h + kPortes(c);
@@ -3442,11 +3489,26 @@ const kPortes = c => {
   if(!c || !c.disponible) return '';
   const out = [], li = l => '<ul class="msgs">' + l.map(t => `<li>${escD(t)}</li>`).join('') + '</ul>';
   const f = c.fum;
-  if(f && (f.text || f.estat)) out.push(`<div class="panel ${f.estat === 'feta' || f.estat === 'ok' ? 'ok' : 'warn'}" data-fum="${escD(f.estat || '')}">` +
-    `<b>Prova de fum:</b> ${escD(f.text || f.estat)}${f.data ? ` <span class="hint">${escD(f.data)}</span>` : ''}</div>`);
+  if(f && (f.text || f.estat)){
+    const fCls = (f.estat === 'OK' || f.estat === 'feta' || f.estat === 'ok') ? 'ok' : f.estat === 'fallida' ? 'bad' : 'warn';
+    out.push(`<div class="panel ${fCls}" data-fum="${escD(f.estat || '')}">` +
+      `<b>Prova de fum:</b> ${escD(f.text || f.estat)}${f.data ? ` <span class="hint">${escD(f.data)}</span>` : ''}</div>`);
+  }
+  const ca = c.cota_aire;
+  if(ca && (ca.en_paraules || ca.estat)) out.push(`<div class="panel warn" data-cota-aire><b>Cota quantitativa de l'aire (neudet):</b> ` +
+    `${escD(ca.en_paraules || ca.estat)}</div>`);
   const cm = c.coherencia_motors;
-  if(cm && (cm.no_declarades || []).length) out.push('<div class="panel bad" data-no-declarades><b>Diferències entre motors NO declarades (neudet atura):</b>' +
+  if(cm && cm.error) out.push(`<div class="panel bad" data-coherencia-error><b>Coherència de motors (error de neudet):</b> ${escD(cm.error)}</div>`);
+  if(cm && (cm.no_declarades || []).length) out.push('<div class="panel bad" data-no-declarades><b>Coherència de motors (neudet atura):</b>' +
     li(cm.no_declarades.map(d => typeof d === 'string' ? d : `${d.motor} · ${d.aspecte}: ${d.motor_veu} (referència: ${d.referencia_veu})`)) + '</div>');
+  if(cm && cm.vistes && !(cm.no_declarades || []).length && !cm.error){
+    const ents = Object.entries(cm.vistes).filter(([, l]) => Array.isArray(l));
+    if(ents.length) out.push(`<details class="fold" data-coherencia-cossos><summary><b>Coherència de motors (${escD(cm.referencia || 'geant4')}):</b> ` +
+      `${ents.map(([m, l]) => `${escD(m)} (${l.length} cossos)`).join(' · ')} — tots coincideixen</summary>` +
+      `<div class="tblwrap"><table class="tbl"><thead><tr><th>motor</th><th>cossos (nom: material)</th></tr></thead><tbody>` +
+      ents.map(([m, l]) => `<tr><td><b>${escD(m)}</b></td><td>${l.length ? l.map(x => `${escD(x.nom)}: ${escD(x.material)}`).join(' · ') : 'cap cos'}</td></tr>`).join('') +
+      `</tbody></table></div></details>`);
+  }
   const dec = ((cm || {}).diferencies || []).filter(d => d.declarada);
   const decl = (c.diferencies_declarades || []);
   if(decl.length || dec.length) out.push('<div class="panel warn" data-dif-declarades><b>Diferències declarades entre motors:</b>' +
@@ -3454,7 +3516,7 @@ const kPortes = c => {
     (dec.length ? '<div class="hint">decisió: ' + dec.map(d => `<code>${escD(d.decisio)}</code>`).join(', ') + ' (disseny/decisions.yaml de neudet)</div>' : '') + '</div>');
   const ms = (c.motors || []).map(m => `${m.motor || '?'}: ${m.text}`);
   if(ms.length) out.push('<div class="panel warn" data-motors-avis><b>Avisos per motor (neudet):</b>' + li(ms) + '</div>');
-  const th = Object.entries(c.avisos_tema || {}).filter(([k, l]) => Array.isArray(l) && l.length);
+  const th = Object.entries(c.avisos_tema || {}).filter(([, l]) => Array.isArray(l) && l.length);
   if(th.length) out.push('<details class="fold" data-avisos-tema><summary>Avisos per tema (neudet)</summary>' +
     th.map(([k, l]) => `<b>${escD(k.replace(/^avisos_/, ''))}</b>` + li(l)).join('') + '</details>');
   return out.join('');
@@ -4471,7 +4533,7 @@ async function nzObreCandidat(c){
       // un candidat de campanya no té .dat al disc: neudet el genera (Candidat.to_dat). Si no el pot generar
       // (un candidat que el generador ja no dona), el full diu que no hi ha .dat.
       const g = c.de && c.hash ? await api(`/api/campanya/candidat?id=${encodeURIComponent(c.de)}&hash=${encodeURIComponent(c.hash)}`).catch(() => null) : null;
-      if(g && g.dat_text) await dCarrega({dat_text: g.dat_text, json_text: g.json_text || null});
+      if(g && g.dat_text){ if(g.geometria && vigent()) NZ.dis.geo = g; await dCarrega({dat_text: g.dat_text, json_text: g.json_text || null, geometria: g.geometria || null}); }
       else { if(g && g.geometria && vigent()) NZ.dis.geo = g; await dSenseDisseny(g && g.geometria ? g : null); }
     }
   }
@@ -4593,7 +4655,7 @@ function dAdopta(r, extra){
 async function dCarrega(body){
   try{
     const r = await api('/api/design/load', body);
-    dAdopta(r, {id: body.id || null, dat_text: body.dat_text || null, json_text: body.json_text || null});
+    dAdopta(r, {id: body.id || null, dat_text: body.dat_text || null, json_text: body.json_text || null, geometria: body.geometria || null});
   } catch(e){ dErr(e.message); }
 }
 // Nivell 3 sense disseny: l'estat net de «Obre un disseny».
@@ -4615,12 +4677,12 @@ async function dSenseDisseny(g){
   if(g && g.geometria) await dDibuixaGeometria(g.geometria);                 // DIBUIX: el dibuix és d'aquí, amb els cossos de neudet
   dVisibilitat();
 }
-// DIBUIX: el candidat sense `.dat` (forat quadrat o extres 10A: `Candidat.to_dat` es nega a escriure'l) es dibuixa igualment —
-// bloc, forat amb la seva forma, tubs, reflectors i barres— amb el que neudet en diu (`geometria_de_candidat`). No es calcula res.
+// DIBUIX / UNIF-XARXA v2: el candidat amb cossos unificats, tPE o sense `.dat` es dibuixa amb `cBlocXY`/`cBlocLateral`/`v3dHtml`
+// usant tots els cossos de `geo.cossos` (en ordre de prioritat) + les petjades `tpe` + els tubs. No es calcula res.
 async function dDibuixaGeometria(geo){
-  if(!CP.schema) CP.schema = await api('/api/campanya/schema');            // les mides dels tubs del catàleg de neudet
-  const b = geo.bloc || {}, tubs = geo.tubs || [];
-  const d = {bloc: {forma: b.forma, mides_cm: b.mides_cm, radi_cm: b.radi_cm, alzada_cm: b.alzada_cm, forat: b.forat}, font: {tipus: 'feix'}, cossos: []};
+  if(!CP.schema) CP.schema = await api('/api/campanya/schema');            // les mides dels tubs i materials de neudet
+  const b = geo.bloc || {}, tubs = geo.tubs || [], S = CP.schema.cossos || {};
+  const d = {bloc: {forma: b.forma, mides_cm: b.mides_cm, radi_cm: b.radi_cm, alzada_cm: b.alzada_cm, forat: b.forat}, font: {tipus: 'feix'}, cossos: geo.cossos || []};
   const V = {punts: tubs.map((t, i) => ({x: t.x, y: t.y, z: t.z || 0, eix: t.eix || 'z', tipus: t.tipus, sentit: t.sentit, num: i + 1})),
              cercles: [], ordre: [...new Set(tubs.map(t => t.tipus))], exemple: false, nota: ''};
   const G = g10Escena(geo, g10Ordre()), D = cVistaDims(V, G, d);
@@ -4628,6 +4690,8 @@ async function dDibuixaGeometria(geo){
   Q('#d-xz').innerHTML = cBlocLateral('d-g-xz', 'xz', V, D, G, d);
   Q('#d-yz').innerHTML = cBlocLateral('d-g-yz', 'yz', V, D, G, d);
   Q('#d-3d').innerHTML = v3dHtml('d-3d-svg', cEscena(V, G, d));
+  const cosLeg = cCossosEscena(d, S).map((c, idx) => `<span class="leg"><i style="background:${c.color}"></i>#${idx + 1} ${escD(c.nom)} <span class="hint">${escD(c.material)} · ${escD(c.forma)}</span></span>`).join('');
+  if(cosLeg) Q('#d-nota').innerHTML += `<div class="legend" data-cossos-llegenda>${cosLeg}</div>`;
   Q('#d-nota').innerHTML += (G ? `<div class="legend" data-g10-llegenda>${g10Llegenda(G)}</div>` : '') + g10Avis(G);
 }
 // Qui es veu al full: l'editor d'anells només és a «Obre un disseny» (nivell 3), i els inputs només amb un .dat.
@@ -4670,11 +4734,15 @@ function dEscalaComuna(){
 }
 window.addEventListener('resize', () => { try{ dEscalaComuna(); }catch(e){} });
 function dPintaVista(v){
-  Q('#d-xy').innerHTML = v.xy_svg;
-  Q('#d-xz').innerHTML = v.xz_svg;
-  Q('#d-yz').innerHTML = v.yz_svg;
-  Q('#d-3d').innerHTML = v.escena ? v3dHtml('d-3d-svg', v.escena) : '';
-  dEscalaComuna();
+  if(DS.cur && DS.cur.geometria && (DS.cur.geometria.cossos || []).length){
+    dDibuixaGeometria(DS.cur.geometria);
+  } else {
+    Q('#d-xy').innerHTML = v.xy_svg;
+    Q('#d-xz').innerHTML = v.xz_svg;
+    Q('#d-yz').innerHTML = v.yz_svg;
+    Q('#d-3d').innerHTML = v.escena ? v3dHtml('d-3d-svg', v.escena) : '';
+    dEscalaComuna();
+  }
   Q('#d-taula').innerHTML = tableHtml(v.cols, v.rows);
   const avisos = [...v.notes, ...v.caption, ...(v.caption_yz || [])];
   Q('#d-avisos').innerHTML = `<details><summary>Notes del visor (${avisos.length})</summary>` +

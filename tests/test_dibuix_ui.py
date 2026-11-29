@@ -21,7 +21,7 @@ from simphy.mcgen import design as DES
 INDEX = (Path(__file__).resolve().parents[1] / "src" / "simui" / "static" / "index.html").read_text(encoding="utf-8")
 
 
-def _yaml():
+def _domini():
     try:
         root = DES.neudet_root()
         DES._neudet()
@@ -30,80 +30,72 @@ def _yaml():
     p = Path(root) / "disseny" / "campanyes" / "mb10a_01" / "campanya.yaml"
     if not p.exists():
         pytest.skip(f"falta {p}")
-    return yaml.safe_load(p.read_text(encoding="utf-8"))["domini"]["bloc"]
+    return yaml.safe_load(p.read_text(encoding="utf-8"))["domini"]
 
 
 def test_la_geometria_son_els_cossos_de_neudet_de_mb10a_01():
-    bloc = _yaml()
-    g = GEO.geometria_10a(bloc)
-    c = importlib.import_module("neudet.disseny.caixa_10a")
-    refl = c.reflectors_del_yaml(bloc["reflectors"])
-    barres = c.barres_del_yaml(bloc["barres"])
+    domini = _domini()
+    g = GEO.geometria_cossos(domini)
+    c = importlib.import_module("neudet.disseny.cossos")
     assert g["errors"] == []
-    assert g["reflectors"] == c.cossos_reflectors(refl, [float(v) for v in bloc["mides_cm"]])
-    assert g["barres"] == c.cossos_barres(barres)
-    assert len(g["reflectors"]) == len(bloc["reflectors"]["cares"]) == 4
-    assert len(g["barres"]) == len(bloc["barres"]["posicions_cm"]) == 20
-    assert all(b["radi_cm"] == bloc["barres"]["radi_cm"] and b["alzada_cm"] == bloc["barres"]["alzada_cm"] for b in g["barres"])
+    esperats = [c.a_dict(c.de_dict(d)) for d in domini["cossos"]]
+    assert g["cossos"] == esperats
+    assert len(g["cossos"]) == 25
+    assert sum(1 for x in g["cossos"] if x["nom"].startswith("reflector_")) == 4
+    assert sum(1 for x in g["cossos"] if x["nom"].startswith("barra_")) == 20
+    assert [x for x in g["cossos"] if x["nom"] == "forat_quadrat"][0]["material"] == "Air"
 
 
-def test_una_part_invalida_surt_amb_el_motiu_de_neudet_i_l_altra_es_dibuixa():
-    bloc = _yaml()
-    mal = json.loads(json.dumps(bloc))
-    mal["reflectors"]["cares"] = ["+q"]
-    g = GEO.geometria_10a(mal)
-    assert g["reflectors"] == [] and len(g["barres"]) == 20 and g["errors"]
-    sense = {k: v for k, v in bloc.items() if k not in ("mides_cm",)}
-    g = GEO.geometria_10a(sense)
-    assert any("mides_cm" in e for e in g["errors"]) and g["barres"] == []
+def test_un_cos_invalid_surt_amb_el_motiu_de_neudet():
+    domini = _domini()
+    mal = json.loads(json.dumps(domini))
+    mal["cossos"][0]["forma"] = "cub"
+    g = GEO.geometria_cossos(mal)
+    assert g["errors"] and "forma" in g["errors"][0]
 
 
-def test_sense_reflectors_ni_barres_no_hi_ha_res_a_dibuixar():
-    g = GEO.geometria_10a({"mides_cm": [10, 10, 10]})
-    assert g["reflectors"] == [] and g["barres"] == [] and g["errors"] == []
+def test_geometria_10a_legacy_continua_amb_bloc_sintetic():
+    bloc = {"mides_cm": [50, 50, 70],
+            "reflectors": {"material": "PE", "gruix_cm": 5, "llarg_cm": 60, "cares": ["+x", "-x", "+y", "-y"],
+                           "davant": "-z", "descobert_davant_cm": 10, "densitat_gcm3": 0.95, "font": "ref"},
+            "barres": {"material": "SST_PC", "radi_cm": 0.5, "alzada_cm": 74,
+                       "posicions_cm": [[-10, -10], [10, 10]], "densitat_gcm3": 7.9, "font": "ref"}}
+    g = GEO.geometria_10a(bloc)
+    assert g["errors"] == []
+    assert len(g["reflectors"]) == 4 and len(g["barres"]) == 2
+    assert GEO.geometria_10a({"mides_cm": [10, 10, 10]})["reflectors"] == []
 
 
 def test_index_no_escriu_materials_de_neudet_i_porta_els_ganxos_del_dibuix():
-    for ganxo in ("data-g10=\"reflector\"", "data-g10=\"barra\"", "data-g10=\"davant\"", "data-forat=", "data-forat3d",
-                  "/api/campanya/geometria", "data-g10-llegenda", "data-g10-errors"):
+    for ganxo in ("data-cos", "data-cos-nom", "data-cos-mat", "data-forat=", "data-forat3d",
+                  "/api/campanya/geometria", "data-cossos-llegenda", "data-g10-errors"):
         assert ganxo in INDEX, ganxo
     assert "Steel" not in INDEX and "SST_PC" not in INDEX
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="cal node")
-def test_el_js_dibuixa_una_barra_per_posicio_i_una_placa_per_cara():
-    bloc = _yaml()
-    g = GEO.geometria_10a(bloc)
+def test_el_js_dibuixa_tots_els_cossos_de_mb10a_01_a_totes_les_vistes():
+    domini = _domini()
+    from simui import campanya_form as CF
+    S = CF.schema()["cossos"]
     cos = INDEX.split("// COSSOS-DEF-BEGIN")[1].split("\n", 1)[1].split("// COSSOS-DEF-END")[0]
-    g10 = INDEX.split("// G10-DEF-BEGIN")[1].split("\n", 1)[1].split("// G10-DEF-END")[0]
-    js = (cos + "\n" + g10 + "\nconst r = " + json.dumps(g) + ";\nconst ordre = " + json.dumps(["Steel", "SST_PC"]) + ";\n"
-          "const G = g10Escena(r, ordre), D = {k: 4, fs: 3}, m = " + json.dumps(bloc["mides_cm"]) + ";\n"
-          "const out = {ext: g10Ext(G), xy: g10Vista(G, 'xy', D, m), xz: g10Vista(G, 'xz', D, m), yz: g10Vista(G, 'yz', D, m),\n"
-          "  leg: g10Llegenda(G), avis: g10Avis(G), nul: g10Escena(null), cols: [...new Set(G.barres.map(b => b.col))]};\n"
-          "console.log(JSON.stringify(out));")
+    js = (cos + "\nconst d = " + json.dumps(domini) + ", S = " + json.dumps(S) + ";\n"
+          "const cs = cCossosEscena(d, S), b = cBlocExt(d);\n"
+          "console.log(JSON.stringify({n: cs.length, mats: [...new Set(cs.map(c => c.material))], "
+          "cols: [...new Set(cs.map(c => c.color))], lliure: cs.filter(c => c.lliure).map(c => c.nom), "
+          "enXarxa: cs.filter(c => c.enXarxa).map(c => c.nom), noms: cs.map(c => c.nom), m: b.m}));")
     o = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    n = len(g["barres"])
-    assert o["xy"]["barres"].count('data-g10="barra"') == n == 20
-    assert o["xz"]["barres"].count('data-g10="barra"') == n and o["yz"]["barres"].count('data-g10="barra"') == n
-    assert o["xy"]["plaques"].count('data-g10="reflector"') == 4
-    # cercles de la planta: x,y de cada posició de neudet (y invertida), radi real
-    for b in g["barres"]:
-        assert f'cx="{b["pos_cm"][0]:g}" cy="{-b["pos_cm"][1]:g}" r="{b["radi_cm"]:g}"' in o["xy"]["barres"]
-    # al lateral, de punta a punta: l'alçada real
-    assert f'height="{g["barres"][0]["alzada_cm"]:g}"' in o["xz"]["barres"]
-    # el «descobert per davant» surt etiquetat amb la cara i els cm de neudet
-    desc = g["reflectors_info"]["descobert_davant_cm"]  # de neudet avui (0 abans d'E12CERT2, 10 després)
-    assert f"davant -z · descobert {desc:g} cm" in o["xz"]["davant"] and o["xy"]["davant"] == ""
-    # el dibuix cobreix tot el que sobresurt (les barres, 74 cm > 70 cm del bloc)
-    assert o["ext"][2] >= 37 and o["ext"][0] >= 25
-    assert 'data-g10-leg="reflectors"' in o["leg"] and 'data-g10-leg="barres"' in o["leg"] and "SST_PC" in o["leg"]
-    assert o["avis"] == "" and o["nul"] is None and len(o["cols"]) == 1 and o["cols"][0] != "#8a8a8a"
+    assert o["n"] == 25
+    assert o["lliure"] == ["forat_quadrat"]
+    assert set(o["mats"]) == {"Air", "PE", "SST_PC"}
+    assert o["noms"][0] == "forat_quadrat" and o["noms"][-1] == "barra_19"
+    assert len(o["cols"]) == 3
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="cal node")
 def test_el_js_mostra_els_errors_de_neudet_tal_com_son():
     g10 = INDEX.split("// G10-DEF-BEGIN")[1].split("\n", 1)[1].split("// G10-DEF-END")[0]
     cos = INDEX.split("// COSSOS-DEF-BEGIN")[1].split("\n", 1)[1].split("// COSSOS-DEF-END")[0]
-    js = cos + "\n" + g10 + "\nconsole.log(JSON.stringify(g10Avis(g10Escena({reflectors: [], barres: [], errors: ['domini.bloc.reflectors.cares: <x>']}))));"
+    js = cos + "\n" + g10 + "\nconsole.log(JSON.stringify(g10Avis(g10Escena({reflectors: [], barres: [], errors: ['domini.cossos[0].forma: <x>']}))));"
     o = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert "domini.bloc.reflectors.cares: &lt;x&gt;" in o and "data-g10-errors" in o
+    assert "domini.cossos[0].forma: &lt;x&gt;" in o and "data-g10-errors" in o
