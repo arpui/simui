@@ -71,7 +71,7 @@ TPE_MOSTRES_LINIA = 1007                     # generadors.py: ⛔ «cal seleccio
 TPE_LLAVOR_LINIA = 1022                      # generadors.py: ⛔ seleccio.llavor ≠ col_locacio.mostreig.llavor
 TPE_TIPUS_LINIA = 1027                       # generadors.py: ⛔ un sol `tipus` a la tongada
 TPE_EIX_LINIA = 1032                         # generadors.py: ⛔ només eix z
-TPE_FITXA_LINIA = 519                        # fitxa.py: `elif font == "tpe_lliure"` (seleccio.mostres i tipus obligatoris)
+TPE_FITXA_LINIA = 518                        # fitxa.py: `elif font == "tpe_lliure"` (seleccio.mostres i tipus obligatoris)
 PARELLA_FALTA_LINIA = 513                    # fitxa.py: parella sense sep_parella_cm (falten)
 PARETO_ARRELS_LINIA = 1129                   # campanya.py: ob.pareto[-1], ob.pareto[0]
 GRAELLA_PAPER_LINIA = 33                     # objectius.py: GRAELLA_PAPER_MEV (24 energies del paper)
