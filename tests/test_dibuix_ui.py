@@ -92,7 +92,8 @@ def test_el_js_dibuixa_una_barra_per_posicio_i_una_placa_per_cara():
     # al lateral, de punta a punta: l'alçada real
     assert f'height="{g["barres"][0]["alzada_cm"]:g}"' in o["xz"]["barres"]
     # el «descobert per davant» surt etiquetat amb la cara i els cm de neudet
-    assert "davant -z · descobert 0 cm" in o["xz"]["davant"] and o["xy"]["davant"] == ""
+    desc = g["reflectors_info"]["descobert_davant_cm"]  # de neudet avui (0 abans d'E12CERT2, 10 després)
+    assert f"davant -z · descobert {desc:g} cm" in o["xz"]["davant"] and o["xy"]["davant"] == ""
     # el dibuix cobreix tot el que sobresurt (les barres, 74 cm > 70 cm del bloc)
     assert o["ext"][2] >= 37 and o["ext"][0] >= 25
     assert 'data-g10-leg="reflectors"' in o["leg"] and 'data-g10-leg="barres"' in o["leg"] and "SST_PC" in o["leg"]

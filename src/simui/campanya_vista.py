@@ -554,7 +554,11 @@ def _certificacio(d: Path, rel: Optional[str]) -> Dict[str, Any]:
     if not rel:
         return {"disponible": False, "motiu": "no hi ha comprova.json a la campanya", "fitxer": None}
     doc = _json(_dins(d, rel, "certificacio"))
-    return {"disponible": True, "motiu": "", "fitxer": rel, "atura": doc.get("atura"),
+    # PORTES-NEUDET (29-11): el que neudet afegeix al comprova.json (prova de fum, porta de coherència dels motors,
+    # diferències declarades, avisos per motor i els `avisos_*` per tema) passa tal com ve; absent ⇒ no hi és (mai inventat).
+    portes = {k: doc[k] for k in ("fum", "coherencia_motors", "diferencies_declarades", "motors") if k in doc}
+    portes["avisos_tema"] = {k: v for k, v in doc.items() if k.startswith("avisos_") and k != "avisos_en_paraules"}
+    return {**portes, "disponible": True, "motiu": "", "fitxer": rel, "atura": doc.get("atura"),
             "draft": doc.get("draft"), "elements": doc.get("elements") or [],
             "resum_text": doc.get("resum_text"), "confirmacio": doc.get("confirmacio"),   # CONF-P: text i estat de neudet, tal qual
             "avisos_en_paraules": doc.get("avisos_en_paraules"),

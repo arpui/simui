@@ -498,7 +498,8 @@ def campanya_carrega(id_: str) -> Dict[str, Any]:
     return {"id": id_, "form": CF.de_fitxer(d / "campanya.yaml", marca=True),
             "resum_text": cert.get("resum_text"), "confirmacio": cert.get("confirmacio"),     # CONF-P: el que neudet entén que farà
             "opcions_cost": cert.get("opcions_cost"),
-            "avisos_en_paraules": cert.get("avisos_en_paraules")}   # MOTORS-UI (§26): els límits que neudet va escriure a `comprova.json`, tal com són
+            "avisos_en_paraules": cert.get("avisos_en_paraules"),   # MOTORS-UI (§26): els límits que neudet va escriure a `comprova.json`, tal com són
+            "certificacio": cert}      # A-PUNT i PORTES-NEUDET també a la proposta: el comprova.json tal com és
 
 
 def campanya_candidat(id_: str, hash_: str, etapa: Optional[str] = None) -> Dict[str, Any]:

@@ -3031,7 +3031,7 @@ function cPintaCert(c){
   if(c.camps_falten) h += `<div class="panel bad"><b>Falten camps de la fitxa:</b><pre class="pre">${escD(c.camps_falten)}</pre></div>`;
   if(c.elements && c.elements.length) h += `<div class="tblwrap"><table class="tbl"><thead><tr><th></th><th>element</th><th>estat</th><th>motiu</th><th>document</th></tr></thead><tbody>${
     c.elements.map(e => `<tr><td>${marca[e.estat] || '?'}</td><td>${escD(e.element)}</td><td>${escD(e.estat)}</td><td>${escD(e.motiu || '')}</td><td>${escD(e.document || '')}</td></tr>`).join('')}</tbody></table></div>`;
-  return h;
+  return h + kPortes(c);
 }
 // Després de desar: el que neudet ha trobat malament, en vermell (no es perd entre la resta). Errors = camps que falten i
 // elements prohibits (o no validats si atura); descartats = candidats invàlids per etapa, amb el motiu i quants.
@@ -3293,6 +3293,7 @@ function kPinta(){
     v.substituïda.data ? ` <span class="hint">${escD(v.substituïda.data)}</span>` : ''}: ${
     escD(v.substituïda.motiu || 'el yaml no en diu el motiu')}</div>` : '');
   out.push(kAPunt(v.certificacio));   // A-PUNT: verd/vermell a dalt de tot, llegit del bloc `a_punt` de neudet
+  out.push(kPortes(v.certificacio));  // PORTES-NEUDET: fum, coherència de motors, diferències declarades
   out.push(kAccions());
   if(v.provisional) out.push(`<div class="panel warn"><b>Vista provisional.</b> ${escD(v.motiu)}. Les dades són les del directori de neudet, seguint CAMP-2 §6; quan hi sigui el manifest, la vista el llegirà.</div>`);
   (v.avisos || []).forEach(a => out.push(`<div class="panel warn">${escD(a)}</div>`));
@@ -3432,6 +3433,33 @@ const kAPunt = c => {
     `<div class="hint" data-a-punt-res>${res}</div></details>`;
 };
 // A-PUNT-DEF-END
+// ── PORTES-NEUDET (29-11): el que el comprova.json de neudet porta a més de `a_punt`: la prova de fum (`--fum`), la porta de
+// coherència dels motors (diferències declarades amb la seva decisió, i `no_declarades` en vermell), `diferencies_declarades`,
+// els avisos per motor (`motors`) i els `avisos_*` per tema. Tot són frases de neudet, tal com venen: res no s'hi calcula.
+// El tros pur (marcadors PORTES-DEF-BEGIN/END) es corre amb node al bessó `tests/test_portes_ui.py`.
+// PORTES-DEF-BEGIN
+const kPortes = c => {
+  if(!c || !c.disponible) return '';
+  const out = [], li = l => '<ul class="msgs">' + l.map(t => `<li>${escD(t)}</li>`).join('') + '</ul>';
+  const f = c.fum;
+  if(f && (f.text || f.estat)) out.push(`<div class="panel ${f.estat === 'feta' || f.estat === 'ok' ? 'ok' : 'warn'}" data-fum="${escD(f.estat || '')}">` +
+    `<b>Prova de fum:</b> ${escD(f.text || f.estat)}${f.data ? ` <span class="hint">${escD(f.data)}</span>` : ''}</div>`);
+  const cm = c.coherencia_motors;
+  if(cm && (cm.no_declarades || []).length) out.push('<div class="panel bad" data-no-declarades><b>Diferències entre motors NO declarades (neudet atura):</b>' +
+    li(cm.no_declarades.map(d => typeof d === 'string' ? d : `${d.motor} · ${d.aspecte}: ${d.motor_veu} (referència: ${d.referencia_veu})`)) + '</div>');
+  const dec = ((cm || {}).diferencies || []).filter(d => d.declarada);
+  const decl = (c.diferencies_declarades || []);
+  if(decl.length || dec.length) out.push('<div class="panel warn" data-dif-declarades><b>Diferències declarades entre motors:</b>' +
+    li(decl.length ? decl : (cm.declarades || [])) +
+    (dec.length ? '<div class="hint">decisió: ' + dec.map(d => `<code>${escD(d.decisio)}</code>`).join(', ') + ' (disseny/decisions.yaml de neudet)</div>' : '') + '</div>');
+  const ms = (c.motors || []).map(m => `${m.motor || '?'}: ${m.text}`);
+  if(ms.length) out.push('<div class="panel warn" data-motors-avis><b>Avisos per motor (neudet):</b>' + li(ms) + '</div>');
+  const th = Object.entries(c.avisos_tema || {}).filter(([k, l]) => Array.isArray(l) && l.length);
+  if(th.length) out.push('<details class="fold" data-avisos-tema><summary>Avisos per tema (neudet)</summary>' +
+    th.map(([k, l]) => `<b>${escD(k.replace(/^avisos_/, ''))}</b>` + li(l)).join('') + '</details>');
+  return out.join('');
+};
+// PORTES-DEF-END
 function kCert(v){
   const c = v.certificacio;
   if(!c || !c.disponible) return `<div class="panel warn">Certificació no disponible: ${escD((c && c.motiu) || '')}</div>`;
@@ -4388,7 +4416,8 @@ async function nzCampanya(id){
   if(hi && hi.estat_yaml === 'proposta'){
     await cInit();
     const r = await api('/api/campanya/carrega?id=' + encodeURIComponent(id));
-    cCarrega(r.form, `Proposta de neudet <code>${escD(id)}</code> (estat: proposta). «Desa la proposta» la torna a escriure: només una proposta es pot sobreescriure.` +
+    cCarrega(r.form, kAPunt(r.certificacio) + kPortes(r.certificacio) +      // A-PUNT/PORTES-NEUDET: el comprova.json de neudet, tal com és
+      `Proposta de neudet <code>${escD(id)}</code> (estat: proposta). «Desa la proposta» la torna a escriure: només una proposta es pot sobreescriure.` +
       `<div class="hint">Missatge per a Albert (per enviar al planificador):</div><pre class="pre">${escD(`campanya \`${id}\` proposta`)}</pre>` +
       (r.resum_text ? `<details class="fold"><summary>Què entén neudet que farà (resum de l'última desada)</summary><div class="panel pre" style="white-space:pre-wrap">${escD(r.resum_text)}</div></details>` : '') + cCostBlocks(r.opcions_cost), false, r.avisos_en_paraules);
     cEspera(id);                                                  // una proposta que encara no s'ha interpretat: s'espera la resposta de neudet
