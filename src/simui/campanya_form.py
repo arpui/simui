@@ -58,22 +58,23 @@ CANDIDAT_PY = "candidat.py"
 FITXA_PY = "fitxa.py"
 # MB01-PARELLES (neudet 26-11): les línies d'on neudet diu cada regla; el test bessó i `_linia` les segueixen si neudet es mou
 FORAT_ALT_LINIA = 32                         # fitxa.py: FORAT_ALTERNATIVA (forat {forma, costat_cm|radi_cm}, alternatiu a forat_cm)
-FORAT_LINIA = 390                             # candidat.py: def violacions_forat
+FORAT_LINIA = 425                             # candidat.py: def violacions_forat
 #: MB10A (neudet 27-11): les línies de fitxa.py on neudet diu el què és cada camp de `domini.bloc.reflectors` i `domini.bloc.barres`
 EXTRES_10A_REFLECTORS_LINIA = 45                    # fitxa.py: EXTRES_10A («domini.bloc.reflectors»)
 EXTRES_10A_BARRES_LINIA = 52                         # fitxa.py: EXTRES_10A («domini.bloc.barres»)
-FORMES_FORAT_LINIA = 220                    # candidat.py: FORMES_FORAT
+FORMES_FORAT_LINIA = 240                    # candidat.py: FORMES_FORAT
 FORMA_FORAT = ("quadrat", "cilindre")
+PARELLA_CLAU = "buit_parella_cm"             # UNA sola font del nom (Albert 29-11; abans sep_parella_cm): el test bessó el llegeix de neudet
 PARELLA_LINIA = 620                          # generadors.py: def _parella_anell
 #: MB10A-B (neudet 29-11): la font `tpe_lliure` i què n'exigeix neudet (cada ⛔ és d'on es llegeix)
-TPE_CTX_LINIA = 999                          # generadors.py: ⛔ «demana domini.tpe i domini.col_locacio»
-TPE_MOSTRES_LINIA = 1007                     # generadors.py: ⛔ «cal seleccio: {mostres: N}» (no s'enumera)
-TPE_LLAVOR_LINIA = 1022                      # generadors.py: ⛔ seleccio.llavor ≠ col_locacio.mostreig.llavor
-TPE_TIPUS_LINIA = 1027                       # generadors.py: ⛔ un sol `tipus` a la tongada
-TPE_EIX_LINIA = 1032                         # generadors.py: ⛔ només eix z
-TPE_FITXA_LINIA = 519                        # fitxa.py: `elif font == "tpe_lliure"` (seleccio.mostres i tipus obligatoris)
-PARELLA_FALTA_LINIA = 513                    # fitxa.py: parella sense sep_parella_cm (falten)
-PARETO_ARRELS_LINIA = 1119                   # campanya.py: ob.pareto[-1], ob.pareto[0]
+TPE_CTX_LINIA = 1002                         # generadors.py: ⛔ «demana domini.tpe i domini.col_locacio»
+TPE_MOSTRES_LINIA = 1010                    # generadors.py: ⛔ «cal seleccio: {mostres: N}» (no s'enumera)
+TPE_LLAVOR_LINIA = 1025                     # generadors.py: ⛔ seleccio.llavor ≠ col_locacio.mostreig.llavor
+TPE_TIPUS_LINIA = 1030                      # generadors.py: ⛔ un sol `tipus` a la tongada
+TPE_EIX_LINIA = 1035                        # generadors.py: ⛔ només eix z
+TPE_FITXA_LINIA = 518                        # fitxa.py: `elif font == "tpe_lliure"` (seleccio.mostres i tipus obligatoris)
+PARELLA_FALTA_LINIA = 512                    # fitxa.py: parella sense buit_parella_cm (falten)
+PARETO_ARRELS_LINIA = 1129                   # campanya.py: ob.pareto[-1], ob.pareto[0]
 GRAELLA_PAPER_LINIA = 33                     # objectius.py: GRAELLA_PAPER_MEV (24 energies del paper)
 PAPER_LINIA = 35                             # objectius.py: PAPER {mètrica: (tipus, E_max)}
 MAI_AUTO_LINIA = 117                          # objectius.py: MAI_AUTO (no surten soles a `informatives: auto`)
@@ -308,7 +309,7 @@ _EDITABLE: Dict[str, Any] = {
                 "font": _L, "n_total": _L, "ordenats": _L, "malla": _L, "z": _L, "forma": _L, "r": _L, "theta": _L, "k": _L,
                 "pas_cm": _L, "r_min_cm": _L, "r_max_cm": _L, "x": _L, "y": _L,
                 "anells": [{"r": _L, "n": _L, "phi": _L, "z": _L, "eix": _L, "fixats": _L, "tipus": _L, "cd": _CD,
-                            "parella": _L, "sep_parella_cm": _L}],
+                            "parella": _L, PARELLA_CLAU: _L}],
                 "punts": [{"x": _L, "y": _L, "z": _L, "eix": _L, "tipus_permesos": _L, "tipus": _L, "cd": _CD}],
             },
         }],
@@ -1698,6 +1699,17 @@ def _schema_plantilles() -> Dict[str, Any]:
     }
 
 
+def _z_centre_buit0(CAND: Any, e: Dict[str, Any]) -> Optional[float]:
+    """`candidat.z_centre_parella(tipus, 0)` de neudet (nom oficial o àlies); `None` si neudet no pot (sense cossos al catàleg)."""
+    for nom in (e.get("nom"), e.get("alies")):
+        if nom:
+            try:
+                return round(float(CAND.z_centre_parella(nom, 0.0)), 4)
+            except (ValueError, AttributeError, KeyError):
+                continue
+    return None
+
+
 def _mides_tub(e: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Les dimensions d'un tub del catàleg, llegides d'on les llegeixen Geant4 i neudet (res no es copia).
     Les que importen per saber si el tub CAP són les de `neudet.disseny.candidat.DIMS` (les que neudet fa servir per col·locar-lo:
@@ -1740,10 +1752,12 @@ def _mides_tub(e: Dict[str, Any]) -> Optional[Dict[str, Any]]:
                 "llargada_paret_cm": round(tt.wall_length_cm, 3),
                 "pressio_atm": (round(tt.gas_pressure_atm, 3) if tt.gas_pressure_atm else None),
                 "paret": e.get("material_paret") or None,
-                # PARELLES: els dos camps que neudet llegeix de la zona activa (`ACTIU_CAT`); la UI només els mostra per
-                # dibuixar la z de cada parella (`zc = sep/2 + Lactive/2 − dZav`, UI-AFINA; neudet en posa la z real).
+                # PARELLES: els dos camps que neudet llegeix de la zona activa (`ACTIU_CAT`) (informatius).
                 "dZav_cm": (float(e.get("dZav")) if e.get("dZav") is not None else None),
-                "lactive_cm": (float(e.get("Lactive")) if e.get("Lactive") is not None else None)}
+                "lactive_cm": (float(e.get("Lactive")) if e.get("Lactive") is not None else None),
+                # PARELLES (buit_parella_cm): la z del tub + d'una parella amb buit 0, de `neudet.candidat.z_centre_parella` (no es calcula
+                # aquí); amb buit b és z0 + b/2 (neudet: `z = buit/2 − z_lo`; el test bessó ho comprova). `None` si el catàleg no té cossos.
+                "z_centre_buit0_cm": _z_centre_buit0(CAND, e)}
     return None
 
 
@@ -1791,13 +1805,14 @@ def schema() -> Dict[str, Any]:
     _linia(CANDIDAT_PY, FORAT_LINIA, "def violacions_forat")
     _linia(CANDIDAT_PY, FORMES_FORAT_LINIA, "FORMES_FORAT = ")
     _linia(GENERADORS_PY, PARELLA_LINIA, "def _parella_anell")
+    _linia(GENERADORS_PY, PARELLA_LINIA + 2, f"`{PARELLA_CLAU}`")            # neudet diu la clau al docstring de _parella_anell
     _linia(GENERADORS_PY, TPE_CTX_LINIA, "demana `domini.tpe` i `domini.col_locacio`")
     _linia(GENERADORS_PY, TPE_MOSTRES_LINIA, "cal `seleccio: {mostres: N}`")
     _linia(GENERADORS_PY, TPE_LLAVOR_LINIA, "seleccio.llavor %s")
     _linia(GENERADORS_PY, TPE_TIPUS_LINIA, "un sol `tipus` a la tongada")
     _linia(GENERADORS_PY, TPE_EIX_LINIA, "només eix z")
     _linia(FITXA_PY, TPE_FITXA_LINIA, 'font == "tpe_lliure"')
-    _linia(FITXA_PY, PARELLA_FALTA_LINIA, 'a.get("parella") and a.get("sep_parella_cm") is None')
+    _linia(FITXA_PY, PARELLA_FALTA_LINIA, f'a.get("parella") and a.get("{PARELLA_CLAU}") is None')
     _linia(CAMPANYA_PY, PARETO_ARRELS_LINIA, "ob.pareto[-1], ob.pareto[0]")
     _linia(CANDIDAT_PY, FONT_LINIA, "feix")
     _linia(CANDIDAT_PY, EIX_DEFECTE_LINIA, 'eix')
@@ -1811,6 +1826,8 @@ def schema() -> Dict[str, Any]:
         "composicio": _schema_composicio(),
         "plantilles": _schema_plantilles(),
         "tipus_tub": tubs,
+        "parella": {"clau": PARELLA_CLAU, "fitxer": FITXA_PY, "linia": PARELLA_FALTA_LINIA,
+                    "ajuda": "espai entre els tubs, com es mesura al muntatge", "minim": 0},
         "energies_domini": energies_domini(),
         "diagnostic": {"text": DIAGNOSTIC_TEXT, "base": CKPT_BASE, "ckpts": ckpts_disponibles(),
                        "max_diagnostic": (energies_domini() or {}).get("max_diagnostic"),
@@ -2160,29 +2177,33 @@ def _errors_font(pos: Any, ruta: str, inventari: bool = False, total: Optional[i
 
 def _errors_parella(a: Dict[str, Any], ra: str, i: int) -> List[str]:
     """MB01-PARELLES (neudet, `generadors._parella_anell`, `fitxa.falten`): `parella: true` (bool) = cada lloc és un forat amb DOS
-    tubs coaxials invertits; cal `sep_parella_cm` (valor, llista o {de, a, pas}, ≥ 0, **sense valor per defecte**), la `z` surt de
-    la separació (no es posa) i, sense parella, `sep_parella_cm` és un error (neudet no el llegeix en silenci)."""
+    tubs coaxials invertits; cal `buit_parella_cm` (valor, llista o {de, a, pas}, ≥ 0, **sense valor per defecte**: l'espai entre els
+    tubs, 0 = es toquen), la `z` en surt (no es posa) i, sense parella, la clau és un error (neudet no la llegeix en silenci).
+    El nom de la clau és `PARELLA_CLAU` (el test bessó comprova que és el de neudet); `sep_parella_cm` ja no existeix."""
     e: List[str] = []
-    p, sp = a.get("parella"), a.get("sep_parella_cm")
+    p, bp = a.get("parella"), a.get(PARELLA_CLAU)
     nom = f"anell {i + 1}"
-    if p is not None and not isinstance(p, bool):
-        return [f"{ra}.parella: {p!r} (cal true o false; {GENERADORS_PY}:{PARELLA_LINIA})"]
-    if not p:
-        if sp is not None:
-            e.append(f"{ra}.sep_parella_cm: sense `parella: true` neudet ho refusa ({GENERADORS_PY}:{PARELLA_LINIA})")
-        return e
-    if sp is None:
-        return [f"{ra}.sep_parella_cm: `parella: true` necessita la separació entre els extrems actius enfrontats (cm), sense valor "
-                f"per defecte ({FITXA_PY}:{PARELLA_FALTA_LINIA})"]
-    if a.get("z") is not None:
-        e.append(f"{ra}.z: amb `parella` la z de cada tub surt de `sep_parella_cm` (simètrica respecte del centre); treu `z` "
+    if a.get("sep_parella_cm") is not None:
+        e.append(f"{ra}.sep_parella_cm: ja no existeix, neudet el refusa; és `{PARELLA_CLAU}` (espai entre els tubs, 0 = es toquen) "
                  f"({GENERADORS_PY}:{PARELLA_LINIA})")
-    er = _errors_rang(sp, f"{ra}.sep_parella_cm", f"separació de la parella de l'{nom}")
+    if p is not None and not isinstance(p, bool):
+        return e + [f"{ra}.parella: {p!r} (cal true o false; {GENERADORS_PY}:{PARELLA_LINIA})"]
+    if not p:
+        if bp is not None:
+            e.append(f"{ra}.{PARELLA_CLAU}: sense `parella: true` neudet ho refusa ({GENERADORS_PY}:{PARELLA_LINIA})")
+        return e
+    if bp is None:
+        return e + [f"{ra}.{PARELLA_CLAU}: `parella: true` necessita l'espai entre els tubs (cm; 0 = es toquen), sense valor "
+                    f"per defecte ({FITXA_PY}:{PARELLA_FALTA_LINIA})"]
+    if a.get("z") is not None:
+        e.append(f"{ra}.z: amb `parella` la z de cada tub surt de `{PARELLA_CLAU}` (simètrica respecte del centre); treu `z` "
+                 f"({GENERADORS_PY}:{PARELLA_LINIA})")
+    er = _errors_rang(bp, f"{ra}.{PARELLA_CLAU}", f"espai entre els tubs de la parella de l'{nom}")
     e += er
     if not er:
-        mn = min([sp["de"], sp["a"]] if isinstance(sp, dict) else sp if isinstance(sp, list) else [sp])
+        mn = min([bp["de"], bp["a"]] if isinstance(bp, dict) else bp if isinstance(bp, list) else [bp])
         if mn < 0:
-            e.append(f"{ra}.sep_parella_cm: cal ≥ 0 i almenys un valor ({GENERADORS_PY}:{PARELLA_LINIA})")
+            e.append(f"{ra}.{PARELLA_CLAU}: cal ≥ 0 i almenys un valor; mai negatiu ({GENERADORS_PY}:{PARELLA_LINIA})")
     return e
 
 

@@ -442,7 +442,7 @@ def test_schema_porta_les_mides_dels_tubs_llegides_del_cataleg_de_neudet():
     assert m["llargada_total_cm"] > m["llargada_activa_cm"]
     assert all(t["mides"] is None or set(t["mides"]) == {"diametre_cm", "llargada_activa_cm", "llargada_total_cm", "z_min_cm", "z_max_cm",
                                                          "z_activa_cm", "radi_gas_cm", "llargada_paret_cm", "pressio_atm", "paret",
-                                                         "dZav_cm", "lactive_cm"}
+                                                         "dZav_cm", "lactive_cm", "z_centre_buit0_cm"}
                for t in tubs.values())
 
 

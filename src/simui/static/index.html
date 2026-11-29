@@ -806,20 +806,20 @@ const cDimTub = tipus => { const q = cMidesTub(tipus);
   return q ? {R: q.diametre_cm / 2, zlo: q.z_min_cm ?? -q.llargada_total_cm / 2, zhi: q.z_max_cm ?? q.llargada_total_cm / 2, Lt: q.llargada_total_cm, La: q.llargada_activa_cm, za: q.z_activa_cm || 0, real: true}
     : {R: R_TUB_VISTA, zlo: -L_TUB_VISTA / 2, zhi: L_TUB_VISTA / 2, Lt: L_TUB_VISTA, La: 0, za: 0, real: false}; };
 // PARELLES (MB10): un punt del dibuix és un FORAT. Per a un parell, els dos tubs (sentit ±1) comparteixen x, y, nom i tipus;
-// cada tub té la seva pròpia z: el del +z a `zc` (`z_centre_parella` de neudet: sep/2 + Lactive/2 − dZav) i l'altre a −zc,
+// cada tub té la seva pròpia z: el del +z a `zc` (`z_centre_parella` de neudet, = z amb buit 0 + buit/2) i l'altre a −zc,
 // emmirallat (zlo/zhi i za també emmirallats). UI-AFINA: només es dibuixa; neudet és qui posa les z reals.
-// Sense les dades del catàleg (o sense la separació), un parell es dibuixa com un tub orientatiu — mai un número inventat.
+// Sense les dades del catàleg (o sense el buit), un parell es dibuixa com un tub orientatiu — mai un número inventat.
 const cTubsPunt = p => {
   const mm = cMidesTub(p.tipus), q = cDimTub(p.tipus), z = p.z || 0;
   if(!p.parella){
     const s = p.sentit === -1 ? -1 : 1;                                   // DIBUIX: un tub de candidat amb sentit −1 és emmirallat en z (com el segon tub d'un parell)
     return [{z, sentit: s, R: q.R, zlo: s > 0 ? q.zlo : -q.zhi, zhi: s > 0 ? q.zhi : -q.zlo, za: s * q.za, La: q.La, Rg: mm ? (mm.radi_gas_cm || 0) : 0, Lt: q.Lt, real: q.real}];
   }
-  const sep = Number(p.sep);
-  if(!(sep >= 0) || !mm || mm.lactive_cm === null || mm.lactive_cm === undefined || mm.dZav_cm === null || mm.dZav_cm === undefined){
+  const buit = Number(p.buit);
+  if(!(buit >= 0) || !mm || mm.z_centre_buit0_cm === null || mm.z_centre_buit0_cm === undefined){
     return [{z, sentit: 1, R: q.R, zlo: q.zlo, zhi: q.zhi, za: q.za, La: q.La, Rg: 0, Lt: q.Lt, real: false}];
   }
-  const zc = sep / 2 + mm.lactive_cm / 2 - mm.dZav_cm;
+  const zc = mm.z_centre_buit0_cm + buit / 2;        // z del tub +: z de neudet amb buit 0 + buit/2 (l'espai entre fons és ±buit/2)
   const Rg = mm.radi_gas_cm || 0;
   return [{z: zc, sentit: 1, R: q.R, zlo: q.zlo, zhi: q.zhi, za: q.za, La: q.La, Rg, Lt: q.Lt, real: q.real},
           {z: -zc, sentit: -1, R: q.R, zlo: -q.zhi, zhi: -q.zlo, za: -q.za, La: q.La, Rg, Lt: q.Lt, real: q.real}];
@@ -932,11 +932,14 @@ function cCdHtml(p, cd, senseAjuda = false){
   (Geant4, <code>counterUPC.cc</code>: φ = atan2(−y, −x) + centre). La fracció és el tram axial cobert, centrat al gas.</div>`}`;
 }
 // Llista de números editable (x i y de la graella, r i θ del polar). Un rang {de, a, pas} és de només lectura.
-function cNumList(p, v, lab, d = 0){
+// PARELLES: el nom de la clau de l'espai entre els tubs el diu el servidor (`schema.parella`, llegit de neudet); aquí no es fixa.
+// Sense schema (o sense clau) no es llegeix res: mai una clau inventada.
+const cClauParella = () => (CP.schema && CP.schema.parella && CP.schema.parella.clau) || null;
+function cNumList(p, v, lab, d = 0, min){
   if(cEsRang(v)) return `<div class="nl">${cLab(lab, `${cRO(v)} <span class="hint">rang: es canvia a neudet</span>`)}</div>`;
   const arr = v === undefined ? [] : (Array.isArray(v) ? v : [v]);
   return `<div class="nl"><div class="nl-h">${escD(lab)}</div>${arr.map((x, i) =>
-    `<span class="nlc">${cNumIn(`${p}.${i}`, x)}<button class="x" data-act="nl-" data-p="${escD(p)}" data-i="${i}">×</button></span>`).join('')}
+    `<span class="nlc">${cNumIn(`${p}.${i}`, x, {min})}<button class="x" data-act="nl-" data-p="${escD(p)}" data-i="${i}">×</button></span>`).join('')}
     <button class="ghost" data-act="nl+" data-p="${escD(p)}" data-d="${d}">+ valor</button></div>`;
 }
 
@@ -972,12 +975,12 @@ function cAtrsHtml(p, o, propi, senseTipus){
     ${ex}${propi ? '' : cLligamSel(p, 'eix', o.eix, E.length)}`;
 }
 // PUNTS-V: x, y o z d'un punt = un valor, una llista de valors o un rang {de, a, pas} (neudet prova totes les combinacions i descarta les que se solapen).
-function cCoordHtml(p, v, lab){
+function cCoordHtml(p, v, lab, min){
   const mode = cEsRang(v) ? 'rang' : Array.isArray(v) ? 'llista' : 'valor';
   const op = (m, t) => `<option value="${m}" ${mode === m ? 'selected' : ''}>${t}</option>`;
-  const cos = mode === 'valor' ? cNumIn(p, v, {ph: '0'})
-    : mode === 'llista' ? cNumList(p, v, 'valors')
-    : `<div class="row3">${cLab('de', cNumIn(`${p}.de`, v.de))}${cLab('a', cNumIn(`${p}.a`, v.a))}${cLab('pas', cNumIn(`${p}.pas`, v.pas, {ph: '1'}))}</div>`;
+  const cos = mode === 'valor' ? cNumIn(p, v, {ph: '0', min})
+    : mode === 'llista' ? cNumList(p, v, 'valors', 0, min)
+    : `<div class="row3">${cLab('de', cNumIn(`${p}.de`, v.de, {min}))}${cLab('a', cNumIn(`${p}.a`, v.a, {min}))}${cLab('pas', cNumIn(`${p}.pas`, v.pas, {ph: '1'}))}</div>`;
   return `<div class="coord"><div class="nl-h">${escD(lab)}</div><select data-coord="${escD(p)}">${op('valor', 'un valor')}${op('llista', 'llista (cada valor és una opció)')}${op('rang', 'rang de–a amb pas')}</select>${cos}</div>`;
 }
 const cTxtCoord = v => cEsRang(v) ? `${v.de}–${v.a}${v.pas !== undefined ? ' pas ' + v.pas : ''}` : Array.isArray(v) ? v.join('|') : (v ?? 0);
@@ -1008,15 +1011,16 @@ function cMallaHtml(p, pos, inv){
     ${cos}<div class="hint">k = 1: un tub a cada punt (un candidat per punt). k > 1: es trien k punts de la malla per candidat (tots els possibles, o uns quants a l'atzar amb «mostres»).</div>`;
 }
 // MB01-PARELLES (neudet generadors.py:615, fitxa.py:482): `parella: true` = cada lloc de l'anell és un forat amb DOS tubs coaxials invertits,
-// simètrics respecte del centre; `sep_parella_cm` (valor, llista o rang; SENSE valor per defecte) és la separació entre els extrems actius enfrontats.
+// simètrics respecte del centre; `buit_parella_cm` (clau llegida de neudet; valor, llista o rang; SENSE valor per defecte; ≥ 0; 0 = es toquen) és l'espai entre els tubs.
 // Els comptadors (k, n, inventari, fixats) compten FORATS; amb `parella` cada forat és 2 tubs.
 const cFontParella = (t, pos) => (((pos || (t && t.posicions) || {}).anells) || []).some(a => a && a.parella);
 function cParellaHtml(ap, a){
-  const sp = a.sep_parella_cm;
+  const cl = cClauParella(), sp = cl ? a[cl] : undefined, pa = (CP.schema && CP.schema.parella) || {};
+  if(!cl) return `<div class="panel warn">El servidor no ha dit la clau de l'espai entre els tubs de la parella (schema.parella): no es pot editar.</div>`;
   return `<label class="chk"><input type="checkbox" data-parella="${escD(ap)}" ${a.parella ? 'checked' : ''}> parella: cada lloc és un forat amb dos tubs coaxials invertits (connectors cap a fora)</label>
-    ${a.parella ? `<div class="row">${cCoordHtml(`${ap}.sep_parella_cm`, sp, 'sep_parella_cm (cm): separació entre els extrems actius enfrontats; sense valor per defecte')}</div>
-      <div class="hint">Amb parella la z de cada tub surt de la separació (simètrica respecte del centre): no es posa. n, l'inventari i els fixats compten forats (cada forat, 2 tubs del mateix tipus).</div>`
-    : sp !== undefined ? `<div class="panel warn">sep_parella_cm: ${escD(JSON.stringify(sp))} sense «parella»: neudet ho refusa (marca la parella o treu la separació).</div>` : ''}`;
+    ${a.parella ? `<div class="row">${cCoordHtml(`${ap}.${cl}`, sp, `${cl} (cm): ${pa.ajuda}; mínim ${pa.minim}; sense valor per defecte`, pa.minim)}</div>
+      <div class="hint">Amb parella la z de cada tub surt d'aquest espai (simètrica respecte del centre): no es posa. n, l'inventari i els fixats compten forats (cada forat, 2 tubs del mateix tipus).</div>`
+    : sp !== undefined ? `<div class="panel warn">${escD(cl)}: ${escD(JSON.stringify(sp))} sense «parella»: neudet ho refusa (marca la parella o treu aquest valor).</div>` : ''}`;
 }
 function cAnellsHtml(p, pos, inv){
   const anells = pos.anells || [];
@@ -1346,9 +1350,9 @@ function cTubsVista(){
           const pv = cVals(a.phi), phi = a.phi === 'mig_pas' ? 180 / n : (typeof a.phi === 'number' ? a.phi : (pv.length ? cTria(rng, pv) : 0));
           for(let k = 0; k < n && k < 60; k++){
             const th = (phi + 360 * k / n) * Math.PI / 180;
-            // PARELLES: cada forat és un punt (no un punt per tub); la separació és la primera `sep_parella_cm` de l'anell.
+            // PARELLES: cada forat és un punt (no un punt per tub); l'espai entre els tubs és el primer `buit_parella_cm` de l'anell (clau de neudet).
             const punt = {x: r * Math.cos(th), y: r * Math.sin(th), z: 0, eix, tong: ti, tenue: false, tipus: L[k].tipus, nom: L[k].nom};
-            if(a.parella){ punt.parella = true; const sp = cVals(a.sep_parella_cm); punt.sep = sp.length ? Number(sp[0]) : undefined; }
+            if(a.parella){ punt.parella = true; const sp = cClauParella() ? cVals(a[cClauParella()]) : []; punt.buit = sp.length ? Number(sp[0]) : undefined; }
             out.punts.push(punt);
           }
         });
@@ -1375,9 +1379,9 @@ function cTubsVista(){
           const phi = a.phi === 'mig_pas' ? 180 / n : (typeof a.phi === 'number' ? a.phi : (cVals(a.phi)[0] ?? 0));
           for(let k = 0; k < n && k < 60; k++){
             const th = (phi + 360 * k / n) * Math.PI / 180;
-            // PARELLES: cada forat és un punt (no un punt per tub); la separació és la primera `sep_parella_cm` de l'anell.
+            // PARELLES: cada forat és un punt (no un punt per tub); l'espai entre els tubs és el primer `buit_parella_cm` de l'anell (clau de neudet).
             const punt = {x: r * Math.cos(th), y: r * Math.sin(th), z: 0, eix, tong: ti, tenue: false, tipus: first(a.tipus, first(t.tipus, cInv0(t)))};
-            if(a.parella){ punt.parella = true; const sp = cVals(a.sep_parella_cm); punt.sep = sp.length ? Number(sp[0]) : undefined; }
+            if(a.parella){ punt.parella = true; const sp = cClauParella() ? cVals(a[cClauParella()]) : []; punt.buit = sp.length ? Number(sp[0]) : undefined; }
             out.punts.push(punt);
           }
         });
@@ -1590,7 +1594,7 @@ function cBlocSvg(id = 'c-bloc'){
   const leg = aps.map(t => `<span class="leg"><i style="background:${cColor(V, t)}"></i>${escD(t)}${nomsDe(t).length ? ` <span class="hint">(${nomsDe(t).map(escD).join(', ')})</span>` : ''} <span class="hint">${(m => m ? `Ø ${m.diametre_cm} × ${m.llargada_total_cm} cm · gas ${m.llargada_activa_cm} cm` : 'sense mides')(cMidesTub(t))}</span></span>`).join('');
   // PARELLES: un parell es dibuixa com un forat — la llegenda el diu (forat i separació).
   const parells = V.punts.filter(p => p.parella && !p.tenue);
-  const legParells = parells.length ? parells.map(p => `<span class="leg"><i style="background:${cColP(V, p)}"></i>forat ${p.num} · parella · sep ${p.sep} cm</span>`).join('') : '';
+  const legParells = parells.length ? parells.map(p => `<span class="leg"><i style="background:${cColP(V, p)}"></i>forat ${p.num} · parella · buit ${p.buit} cm</span>`).join('') : '';
   const E = cBlocExt(d), cossos = cCossosEscena(d);
   const legCos = cossos.map(c => `<span class="leg"><i style="background:${cColMat(c.material)}"></i>${escD(c.nom)} <span class="hint">${escD(c.material || 'sense material')} · ${escD(c.forma || 'sense forma')}${c.reservats.length ? ` · <b>${c.reservats.join('/')}: reservat §25</b>` : ''} · només Geant4</span></span>`).join('');
   const avisBloc = E.sense ? `<div class="panel warn">El bloc és ${E.forma === 'cilindre' ? 'cilíndric però encara no hi ha `radi_cm` i `alzada_cm` escrites' : 'de forma cub i encara no hi ha les tres mides escrites'}: el dibuix és orientatiu, no és la teva geometria (§22: aquestes mides no tenen valor per defecte).</div>` : '';
@@ -2728,7 +2732,7 @@ function cEdita(el, change){
   if(el.dataset.parella !== undefined){                             // MB01-PARELLES: marcar = `parella: true` (la separació l'escriu l'usuari); desmarcar = treure parella i separació
     if(change){
       const a = cGetS(CP.f, el.dataset.parella);
-      if(el.checked) a.parella = true; else { delete a.parella; delete a.sep_parella_cm; }
+      if(el.checked) a.parella = true; else { delete a.parella; if(cClauParella()) delete a[cClauParella()]; }
       cPintaForm(); cYaml(); cRedibuixa();
     }
     return;
@@ -3622,18 +3626,19 @@ function kG4Resum(v){
 }
 // G4RESUM-DEF-END
 // PARAMS-DEF-BEGIN
-// Les separacions de parella (cm) d'un candidat, tal com les diu neudet als `params` (`a<k>.sep_parella_cm`), sense repetits.
-function kSepParella(params){
+// Els buits de parella (cm, espai entre els tubs) d'un candidat, tal com els diu neudet als `params` (`a<k>.<clau>`; la clau
+// la dóna `schema.parella.clau`, llegida de neudet), sense repetits. Sense clau no es llegeix res.
+function kBuitParella(params, clau){
   const out = [];
-  if(params && typeof params === 'object') Object.keys(params).forEach(k => {
+  if(clau && params && typeof params === 'object') Object.keys(params).forEach(k => {
     const a = params[k];
-    if(a && typeof a === 'object' && a.parella && a.sep_parella_cm !== undefined && a.sep_parella_cm !== null){
-      const x = String(a.sep_parella_cm); if(!out.includes(x)) out.push(x);
+    if(a && typeof a === 'object' && a.parella && a[clau] !== undefined && a[clau] !== null){
+      const x = String(a[clau]); if(!out.includes(x)) out.push(x);
     }
   });
   return out;
 }
-function kParamsCandidats(v){
+function kParamsCandidats(v, clau){
   const pc = (v && Array.isArray(v.per_candidat)) ? v.per_candidat : [];
   const files = pc.filter(c => c && c.params && typeof c.params === 'object');
   if(!files.length) return '';
@@ -3643,16 +3648,16 @@ function kParamsCandidats(v){
   // el dict es pinta com `clau=valor` llegible, mai JSON cru.
   const f = x => (x === null || x === undefined || x === '') ? '—'
     : (typeof x === 'object') ? escD(Object.keys(x).map(k => k + '=' + String(x[k])).join(' ')) : escD(String(x));
-  // MB01-PARELLES: `sep_parella_cm` és a cada anell `a<k>` dels params de neudet (només el llegim; la UI no el calcula).
-  const sepDe = c => kSepParella(c.params);
+  // MB01-PARELLES: el buit de parella és a cada anell `a<k>` dels params de neudet (només el llegim; la UI no el calcula).
+  const sepDe = c => kBuitParella(c.params, clau);
   const teSep = files.some(c => sepDe(c).length);
   const cos = files.map(c => `<tr><td><b>${escD(String(c.nom))}</b></td><td>${f(c.ronda)}</td><td>${f(c.pareto_rang)}</td>` +
-    (teSep ? `<td data-sep-parella>${sepDe(c).length ? escD(sepDe(c).join(', ')) : '—'}</td>` : '') +
+    (teSep ? `<td data-buit-parella>${sepDe(c).length ? escD(sepDe(c).join(', ')) : '—'}</td>` : '') +
     claus.map(k => `<td>${f(c.params[k])}</td>`).join('') + '</tr>').join('');
   return `<details class="fold"><summary>Paràmetres del motor per candidat ` +
     `<span class="hint">(manifest <code>per_candidat[]</code>, neudet N3 — ${files.length} candidats)</span></summary>` +
     `<div class="tblw"><table class="tbl"><thead><tr><th>candidat</th><th>ronda</th><th>rang Pareto</th>` +
-    `${teSep ? '<th>sep_parella (cm)</th>' : ''}${claus.map(k => `<th>${escD(k)}</th>`).join('')}</tr></thead><tbody>${cos}</tbody></table></div></details>`;
+    `${teSep ? `<th>${escD(clau)} (cm)</th>` : ''}${claus.map(k => `<th>${escD(k)}</th>`).join('')}</tr></thead><tbody>${cos}</tbody></table></div></details>`;
 }
 // PARAMS-DEF-END
 // Les variants són etapes com les altres (les dades les munta `campanya_vista._motors`), però no són al manifest:
@@ -3669,7 +3674,7 @@ function kVariantCos(v){
   return `<div class="meta">${escD(meta)} <span class="hint">(<code>${escD((v.fitxers && v.fitxers.dir) || '—')}/</code>)</span></div>
     ${kPla(v)}${kResposta(v)}${kDoc(v.resum, "Resum del motor (de l'etapa per motor de neudet)")}
     <div class="tblw">${kTaula(v)}</div>
-    ${kParamsCandidats(v)}${kG4Resum(v)}
+    ${kParamsCandidats(v, cClauParella())}${kG4Resum(v)}
     ${kFormMetr(v)}
     ${eix ? kPareto(v, eix) : ''}
     ${(v.figures || []).length ? kGaleria(v.figures || []) : ''}`;
@@ -4834,7 +4839,7 @@ function rCard(e){
     ${e.diagnostic ? `<div class="diag-av" style="margin:8px 14px 0">⚠ diagnòstic, no citable</div>` : ''}${motiu}${motius}${warns}${e.metrics ? metricsHtml(e.metrics) : ''}</article>`;
 }
 // Lateral (x, z) del candidat amb els tubs tal com els escriu neudet: `z` i `sentit` (−1 = invertit: el tub es dibuixa emmirallat en z);
-// la separació és la `sep_parella_cm` que neudet declara als params del candidat (no es calcula de les z). Només si hi ha tubs invertits.
+// el buit és el `buit_parella_cm` que neudet declara als params del candidat (no es calcula de les z; la cota només el mostra). Només si hi ha tubs invertits.
 function rLateralZ(e){
   const tubs = e.tubs || [];
   if(!tubs.some(t => t.sentit === -1)) return '';
@@ -4844,15 +4849,27 @@ function rLateralZ(e){
   const dims = tubs.map(q);
   const xs = tubs.map(t => t.x), zs = dims.flatMap(d => [d.lo, d.hi]);
   const R = Math.max(...dims.map(d => d.R)), x0 = Math.min(...xs) - R - 1, x1 = Math.max(...xs) + R + 1;
-  const z0 = Math.min(...zs) - 1, z1 = Math.max(...zs) + 1, k = Math.min(300 / (x1 - x0 || 1), 420 / (z1 - z0));
+  const z0 = Math.min(...zs) - 1, z1 = Math.max(...zs) + 1;
+  // COTA del buit: entre els extrems interiors dels dos cossos d'una parella (mateix x, y; sentit +1 / −1), amb les z que neudet escriu.
+  // El número és el buit DECLARAT als params del candidat (mai calculat de les z); sense valor declarat es dibuixa la cota sense número.
+  const decl = [].concat(...((KC.v && KC.v.etapes) || []).map(et => [].concat(...((et.motors || []).map(m => m.per_candidat || [])))))
+    .filter(c => c && c.nom === e.nom).flatMap(c => kBuitParella(c.params, cClauParella()));
+  const cotes = [];
+  tubs.forEach((t, i) => { if(t.sentit === -1) return;
+    const j = tubs.findIndex((u, jj) => u.sentit === -1 && Math.abs(u.x - t.x) < 1e-6 && Math.abs((u.y || 0) - (t.y || 0)) < 1e-6 && !cotes.some(c => c.j === jj));
+    if(j >= 0) cotes.push({i, j, x: t.x + dims[i].R, zIn: dims[j].hi, zSu: dims[i].lo}); });
+  const x1c = cotes.length ? x1 + 9 : x1, k = Math.min(300 / (x1c - x0 || 1), 420 / (z1 - z0));
   const rects = tubs.map((t, i) => { const d = dims[i], col = t.sentit === -1 ? '#b45309' : '#1d4ed8';
     return `<g data-tub-lateral="${i}" data-sentit="${t.sentit === -1 ? -1 : 1}"><rect x="${t.x - d.R}" y="${-d.hi}" width="${2 * d.R}" height="${d.hi - d.lo}" fill="${col}" fill-opacity="0.3" stroke="${col}" stroke-width="${0.8 / k}"/>` +
       (d.La ? `<rect x="${t.x - d.R}" y="${-(d.a0 + d.La)}" width="${2 * d.R}" height="${d.La}" fill="${col}" fill-opacity="0.65"/>` : '') +
       `<text x="${t.x}" y="${-d.hi - 0.4}" font-size="${11 / k}" text-anchor="middle">${t.sentit === -1 ? '▼' : '▲'} ${i + 1}</text></g>`; }).join('');
-  const sep = [].concat(...((KC.v && KC.v.etapes) || []).map(et => [].concat(...((et.motors || []).map(m => m.per_candidat || [])))))
-    .filter(c => c && c.nom === e.nom).flatMap(c => kSepParella(c.params));
-  return `<div data-lateral-z><svg viewBox="${x0} ${-z1} ${x1 - x0} ${z1 - z0}" style="width:${Math.round((x1 - x0) * k)}px;max-width:100%;height:auto" aria-label="vista lateral (x, z) del candidat">${rects}</svg>
-    <div class="hint">Lateral (x, z): ▲ sentit +1, ▼ sentit −1 (invertit, emmirallat en z). ${sep.length ? 'Separació de parella declarada per neudet: <b>' + escD(sep.join(', ')) + ' cm</b>.' : 'La separació (<code>sep_parella_cm</code>) és als paràmetres del candidat del manifest; aquí no s\'ha trobat.'}</div></div>`;
+  const sep = decl;
+  const cotaSvg = cotes.map(c => { const xc = c.x + 1.2, ym = -(c.zIn + c.zSu) / 2, txt = decl.length ? `buit ${decl.join(', ')} cm` : '';
+    return `<g data-cota-buit="${c.i}-${c.j}" stroke="#0f766e" stroke-width="${0.9 / k}" fill="none"><line x1="${xc}" y1="${-c.zIn}" x2="${xc}" y2="${-c.zSu}"/>` +
+      `<line x1="${xc - 0.5}" y1="${-c.zIn}" x2="${xc + 0.5}" y2="${-c.zIn}"/><line x1="${xc - 0.5}" y1="${-c.zSu}" x2="${xc + 0.5}" y2="${-c.zSu}"/>` +
+      (txt ? `<text x="${xc + 0.8}" y="${ym}" font-size="${11 / k}" stroke="none" fill="#0f766e" dominant-baseline="middle">${escD(txt)}</text>` : '') + `</g>`; }).join('');
+  return `<div data-lateral-z><svg viewBox="${x0} ${-z1} ${x1c - x0} ${z1 - z0}" style="width:${Math.round((x1c - x0) * k)}px;max-width:100%;height:auto" aria-label="vista lateral (x, z) del candidat">${rects}${cotaSvg}</svg>
+    <div class="hint">Lateral (x, z): ▲ sentit +1, ▼ sentit −1 (invertit, emmirallat en z). ${sep.length ? 'Buit de parella (espai entre els tubs) declarat per neudet: <b>' + escD(sep.join(', ')) + ' cm</b>.' : 'El buit (<code>' + escD(cClauParella() || 'clau de neudet') + '</code>) és als paràmetres del candidat del manifest; aquí no s\'ha trobat.'}</div></div>`;
 }
 function rTaula(){
   const e = RS.entries.find(x => x.path === Q('#r-stage').value && x.status === 'ok');

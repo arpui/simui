@@ -254,14 +254,17 @@ def test_forat_i_forat_cm_alhora_es_refusa():
 
 
 @pytest.mark.parametrize("a,ok", [
-    ({"parella": True, "sep_parella_cm": 2}, True),
-    ({"parella": True, "sep_parella_cm": [2, 4]}, True),
-    ({"parella": True, "sep_parella_cm": {"de": 1, "a": 5, "pas": 2}}, True),
-    ({"parella": True}, False),                                   # sense separació: cap valor per defecte
-    ({"parella": True, "sep_parella_cm": 2, "z": 0}, False),      # la z surt de la separació
-    ({"parella": True, "sep_parella_cm": -1}, False),
-    ({"sep_parella_cm": 2}, False),                               # separació sense parella
-    ({"parella": "si", "sep_parella_cm": 2}, False),
+    ({"parella": True, CF.PARELLA_CLAU: 2}, True),
+    ({"parella": True, CF.PARELLA_CLAU: 0}, True),                # 0 = es toquen: vàlid
+    ({"parella": True, CF.PARELLA_CLAU: [6, 8]}, True),
+    ({"parella": True, CF.PARELLA_CLAU: {"de": 1, "a": 5, "pas": 2}}, True),
+    ({"parella": True}, False),                                   # sense buit: cap valor per defecte
+    ({"parella": True, CF.PARELLA_CLAU: 2, "z": 0}, False),       # la z surt del buit
+    ({"parella": True, CF.PARELLA_CLAU: -1}, False),              # el buit mai és negatiu
+    ({"parella": True, CF.PARELLA_CLAU: [6, -0.5]}, False),
+    ({CF.PARELLA_CLAU: 2}, False),                                # buit sense parella
+    ({"parella": True, "sep_parella_cm": 2}, False),              # la clau antiga ja no existeix (neudet la refusa)
+    ({"parella": "si", CF.PARELLA_CLAU: 2}, False),
     ({"parella": False}, True),
     ({}, True),
 ])
@@ -369,7 +372,7 @@ def test_lnd_252399_es_al_selector_de_tubs():
 
 def test_la_ui_porta_les_peces_de_mb01():
     for pec in ("cParellaHtml", "data-parella", "cForatHtml", "data-foratsel", "en-paper",
-                "rLateralZ", "kSepParella", "sep_parella (cm)", "clau no editable des de la UI: es conserva"):
+                "rLateralZ", "kBuitParella", "data-cota-buit", "clau no editable des de la UI: es conserva"):
         assert pec in _INDEX or pec in (Path(CF.__file__).read_text(encoding="utf-8")), pec
 
 
@@ -378,21 +381,25 @@ def test_el_panell_d_avisos_de_neudet_pinta_avisos_en_paraules():
 
 
 @pytest.mark.skipif(_shutil.which("node") is None, reason="cal node")
-def test_taula_de_params_mostra_sep_parella_de_neudet():
+def test_taula_de_params_mostra_el_buit_de_parella_de_neudet():
     pur = _INDEX.split("// PARAMS-DEF-BEGIN")[1].split("\n", 1)[1].split("// PARAMS-DEF-END")[0]
     esc = "const escD = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');"
     mv = {"per_candidat": [
         {"nom": "c1", "ronda": 0, "pareto_rang": 0,
-         "params": {"a0": {"r": 3, "n": 6, "parella": True, "sep_parella_cm": 2.5}}},
+         "params": {"a0": {"r": 3, "n": 6, "parella": True, CF.PARELLA_CLAU: 2.5}}},
         {"nom": "c2", "ronda": 0, "pareto_rang": 1, "params": {"a0": {"r": 3, "n": 6}}}]}
-    js = esc + pur + "const v = JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(kParamsCandidats(v));"
+    js = esc + pur + "const v = JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(kParamsCandidats(v, %r));" % CF.PARELLA_CLAU
     r = _sp.run(["node", "-e", js], input=_json.dumps(mv), capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
-    assert "sep_parella (cm)" in r.stdout and 'data-sep-parella>2.5<' in r.stdout
-    assert 'data-sep-parella>—<' in r.stdout          # sense parella no s'inventa cap separació
+    assert f"{CF.PARELLA_CLAU} (cm)" in r.stdout and 'data-buit-parella>2.5<' in r.stdout
+    assert 'data-buit-parella>—<' in r.stdout         # sense parella no s'inventa cap buit
     sense = {"per_candidat": [mv["per_candidat"][1]]}
     r2 = _sp.run(["node", "-e", js], input=_json.dumps(sense), capture_output=True, text=True)
-    assert "sep_parella (cm)" not in r2.stdout
+    assert f"{CF.PARELLA_CLAU} (cm)" not in r2.stdout
+    # sense la clau (el servidor no l'ha dit) no es llegeix res: mai una clau inventada
+    js0 = esc + pur + "const v = JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(kParamsCandidats(v, null));"
+    r3 = _sp.run(["node", "-e", js0], input=_json.dumps(mv), capture_output=True, text=True)
+    assert "data-buit-parella" not in r3.stdout
 
 
 def test_la_vista_passa_sentit_i_forat_tal_com_els_escriu_neudet():
