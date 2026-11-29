@@ -58,7 +58,7 @@ CANDIDAT_PY = "candidat.py"
 FITXA_PY = "fitxa.py"
 # MB01-PARELLES (neudet 26-11): les línies d'on neudet diu cada regla; el test bessó i `_linia` les segueixen si neudet es mou
 FORAT_ALT_LINIA = 32                         # fitxa.py: FORAT_ALTERNATIVA (forat {forma, costat_cm|radi_cm}, alternatiu a forat_cm)
-FORAT_LINIA = 390                             # candidat.py: def violacions_forat
+FORAT_LINIA = 405                             # candidat.py: def violacions_forat
 #: MB10A (neudet 27-11): les línies de fitxa.py on neudet diu el què és cada camp de `domini.bloc.reflectors` i `domini.bloc.barres`
 EXTRES_10A_REFLECTORS_LINIA = 45                    # fitxa.py: EXTRES_10A («domini.bloc.reflectors»)
 EXTRES_10A_BARRES_LINIA = 52                         # fitxa.py: EXTRES_10A («domini.bloc.barres»)
@@ -73,7 +73,7 @@ TPE_TIPUS_LINIA = 1027                       # generadors.py: ⛔ un sol `tipus`
 TPE_EIX_LINIA = 1032                         # generadors.py: ⛔ només eix z
 TPE_FITXA_LINIA = 519                        # fitxa.py: `elif font == "tpe_lliure"` (seleccio.mostres i tipus obligatoris)
 PARELLA_FALTA_LINIA = 513                    # fitxa.py: parella sense sep_parella_cm (falten)
-PARETO_ARRELS_LINIA = 1119                   # campanya.py: ob.pareto[-1], ob.pareto[0]
+PARETO_ARRELS_LINIA = 1129                   # campanya.py: ob.pareto[-1], ob.pareto[0]
 GRAELLA_PAPER_LINIA = 33                     # objectius.py: GRAELLA_PAPER_MEV (24 energies del paper)
 PAPER_LINIA = 35                             # objectius.py: PAPER {mètrica: (tipus, E_max)}
 MAI_AUTO_LINIA = 117                          # objectius.py: MAI_AUTO (no surten soles a `informatives: auto`)
