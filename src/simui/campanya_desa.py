@@ -6,6 +6,7 @@ Què escriu, i què no
   `campanya.yaml` (amb `estat: proposta`, que hi posa simphy) i `comprova.json` (la certificació de neudet
   d'aquell mateix yaml). Si neudet no pot certificar, no desa res i diu per què.
 - Una campanya existent només es torna a escriure si és una proposta (`estat: proposta`): una proposta pròpia.
+  Desar-la sense tocar res deixa el yaml i l'estat tal com són (byte a byte); en modificar-la, torna a `proposta`.
   Una campanya amb un altre estat no es modifica mai: el tanteig és una campanya nova amb un id derivat.
 - `tanteig_de_campanya` i `tanteig_de_candidat` NO escriuen res: porten el formulari amb el yaml d'una campanya
   (o amb un candidat seu, com a etapa `llista`) i un id lliure. L'original no es toca.
@@ -127,7 +128,12 @@ def desa_proposta(form: Any, root: Optional[Path] = None) -> Dict[str, Any]:
             raise DesaError(f"`{id_}` existeix i no és una carpeta: no es toca")
         _pot_sobreescriure(d, id_)
     f = copy.deepcopy(form)
-    f["estat"] = ESTAT
+    # Res tocat → el yaml no canvia, ni l'estat: tornar una `interpretada`/`confirmada` a `proposta` és per a qui la modifica
+    # (Albert, 2026-11-06), no per a qui només desa; el `hash_yaml` i la interpretació continuen sent vàlids (arrel de 29-11:
+    # mb_01 passa a `interpretada` a neudet i «desa sense canvis» el reescrivia amb `estat: proposta`).
+    sense_canvis = existia and CF.text_original_si_igual(f, d / FITXERS[0]) is not None
+    estat = f.get("estat") if sense_canvis else ESTAT
+    f["estat"] = estat
     try:
         # desar sense tocar res deixa el `campanya.yaml` idèntic byte a byte (el hash de la certificació és el del fitxer)
         text, retirats = CF.to_yaml_i_avisos(f, original=d / FITXERS[0])
@@ -151,8 +157,9 @@ def desa_proposta(form: Any, root: Optional[Path] = None) -> Dict[str, Any]:
             if t.exists():
                 t.unlink()
         raise
-    return {"id": id_, "estat": ESTAT, "sobreescrita": existia,
-            "escrit": [str(d / nom) for nom in FITXERS], "missatge": MISSATGE.format(id=id_),
+    return {"id": id_, "estat": estat, "sobreescrita": existia, "sense_canvis": sense_canvis,
+            "escrit": [str(d / nom) for nom in FITXERS],
+            "missatge": MISSATGE.format(id=id_) if estat == ESTAT else f"campanya `{id_}` sense canvis (segueix «{estat}»)",
             "atura": bool(cert.get("atura")), "draft": cert.get("draft"), "certificacio": cert,
             "pendents_retirats": retirats}
 

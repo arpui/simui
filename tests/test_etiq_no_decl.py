@@ -257,22 +257,29 @@ CLAUS_ETAPA = {"nom", "motor", "etapa_pla", "pla", "resposta", "candidats_csv", 
 
 
 def test_el_cens_porta_el_mateix_joc_de_claus_que_el_flux():
-    """Divergència tancada: el cens ja no és minimal. Sobre els 47 manifests reals (30 de `6559acd`,
-    `mb10b_anells` de `882facd7`, 5 de l'endreç `821a06b6` del 23-11, `mb10b_cd_openmc` de `b2ff74e0` del 24-11,
-    els 3 de `94909d5e` del 24-11: `c02_cd_2grups`, `c03_3anells_grups`, `cil_test_a012`, i els 5 de E12-CERT (`c2fb3401`/`a61ce22d`, 27-11): `lnd_252285_E12CM_base_fin`, `lnd_252285_E12CM_base_np`, `lnd_252285_E12CM_ft1off_np`,
-    `lnd_252285_E12CM_ft1tab_fin`, `lnd_252285_E12CM_ft1tab_np`), i els 2 de E12 (`cf2d5a73`/`647cfe7b`, 28-11): `mb10a_01`, `mb_01_10`),
-    cada entrada de cens porta
+    """Divergència tancada: el cens ja no és minimal. Sobre els 48 manifests reals (els 30 de `06de072` —entre ells `mb10a_01`
+    i `mb_01_10`, que abans es comptaven a part— i els 18 posteriors, llistats a `DESPRES_DE_06DE072`), cada entrada de cens porta
     el joc de 23 claus d'una entrada de flux (16 + les 4 additives de MAN-FORAT `6d06c41b` + les 3 de N5 `ab1e47cf`)
     — com a molt una de més, `motiu_aturada` (additiva, decret `7585843`) — i `anterior: null` sempre.
     Neudet se'n fixa el mateix a `test_v127_no_decl.py:46-51`."""
     ds = sorted(f.parent for f in _neudet().glob("disseny/**/campanya_ui.json") if ".claude" not in f.parts)
-    assert len(ds) == 47, f"són {len(ds)} manifests, no 47 (30 des de `06de072` + `mb10b_anells` de `882facd7` " \
-                          f"+ 5 de l'endreç mb10b `821a06b6` del 23-11: cd, motors, motors_sensecd, ref, temps " \
-                          f"+ `mb10b_cd_openmc` de `b2ff74e0` del 24-11 " \
-                          f"+ `c02_cd_2grups`, `c03_3anells_grups` i `cil_test_a012` de `94909d5e` del 24-11 " \
-                          f"+ 5 de E12-CERT (`c2fb3401`/`a61ce22d`, 27-11): lnd_252285_E12CM_base_fin, " \
-                          f"lnd_252285_E12CM_base_np, lnd_252285_E12CM_ft1off_np, lnd_252285_E12CM_ft1tab_fin, " \
-                          f"lnd_252285_E12CM_ft1tab_np) + els 2 de E12 (`cf2d5a73`/`647cfe7b`, 28-11): mb10a_01 i mb_01_10)"
+    # Els 18 manifests que neudet ha afegit després de `06de072` (comprovat 29-11 contra `git ls-tree`): si en surt un de nou,
+    # aquí s'hi escriu amb la seva comissió; mai un recompte mut.
+    DESPRES_DE_06DE072 = {
+        "mb10b_anells": "882facd7 (19-11)",
+        "mb10b_cd": "821a06b6 (23-11, endreç mb10b)", "mb10b_motors": "821a06b6", "mb10b_motors_sensecd": "821a06b6",
+        "mb10b_ref": "821a06b6", "mb10b_temps": "821a06b6",
+        "mb10b_cd_openmc": "b2ff74e0 (24-11)",
+        "c02_cd_2grups": "94909d5e (24-11)", "c03_3anells_grups": "94909d5e", "cil_test_a012": "94909d5e",
+        "lnd_252285_E12CM_base_fin": "c2fb3401/a61ce22d (27-11, E12-CERT)", "lnd_252285_E12CM_base_np": "a61ce22d",
+        "lnd_252285_E12CM_ft1off_np": "a61ce22d", "lnd_252285_E12CM_ft1tab_fin": "a61ce22d", "lnd_252285_E12CM_ft1tab_np": "a61ce22d",
+        "mb_01": "89e2ef63 (28-11, proposta jutjada)",
+        "lnd_252285_REG_base_np": "c5cc8982 (28-11, banc de regressió <5 MeV)", "lnd_252285_REG_ft1tab_np": "c5cc8982",
+    }
+    noms = {d.name for d in ds}
+    assert set(DESPRES_DE_06DE072) <= noms and len(DESPRES_DE_06DE072) == 18, set(DESPRES_DE_06DE072) - noms
+    assert len(ds) == 48, f"són {len(ds)} manifests, no 48 (30 de `06de072` + els 18 de DESPRES_DE_06DE072): " \
+                          f"({len(noms - set(DESPRES_DE_06DE072))} fora de la llista); si n'hi ha de nous, afegeix-los a DESPRES_DE_06DE072 amb la seva comissió"
     n_cens = 0
     for d in ds:
         man = json.loads((d / "campanya_ui.json").read_text(encoding="utf-8"))

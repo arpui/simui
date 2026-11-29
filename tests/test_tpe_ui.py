@@ -131,6 +131,13 @@ def test_el_js_dibuixa_la_petjada_del_tpe_i_no_en_inventa_l_extensio_en_z():
     assert "tpe_lliure" in INDEX
 
 
+def test_el_js_dibuixa_les_barres_del_bloc_a_la_planta_al_lateral_i_al_3d():
+    """Barres de la campanya A (`domini.bloc.barres`, fixes al bloc): una marca per posició a les tres vistes."""
+    assert 'data-g10="barra"' in INDEX                   # planta (cercle) i lateral (rect)
+    assert "esc.g10.barres.forEach((c, i) => { tag = 'barra:' + i;" in INDEX
+    assert 'data-g10-3d="${f.t}"' in INDEX               # 3D: cada polígon del cilindre duu `barra:<i>`
+
+
 def test_tpe_lliure_no_es_converteix_a_recursos_ni_s_obre_en_nomes_lectura():
     """Trobat al navegador amb mb10a_02: `a_inventari` el prenia per «format antic» («fa servir mostres») i el deixava en només lectura."""
     p = _mb10a_02()

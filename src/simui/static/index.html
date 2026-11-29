@@ -1648,7 +1648,8 @@ function v3dSvg(esc, st){
   const [bx, by, bz] = esc.bloc, faces = [], cilBloc = esc.forma === 'cilindre' && esc.radi > 0 && esc.alzada > 0, K = v3dEscala(esc, st);
   const P = p => { const q = v3dProj(p, st); return [q[0] * K, -q[1] * K, q[2]]; };
   let own = null;                                                    // qui és el darrer dibuixat: la peça que s'agafa per moure'l
-  const poli = (pts, fill, op, stroke, sw, dash) => { const q = pts.map(P); faces.push({q, d: q.reduce((s, a) => s + a[2], 0) / q.length, fill, op, stroke, sw, dash, o: own}); };
+  let tag = null;                                                    // DIBUIX: marca de la peça de la caixa 10A (`barra:<i>`) perquè el DOM es pugui comptar
+  const poli = (pts, fill, op, stroke, sw, dash) => { const q = pts.map(P); faces.push({q, d: q.reduce((s, a) => s + a[2], 0) / q.length, fill, op, stroke, sw, dash, o: own, t: tag}); };
   const cilindre = (c, eix, lo, hi, R, fill, op, stroke, sw, dash) => {
     const [A, B] = v3dCil(c, eix, lo, hi, R), n = A.length;
     for(let k = 0; k < n; k++) poli([A[k], A[(k + 1) % n], B[(k + 1) % n], B[k]], fill, op, stroke, sw, dash);
@@ -1667,7 +1668,7 @@ function v3dSvg(esc, st){
   });
   if(esc.g10){                                                       // DIBUIX: reflectors (plaques, gruix real) i barres (cilindres de ⌀ real, de punta a punta), amb el color del material
     esc.g10.plaques.forEach(c => caixaCos(c.pos, c.mides[0] / 2, c.mides[1] / 2, c.mides[2] / 2, cColMat(c.material), 0.3, cColMat(c.material), 0.8));
-    esc.g10.barres.forEach(c => cilindre(c.pos, 'z', -c.alzada / 2, c.alzada / 2, c.radi, c.col, 0.9, '#222', 0.3));
+    esc.g10.barres.forEach((c, i) => { tag = 'barra:' + i; cilindre(c.pos, 'z', -c.alzada / 2, c.alzada / 2, c.radi, c.col, 0.9, '#222', 0.3); }); tag = null;
   }
   // §25: `pos_cm` és el CENTRE per a totes les formes i l'eix de revolució és z (`eix` per cos, RESERVAT).
   // El contorn de ratlles diu on viu el cos: avui neudet només el munta a Geant4 (el `transport` per cos espera `PLOM-F-B2`).
@@ -1701,7 +1702,7 @@ function v3dSvg(esc, st){
     return `${lin([-128, 128], [x, y], `stroke="${col}" stroke-width="1.5"`)}<text x="${(x + (q[0] >= 0 ? 3 : -9)).toFixed(1)}" y="${(y + 3).toFixed(1)}" font-size="10" fill="${col}">${n}</text>`; }).join('');
   const peces = faces.map(f => f.circ ? `<circle cx="${f.circ[0].toFixed(1)}" cy="${f.circ[1].toFixed(1)}" r="${f.circ[2].toFixed(1)}" fill="${f.fill}" fill-opacity="${f.op}" stroke="${f.stroke}" stroke-width="${f.sw}" stroke-opacity="0.6"/>`
     : f.lin ? `<line x1="${f.lin[0][0].toFixed(1)}" y1="${f.lin[0][1].toFixed(1)}" x2="${f.lin[1][0].toFixed(1)}" y2="${f.lin[1][1].toFixed(1)}" stroke="${f.stroke}" stroke-width="${f.sw}" stroke-opacity="0.6"/>`
-    : `<polygon points="${f.q.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}" fill="${f.fill}" fill-opacity="${f.op}" stroke="${f.stroke}" stroke-width="${f.sw}" stroke-opacity="0.6"${f.dash ? ` stroke-dasharray="${f.dash}"` : ''}${f.o ? ` data-v3d="${f.o}"` : ''}/>`).join('');
+    : `<polygon points="${f.q.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}" fill="${f.fill}" fill-opacity="${f.op}" stroke="${f.stroke}" stroke-width="${f.sw}" stroke-opacity="0.6"${f.dash ? ` stroke-dasharray="${f.dash}"` : ''}${f.o ? ` data-v3d="${f.o}"` : ''}${f.t ? ` data-g10-3d="${f.t}"` : ''}/>`).join('');
   // Etiqueta de la peça agafada: el seu nom i el `pos_cm` que s'està escrivint — mai un valor inventat, els números de la forma.
   const etq = st.agafat === 'font' && esc.font
     ? (q => `<text x="${(q[0] + 12).toFixed(1)}" y="${(q[1] + 16).toFixed(1)}" font-size="11" fill="#c00000" pointer-events="none">font [${esc.font.map(v => v.toFixed(1)).join(', ')}]</text>`)(sv(...esc.font))
@@ -3112,7 +3113,7 @@ async function cDesa(){
 async function cPintaDesa(r, deriva){
   const marca = r.atura ? '<span class="tag t-no">neudet diu: cal aturar</span>' : '<span class="tag t-ok">certificada</span>';
   const id = escD(r.id);
-  Q('#c-desat').innerHTML = `<div class="panel ok"><b>Proposta desada: <code>${id}</code></b> ${marca}${deriva ? ` · deriva de <code>${escD(deriva)}</code> (l'original no s'ha tocat)` : ''}${r.sobreescrita ? ' · sobreescriu la proposta anterior d\'aquest id' : ''}
+  Q('#c-desat').innerHTML = `<div class="panel ok"><b>${r.sense_canvis ? 'Sense canvis' : 'Proposta desada'}: <code>${id}</code></b>${r.sense_canvis ? ` <span class="tag">segueix «${escD(r.estat)}»: el campanya.yaml no s\'ha tocat</span>` : ''} ${marca}${deriva ? ` · deriva de <code>${escD(deriva)}</code> (l'original no s'ha tocat)` : ''}${r.sobreescrita ? ' · sobreescriu la proposta anterior d\'aquest id' : ''}
     ${r.certificacio && r.certificacio.resum_text ? `<details class="fold" open><summary>Què entén neudet que farà (resum)</summary><div class="panel pre" style="white-space:pre-wrap">${escD(r.certificacio.resum_text)}</div></details>` : ''}
     <div class="hint">Escrit a neudet:</div><pre class="pre">${r.escrit.map(escD).join('\n')}</pre>
     <p><b>Ara et toca a tu</b> (la UI s'atura aquí i no ha corregut cap simulació):</p>

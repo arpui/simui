@@ -400,18 +400,54 @@ def test_la_vista_passa_sentit_i_forat_tal_com_els_escriu_neudet():
     assert '("sentit", "forat", "eix")' in src
 
 
-def test_desa_proposta_sense_tocar_res_no_canvia_el_campanya_yaml(tmp_path):
-    """Extrem a extrem: obrir una proposta i desar-la tal qual deixa el `campanya.yaml` idèntic byte a byte
-    (el `hash_yaml` de la certificació és el del fitxer)."""
+def _campanyes_desables():
+    """Les campanyes de neudet que `desa_proposta` pot tornar a escriure (estat proposta/interpretada/confirmada/aturada):
+    la primera de cada estat, més `mb10a_01` (la que Albert edita) i `mb_01` (l'arrel). Certificar costa ~25 s cadascuna."""
+    import yaml as _y
+    vistos, out = set(), []
+    for f in sorted((_neudet() / "disseny" / "campanyes").glob("*/campanya.yaml")):
+        try:
+            y = _y.safe_load(f.read_text(encoding="utf-8"))
+        except _y.YAMLError:
+            continue
+        e = y.get("estat") if isinstance(y, dict) else None
+        if e in ("proposta", "interpretada", "confirmada", "aturada") and (
+                e not in vistos or f.parent.name in ("mb10a_01", "mb_01")):
+            vistos.add(e)
+            out.append(f.parent.name)
+    return out
+
+
+@pytest.mark.parametrize("id_", _campanyes_desables())
+def test_desa_proposta_sense_tocar_res_no_canvia_el_campanya_yaml(tmp_path, id_):
+    """Extrem a extrem: obrir una campanya i desar-la tal qual deixa el `campanya.yaml` idèntic byte a byte, amb el
+    mateix estat (el `hash_yaml` de la certificació i la interpretació són del fitxer). Arrel de 29-11: `mb_01` passa a
+    `interpretada` a neudet i `desa_proposta` la reescrivia amb `estat: proposta`. Sense `skip`: si no es pot desar, falla."""
+    from simui import campanya_desa as CD
+    p = _yaml_neudet(f"campanyes/{id_}")
+    d = tmp_path / id_
+    d.mkdir()
+    (d / "campanya.yaml").write_bytes(p.read_bytes())
+    form = CF.de_fitxer(d / "campanya.yaml", marca=True)
+    form["id"] = id_
+    r = CD.desa_proposta(form, root=tmp_path)
+    assert (d / "campanya.yaml").read_bytes() == p.read_bytes()
+    assert r["sense_canvis"] is True
+
+
+def test_desa_amb_un_canvi_torna_la_interpretada_a_proposta_i_sense_canvis_no(tmp_path):
+    """Les dues cares de la regla (Albert, 2026-11-06 + 29-11): modificar torna a `proposta`; desar sense tocar res, no."""
     from simui import campanya_desa as CD
     p = _yaml_neudet("campanyes/mb_01")
+    if "estat: interpretada" not in p.read_text(encoding="utf-8"):
+        pytest.fail("mb_01 ja no és `interpretada` a neudet: el test cal moure'l a una campanya que ho sigui")
     d = tmp_path / "mb_01"
     d.mkdir()
     (d / "campanya.yaml").write_bytes(p.read_bytes())
     form = CF.de_fitxer(d / "campanya.yaml", marca=True)
     form["id"] = "mb_01"
-    try:
-        CD.desa_proposta(form, root=tmp_path)
-    except CD.DesaError as exc:
-        pytest.skip(f"mb_01 no es pot desar com a proposta aquí: {exc}")
-    assert (d / "campanya.yaml").read_bytes() == p.read_bytes()
+    assert CD.desa_proposta(form, root=tmp_path)["estat"] == "interpretada"
+    form["creada"] = "2026-01-01"                               # un canvi qualsevol del formulari
+    r = CD.desa_proposta(form, root=tmp_path)
+    assert r["estat"] == "proposta" and r["sense_canvis"] is False
+    assert "estat: proposta" in (d / "campanya.yaml").read_text(encoding="utf-8")
