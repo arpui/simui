@@ -95,7 +95,25 @@ def geometria_10a(bloc: Dict[str, Any]) -> Dict[str, Any]:
     return r
 
 
-def geometria_de_candidat(cand) -> Dict[str, Any]:
+def empremtes_tpe(cand, tpe) -> List[Dict[str, Any]]:
+    """MB10A-B: la petjada en planta (x, y) de cada tPE d'un candidat de `tpe_lliure`: `[{centre: [x, y], rot, w, h}]`.
+    Els centres i la rotació són els que neudet porta al candidat (`cand.params["tpe"]`); l'amplada i l'alçada, `modular._empremta`
+    sobre `domini.tpe` (10×7 amb rot 0, 7×10 amb rot 90). Un candidat sense `params.tpe` (cap font de tPE) no en té: `[]`."""
+    ps = (getattr(cand, "params", None) or {}).get("tpe")
+    if not ps:
+        return []
+    if tpe is None:
+        raise ValueError("el candidat porta tPE (`params.tpe`) i la campanya no té `domini.tpe`: no es pot dibuixar la petjada "
+                         "(neudet, modular.py `_empremta`)")
+    from neudet.disseny import modular as M                      # neudet de NEUDET_ROOT (ja importat per `_caixa`)
+    out = []
+    for q in ps:
+        w, h = M._empremta(tpe, q["rot"])
+        out.append({"centre": [float(q["centre"][0]), float(q["centre"][1])], "rot": q["rot"], "w": float(w), "h": float(h)})
+    return out
+
+
+def geometria_de_candidat(cand, tpe=None) -> Dict[str, Any]:
     """Tot el que cal per dibuixar un candidat de neudet que no té `.dat` (forat quadrat o extres 10A): el bloc, el forat,
     els tubs i els cossos dels reflectors i de les barres (`cand.bloc`). Només en llegeix; no hi calcula res."""
     b = cand.bloc
@@ -110,4 +128,5 @@ def geometria_de_candidat(cand) -> Dict[str, Any]:
     g["bloc"] = {"forma": b.forma, "mides_cm": [float(v) for v in b.mides_cm] if b.mides_cm else None,
                  "radi_cm": b.radi_cm, "alzada_cm": b.alzada_cm, "material": b.material, "forat": forat}
     g["tubs"] = [{"x": t.x, "y": t.y, "z": t.z, "tipus": t.tipus, "eix": t.eix, "sentit": t.sentit} for t in cand.tubs]
+    g["tpe"] = empremtes_tpe(cand, tpe)                    # MB10A-B: petjades dels tPE (buit sense `tpe_lliure`)
     return g

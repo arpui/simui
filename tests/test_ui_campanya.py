@@ -99,7 +99,7 @@ def test_schema_i_defaults(url):
     _neudet_o_skip()
     code, s = _json(url, "/api/campanya/schema")
     assert code == 200
-    assert [f["valor"] for f in s["tongades"]["fonts"]] == ["punts", "malla", "anells", "dat"]
+    assert [f["valor"] for f in s["tongades"]["fonts"]] == ["punts", "malla", "anells", "dat", "tpe_lliure"]
     assert s["cd"]["exemples_contracte"] == [0, 0.25, 0.5, 0.75, 1]   # exemples del contracte, no llista de neudet
     code, d = _json(url, "/api/campanya/defaults")
     assert code == 200 and d["id"] == "c04_draft"

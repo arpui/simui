@@ -1173,7 +1173,7 @@ function cNouInv(t){
 const cEsVentall = v => cAtrVals(v).length > 1 || cLlig(v);
 function cAtrsTongada(font, t){
   if(font === 'dat') return false;
-  if(font === 'malla') return true;
+  if(font === 'malla' || font === 'tpe_lliure') return true;       // tpe_lliure: sense anells ni punts, els atributs són els de la tongada
   const cd = t.cd || {};
   return cEsVentall(t.tipus) || cEsVentall(t.eix) || ['fraction', 'arc', 'centre'].some(k => Array.isArray(cd[k]) ? cd[k].length > 1 : cEsRang(cd[k]));
 }
@@ -1191,6 +1191,13 @@ function cOmpleta(t){
   const tub0 = cTub0();
   its.forEach(q => { if(q.tipus === undefined) q.tipus = [tub0]; if(q.cd === undefined) q.cd = {fraction: 0}; if(q.eix === undefined) q.eix = 'z'; });
 }
+// MB10A-B: la font `tpe_lliure` no té camps propis: les posicions les posa `domini.tpe` + `domini.col_locacio` (neudet, modular.py) i són contínues.
+const cTpeLlavor = () => { const m = ((CP.f.domini || {}).col_locacio || {}).mostreig; return m && Number.isInteger(m.llavor) ? m.llavor : undefined; };
+function cTpeLliureHtml(){
+  const d = CP.f.domini || {}, ok = d.tpe !== undefined && d.col_locacio !== undefined, c = d.col_locacio || {}, llistaN = Array.isArray(c.n_tpe) ? c.n_tpe.join(', ') : '';
+  return ok ? `<div class="hint">Les posicions els les posa <code>domini.col_locacio</code> (el formulari no les edita; són al yaml tal com són): <b>${escD(llistaN || '?')}</b> tPE per candidat, mostreig <code>${escD(JSON.stringify(c.mostreig ?? null))}</code>. Posicions contínues: no s'enumeren, cal triar quantes <b>mostres</b>; la llavor ha de ser la de <code>col_locacio.mostreig.llavor</code>${cTpeLlavor() !== undefined ? ` (${cTpeLlavor()})` : ''}.</div>`
+    : `<div class="panel bad">La font <code>tpe_lliure</code> demana <code>domini.tpe</code> i <code>domini.col_locacio</code> al yaml (neudet <span class="src">${escD(CP.schema.tongades.tpe_ctx)}</span>); el formulari no els escriu: afegeix-los al yaml.</div>`;
+}
 function cTongadaHtml(i, t){
   const tp = `etapes.${CP.etapa}.tongades.${i}`, pos = t.posicions || {}, font = pos.font;
   const fonts = CP.schema.tongades.fonts.map(f => ({valor: f.valor, text: f.valor + ' — ' + f.text}));
@@ -1199,13 +1206,14 @@ function cTongadaHtml(i, t){
   const ed = font === 'punts' ? cPuntsHtml(`${tp}.posicions`, pos, inv) : font === 'malla' ? cMallaHtml(`${tp}.posicions`, pos, inv)
     : font === 'anells' ? cAnellsHtml(`${tp}.posicions`, pos, inv)
     : font === 'dat' ? `<div class="row">${cLab('camí del .dat (relatiu a la campanya)', `<input data-p="${tp}.posicions.dat" data-t="str" value="${escD(pos.dat ?? '')}">`)}</div><div class="hint">Un candidat fix: sense atributs.</div>`
+    : font === 'tpe_lliure' ? cTpeLliureHtml()
     : `<div class="panel bad">La font «${escD(font)}» no té formulari.</div>`;
   const cap = `<div class="tongada"><div class="anell-h"><b>Tongada ${i + 1}</b>
       <input data-p="${tp}.nom" data-t="str" value="${escD(t.nom ?? '')}" placeholder="nom de la tongada (únic dins de l'etapa)">
       <button type="button" class="ghost del" data-act="tg-" data-i="${i}" ${cTongs().length < 2 ? 'disabled title="cal almenys una tongada"' : 'title="esborra aquesta tongada"'}>× treu</button></div>`;
   const seleccio = `<h3>Quins candidats es proven</h3>
-    <div class="row3">${cLab('selecció', `<select data-sel="${i}"><option value="exhaustiu" ${mostres ? '' : 'selected'}>exhaustiu: tots</option><option value="mostres" ${mostres ? 'selected' : ''}>mostres: uns quants a l'atzar</option></select>`)}
-      ${mostres ? cLab('mostres', cNumIn(`${tp}.seleccio.mostres`, sel.mostres, {min: 1, ph: '100'})) + cLab('llavor', cNumIn(`${tp}.seleccio.llavor`, sel.llavor, {ph: '0'})) : ''}
+    <div class="row3">${cLab('selecció', `<select data-sel="${i}">${font === 'tpe_lliure' ? '' : `<option value="exhaustiu" ${mostres ? '' : 'selected'}>exhaustiu: tots</option>`}<option value="mostres" ${mostres ? 'selected' : ''}>mostres: uns quants a l'atzar</option></select>`)}
+      ${mostres ? cLab('mostres', cNumIn(`${tp}.seleccio.mostres`, sel.mostres, {min: 1, ph: '100'})) + cLab('llavor', cNumIn(`${tp}.seleccio.llavor`, sel.llavor, {ph: font === 'tpe_lliure' ? String(cTpeLlavor() ?? '') : '0'})) : ''}
       ${cLab('màx. candidats (0 = sense límit)', cNumIn(`${tp}.max_candidats`, t.max_candidats, {min: 0, ph: String(CP.schema.tongades.max_candidats)}))}</div></div>`;
   const fontSel = cLab('font de les posicions', cSel(`${tp}.posicions.font`, fonts, font, 'str', `data-tfont="${i}"`));
   if(!nou)                                                                  // un .dat, o una tongada d'abans que no s'ha pogut convertir (només lectura)
@@ -1411,10 +1419,12 @@ function cTubsVista(){
           eix: ex.length > 1 ? cTria(rng, ex) : (ex[0] ?? eixT), drag: fixa ? `${tp}.punts.${k}` : undefined, n: k + 1, tong: ti});
       });
     }
+    else if(pos.font === 'tpe_lliure'){ out.tpe = true; }      // MB10A-B: posicions contínues de `col_locacio` (neudet les mostreja): aquí no se n'inventa cap, es veuen als candidats
   });
   out.punts.forEach(p => { if(p.tipus && !out.ordre.includes(p.tipus)) out.ordre.push(p.tipus); });
+  const nTpe = out.tpe ? ' «tpe_lliure»: les posicions són contínues (les mostreja neudet amb `domini.col_locacio`); no es dibuixen aquí, es veuen a la fitxa de cada candidat.' : '';
   out.nota = tongs.length ? (out.exemple ? 'Els tubs són un exemple a l\'atzar; els punts tènues són llocs possibles que no s\'ocupen. Arrossega un punt de «punts» (amb x, y fixos) per moure\'l.'
-    : 'Una combinació per tongada (la primera de cada ventall); els punts tènues són les posicions possibles d\'una malla. Arrossega un punt de «punts» per moure\'l: s\'escriu a x i y.') : '';
+    : 'Una combinació per tongada (la primera de cada ventall); els punts tènues són les posicions possibles d\'una malla. Arrossega un punt de «punts» per moure\'l: s\'escriu a x i y.') + nTpe : '';
   return out;
 }
 const cRedibuixa = () => { const w = Q('#c-bloc-wrap'); if(w) w.innerHTML = cBlocSvg(); const a = Q('#c-font-avis'); if(a && CP.f) a.innerHTML = cFontAvisHtml(CP.f.domini); };
@@ -1485,6 +1495,7 @@ const g10Esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<':
 const g10Hi = b => !!b && ((b.reflectors !== undefined && b.reflectors !== null) || (b.barres !== undefined && b.barres !== null));
 const g10Sig = b => JSON.stringify([(b || {}).forma ?? null, (b || {}).mides_cm ?? null, (b || {}).reflectors ?? null, (b || {}).barres ?? null]);
 // El color d'una barra surt de l'ORDRE del material a la llista de neudet (`materials_barres`), mai del nom (cap material de neudet s'escriu aquí).
+const G10_TPE = '#4a7fb0';
 const G10_PAL = ['#5a6672', '#c0752b', '#4f8a5b', '#a0526b'];
 const g10Col = (m, ordre) => { const i = (ordre || []).indexOf(m); return i < 0 ? '#8a8a8a' : G10_PAL[i % G10_PAL.length]; };
 function g10Escena(r, ordre){
@@ -1492,6 +1503,7 @@ function g10Escena(r, ordre){
   const v3 = a => [0, 1, 2].map(k => Number((a || [])[k]) || 0);
   return {plaques: (r.reflectors || []).map(c => ({nom: c.nom, material: c.material, pos: v3(c.pos_cm), mides: v3(c.mides_cm)})),
     barres: (r.barres || []).map(c => ({nom: c.nom, material: c.material, col: g10Col(c.material, ordre), pos: v3(c.pos_cm), radi: Number(c.radi_cm) || 0, alzada: Number(c.alzada_cm) || 0})),
+    tpe: (r.tpe || []).map(c => ({centre: [Number((c.centre || [])[0]) || 0, Number((c.centre || [])[1]) || 0], rot: c.rot, w: Number(c.w) || 0, h: Number(c.h) || 0})),   // MB10A-B: petjades dels tPE (neudet `_empremta`)
     rinfo: r.reflectors_info || null, binfo: r.barres_info || null, bcol: r.barres_info ? g10Col(r.barres_info.material, ordre) : null, errors: r.errors || []};
 }
 // Les semiextensions (cm) en x, y, z que el dibuix ha de cobrir: les plaques sobresurten del bloc i les barres també (alzada > llarg del bloc).
@@ -1499,13 +1511,14 @@ function g10Ext(G){
   const e = [0, 0, 0];
   if(!G) return e;
   G.plaques.forEach(c => [0, 1, 2].forEach(k => { e[k] = Math.max(e[k], Math.abs(c.pos[k]) + c.mides[k] / 2); }));
+  G.tpe.forEach(c => { e[0] = Math.max(e[0], Math.abs(c.centre[0]) + c.w / 2); e[1] = Math.max(e[1], Math.abs(c.centre[1]) + c.h / 2); });
   G.barres.forEach(c => { e[0] = Math.max(e[0], Math.abs(c.pos[0]) + c.radi); e[1] = Math.max(e[1], Math.abs(c.pos[1]) + c.radi); e[2] = Math.max(e[2], Math.abs(c.pos[2]) + c.alzada / 2); });
   return e;
 }
 // Una vista plana ('xy' = de dalt, 'xz' / 'yz' = laterals; y = -coordenada vertical, com la resta de dibuixos): {plaques, barres, davant}.
 // `m` = mides del bloc (per situar l'etiqueta del davant), `D` = {k, fs} de `cVistaDims`.
 function g10Vista(G, vista, D, m){
-  if(!G) return {plaques: '', barres: '', davant: ''};
+  if(!G) return {plaques: '', barres: '', davant: '', tpe: ''};
   const sw = 1.2 / D.k, h = vista === 'yz' ? 1 : 0, xy = vista === 'xy';
   const pl = G.plaques.map(c => {
     const col = cColMat(c.material), hh = c.mides[h] / 2, v = xy ? c.mides[1] / 2 : c.mides[2] / 2, cv = xy ? c.pos[1] : c.pos[2];
@@ -1523,7 +1536,9 @@ function g10Vista(G, vista, D, m){
     const s = ri.davant === '+z' ? 1 : -1, hz = m[2] / 2;
     davant = `<text x="${-(m[h] / 2) + D.fs * 0.3}" y="${-s * hz + (s > 0 ? D.fs * 1.1 : -D.fs * 0.4)}" font-size="${D.fs}" fill="#1a3d6d" pointer-events="none" data-g10="davant">davant ${g10Esc(ri.davant)} · descobert ${+(+ri.descobert_davant_cm).toFixed(2)} cm</text>`;
   }
-  return {plaques: pl, barres: ba, davant};
+  // MB10A-B: la petjada en planta de cada tPE (w × h de neudet, ja girada); només a la vista de dalt: neudet no en dóna l'extensió en z.
+  const tp = !xy ? '' : G.tpe.map((c, i) => `<rect data-g10="tpe" data-nom="tPE ${i}" data-rot="${g10Esc(c.rot)}" x="${c.centre[0] - c.w / 2}" y="${-(c.centre[1] + c.h / 2)}" width="${c.w}" height="${c.h}" fill="${G10_TPE}" fill-opacity="0.35" stroke="${G10_TPE}" stroke-width="${sw}"/>`).join('');
+  return {plaques: pl, barres: ba, davant, tpe: tp};
 }
 // La llegenda (material, nombre, mides reals i font) i els avisos: neudet diu el motiu de tot el que no es pot dibuixar.
 function g10Llegenda(G){
@@ -1531,7 +1546,8 @@ function g10Llegenda(G){
   const r = G.rinfo, b = G.binfo, f = x => +(+x).toFixed(3);
   const ri = r ? `<span class="leg" data-g10-leg="reflectors"><i style="background:${cColMat(r.material)}"></i>reflectors ${g10Esc(r.material)} <span class="hint">${G.plaques.length} plaques · cares ${r.cares.map(g10Esc).join(' ')} · gruix ${f(r.gruix_cm)} cm × llarg ${f(r.llarg_cm)} cm · descobert per davant ${f(r.descobert_davant_cm)} cm (davant ${g10Esc(r.davant)}) · ${f(r.densitat_gcm3)} g/cm³ · font: ${g10Esc(r.font)}</span></span>` : '';
   const bi = b ? `<span class="leg" data-g10-leg="barres"><i style="background:${G.bcol}"></i>barres ${g10Esc(b.material)} <span class="hint">${G.barres.length} barres · ⌀ ${f(2 * b.radi_cm)} cm × ${f(b.alzada_cm)} cm · ${f(b.densitat_gcm3)} g/cm³ · font: ${g10Esc(b.font)}</span></span>` : '';
-  return ri + bi;
+  const tp = G.tpe.length ? `<span class="leg" data-g10-leg="tpe"><i style="background:${G10_TPE}"></i>tPE <span class="hint">${G.tpe.length} peces · ${[...new Set(G.tpe.map(c => `${f(c.w)} × ${f(c.h)} cm (rot ${g10Esc(c.rot)})`))].join(' / ')} en planta · l'extensió en z no la dona neudet: no es dibuixa als laterals</span></span>` : '';
+  return ri + tp + bi;
 }
 const g10Avis = G => G && G.errors.length ? `<div class="panel bad" data-g10-errors><b>Part del dibuix no es pot fer (motiu de neudet):</b><ul class="msgs">${G.errors.map(e => `<li>${g10Esc(e)}</li>`).join('')}</ul></div>` : '';
 // G10-DEF-END
@@ -1920,7 +1936,7 @@ function cBlocXY(id = 'c-bloc', V0, D0, G, d0){
   }).join('');
   const nomCosos = cCossosEscena(d).filter(c => c.nom).map(c => `${escD(c.nom)} (${escD(c.material || 'sense material')}, només Geant4)`).join(' · ');
   return `<svg id="${id}" viewBox="${-L} ${-L} ${2 * L} ${2 * L}" class="bloc${CP.movFont ? ' mou' : ''}" style="width:${Math.round(2 * L * D.k)}px;max-width:100%;height:auto" aria-label="bloc, font i tubs">
-    ${g.plaques}${fon}${cososXY}${forat}${cercles}${g.barres}${tubs}${font}${cotes}</svg>
+    ${g.plaques}${fon}${g.tpe}${cososXY}${forat}${cercles}${g.barres}${tubs}${font}${cotes}</svg>
     <div class="hint">Vista de dalt (x, y), a escala, del bloc ${E.forma === 'cilindre' ? `cilíndric de Ø ${cG(2 * E.radi)} cm` : `de ${m[0]} × ${m[1]} cm`}: la font en vermell${V.punts.length ? ', els tubs amb el color del seu tipus' : ''}. Orientativa: no valida res (ho fa «Comprova»). ${escD(V.nota)}${nomCosos ? ` Cossos: ${nomCosos}.` : ''}</div>`;
 }
 
@@ -2650,9 +2666,14 @@ function cEdita(el, change){
     if(change){
       const t = cTongs()[+el.dataset.tfont], nou = cGenNou(el.value);
       t.posicions = nou.posicions;
-      if(el.value === 'dat'){ delete t.tipus; delete t.cd; delete t.eix; delete t.inventari; }
+      if(el.value === 'tpe_lliure'){                                // MB10A-B: contínua (cal mostres, que no s'inventen), sense inventari
+        delete t.inventari; if(!(t.seleccio && typeof t.seleccio === 'object')) t.seleccio = {};
+        for(const k of ['tipus', 'cd', 'eix']) if(t[k] === undefined) t[k] = nou[k];
+      }
+      else if(el.value === 'dat'){ delete t.tipus; delete t.cd; delete t.eix; delete t.inventari; }
       else if(t.inventari !== undefined){ if(t.eix === undefined) t.eix = nou.eix; cNouInv(t); }      // INV: els llocs nous, sense tipus
       else { for(const k of ['tipus', 'cd', 'eix']) if(t[k] === undefined) t[k] = nou[k]; }
+      if(el.value !== 'tpe_lliure' && t.seleccio && typeof t.seleccio === 'object' && t.seleccio.mostres === undefined) t.seleccio = 'exhaustiu';
       cPintaForm(); cYaml();
     }
     return;

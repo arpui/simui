@@ -113,7 +113,7 @@ def _visor(dat: Path, font: Optional[Dict[str, Any]]) -> str:
     return VIEW.preview(dat, font=f)["xy_svg"]
 
 
-def _candidats(valids, tmp: Path, font: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def _candidats(valids, tmp: Path, font: Optional[Dict[str, Any]], tpe=None) -> List[Dict[str, Any]]:
     out = []
     for i, (c, _) in enumerate(valids[:MOSTRA]):
         base = {"nom": c.nom, "hash": c.hash(),
@@ -127,7 +127,7 @@ def _candidats(valids, tmp: Path, font: Optional[Dict[str, Any]]) -> List[Dict[s
             if not (c.bloc.te_extres_10a() or c.bloc.forat_quadrat_cm is not None):
                 raise
             out.append(dict(base, dat_text=None, json_text=None, xy_svg=None, sense_dat=_motiu_de(exc),
-                            geometria=GEO.geometria_de_candidat(c)))
+                            geometria=GEO.geometria_de_candidat(c, tpe)))
             continue
         out.append(dict(base, dat_text=dat.read_text(), json_text=dat.with_suffix(".json").read_text(),
                         xy_svg=_visor(dat, font)))
@@ -142,7 +142,7 @@ def _amb_candidats(dir_: Path, etapa: str, tmp: Path, script: Optional[Path] = N
             "n_valids": len(valids), "n_invalids": len(invalids), "motius": _motius(invalids),
             # GEN-U: per tongada, els números que neudet porta al meta (`extra.tongades`): recompte, generats, repetits, vàlids, descartats
             "tongades": [dict(t) for t in (getattr(camp, "tongades_info", None) or {}).get("tongades", [])],
-            "candidats": _candidats(valids, tmp, camp.font),
+            "candidats": _candidats(valids, tmp, camp.font, camp.tpe),
             "certificacio": _certifica(script, dir_) if script is not None
                             else {"disponible": False, "motiu": NO_CERTIFICAT, "elements": []}}
 
@@ -221,6 +221,10 @@ def dat_de_candidat(dir_: Path, hash_: str, etapa: Optional[str] = None) -> Dict
     Els candidats d'una campanya no tenen `.dat` al disc: neudet els genera, i el mateix `candidat_de` que fa
     servir el tanteig els troba. Llegeix la campanya; no n'escriu res (el `.dat` surt d'un directori temporal)."""
     nom_etapa, cand = candidat_de(dir_, hash_, etapa)
+    tpe = None
+    if (getattr(cand, "params", None) or {}).get("tpe"):          # MB10A-B: la petjada del tPE ve de `domini.tpe`
+        from neudet.disseny.campanya import Campanya
+        tpe = Campanya(Path(dir_)).tpe
     with tempfile.TemporaryDirectory(prefix="simphy_candidat_") as tmp:
         try:
             dat = cand.to_dat(Path(tmp) / f"{cand.nom}.dat")
@@ -230,7 +234,7 @@ def dat_de_candidat(dir_: Path, hash_: str, etapa: Optional[str] = None) -> Dict
             # DIBUIX: un candidat amb forat quadrat o extres 10A no té `.dat` (neudet ho refusa), però sí geometria per dibuixar.
             if cand.bloc.te_extres_10a() or cand.bloc.forat_quadrat_cm is not None:
                 return {"etapa": nom_etapa, "nom": cand.nom, "hash": hash_, "dat_text": None, "json_text": None,
-                        "sense_dat": _motiu_de(exc), "geometria": GEO.geometria_de_candidat(cand)}
+                        "sense_dat": _motiu_de(exc), "geometria": GEO.geometria_de_candidat(cand, tpe)}
             raise ValueError(_motiu_de(exc)) from None
     return {"etapa": nom_etapa, "nom": cand.nom, "hash": hash_, "dat_text": dat_text, "json_text": json_text}
 
@@ -310,7 +314,10 @@ def compta(yaml_text: str, etapa: Optional[str] = None) -> Dict[str, Any]:
             from neudet.disseny.generadors import recompte_etapa
             C = Campanya(dir_)
             e = C.etapa(etapa)
-            ctx = dict(tipus=C.tipus, n_tubs=e.get("n_tubs", C.restr.get("n_tubs")), restriccions=C.restr, arrel=C.dir)
+            # MB10A-B: com a `Campanya.candidats` (campanya.py:663), neudet vol `font`, `tpe` i `col_locacio` al context;
+            # sense ells `tpe_lliure` dóna un ⛔ explícit. Es llegeixen de la Campanya, no es reconstrueixen aquí.
+            ctx = dict(tipus=C.tipus, n_tubs=e.get("n_tubs", C.restr.get("n_tubs")), restriccions=C.restr, arrel=C.dir,
+                       font=C.font, tpe=C.tpe, col_locacio=C.col_locacio)
             ts = recompte_etapa(e, C.bloc, ctx, etapa)
             _amb_simetria(C, etapa, e, ts)
             return {"etapa": etapa, "n": sum(t["recompte"] for t in ts), "tongades": ts}

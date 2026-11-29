@@ -64,9 +64,16 @@ EXTRES_10A_REFLECTORS_LINIA = 45                    # fitxa.py: EXTRES_10A («do
 EXTRES_10A_BARRES_LINIA = 52                         # fitxa.py: EXTRES_10A («domini.bloc.barres»)
 FORMES_FORAT_LINIA = 220                    # candidat.py: FORMES_FORAT
 FORMA_FORAT = ("quadrat", "cilindre")
-PARELLA_LINIA = 615                          # generadors.py: def _parella_anell
+PARELLA_LINIA = 620                          # generadors.py: def _parella_anell
+#: MB10A-B (neudet 29-11): la font `tpe_lliure` i què n'exigeix neudet (cada ⛔ és d'on es llegeix)
+TPE_CTX_LINIA = 999                          # generadors.py: ⛔ «demana domini.tpe i domini.col_locacio»
+TPE_MOSTRES_LINIA = 1007                     # generadors.py: ⛔ «cal seleccio: {mostres: N}» (no s'enumera)
+TPE_LLAVOR_LINIA = 1022                      # generadors.py: ⛔ seleccio.llavor ≠ col_locacio.mostreig.llavor
+TPE_TIPUS_LINIA = 1027                       # generadors.py: ⛔ un sol `tipus` a la tongada
+TPE_EIX_LINIA = 1032                         # generadors.py: ⛔ només eix z
+TPE_FITXA_LINIA = 519                        # fitxa.py: `elif font == "tpe_lliure"` (seleccio.mostres i tipus obligatoris)
 PARELLA_FALTA_LINIA = 513                    # fitxa.py: parella sense sep_parella_cm (falten)
-PARETO_ARRELS_LINIA = 1092                   # campanya.py: ob.pareto[-1], ob.pareto[0]
+PARETO_ARRELS_LINIA = 1119                   # campanya.py: ob.pareto[-1], ob.pareto[0]
 GRAELLA_PAPER_LINIA = 33                     # objectius.py: GRAELLA_PAPER_MEV (24 energies del paper)
 PAPER_LINIA = 35                             # objectius.py: PAPER {mètrica: (tipus, E_max)}
 MAI_AUTO_LINIA = 117                          # objectius.py: MAI_AUTO (no surten soles a `informatives: auto`)
@@ -220,6 +227,7 @@ FONTS_TEXT = {
     "malla": "una malla de posicions permeses: se'n trien k per candidat (k = 1: un tub a cada punt)",
     "anells": "anells (radi r, n tubs, angle φ); r, n i φ poden ser un valor, una llista o un rang",
     "dat": "un candidat fix d'un fitxer .dat",
+    "tpe_lliure": "tPE en òrbites D2 dins del nucli massís (posicions contínues, a l'atzar): demana domini.tpe i domini.col_locacio",
 }
 LLIGAMS_TEXT = {
     "global": "tots els tubs de la tongada iguals (un valor per candidat)",
@@ -512,7 +520,7 @@ def a_inventari(form: Dict[str, Any]) -> Dict[str, Any]:
                 continue
             font = (t.get("posicions") or {}).get("font")
             on = "etapa %s, tongada «%s»" % (nom, t.get("nom", i))
-            if font == "dat":
+            if font in ("dat", "tpe_lliure"):                # MB10A-B: `tpe_lliure` no té inventari (neudet: n_tpe surt de `col_locacio`)
                 continue
             inv = t.get("inventari")
             if isinstance(inv, list):
@@ -748,7 +756,7 @@ ESTAT_PIOM = (
 
 
 COMPOSICIO_PY = "composicio.py"
-COMPOSICIO_DE_LINIA = 548                    # campanya.py: composicio.de ha de ser una etapa de xarxa (no composició)
+COMPOSICIO_DE_LINIA = 572                    # campanya.py: composicio.de ha de ser una etapa de xarxa (no composició)
 
 
 def _mod_composicio():
@@ -1685,6 +1693,8 @@ def _schema_plantilles() -> Dict[str, Any]:
         "anells": {"nom": "tongada", "posicions": {"font": "anells", "anells": [
             {"r": {"de": 5, "a": 5, "pas": 1}, "n": {"de": 4, "a": 4}, "phi": 0}]}, **copy.deepcopy(base)},
         "dat": {"nom": "tongada", "posicions": {"font": "dat", "dat": ""}, "seleccio": "exhaustiu"},
+        # MB10A-B: font contínua, no s'enumera; el nombre de mostres no s'inventa (neudet el vol: fitxa.py:519): buit fins que l'escrius
+        "tpe_lliure": {"nom": "tongada", "posicions": {"font": "tpe_lliure"}, "seleccio": {}, **{k: copy.deepcopy(v) for k, v in base.items() if k != "seleccio"}},
     }
 
 
@@ -1756,7 +1766,8 @@ def schema() -> Dict[str, Any]:
     tongades = {"fonts": [{"valor": f, "text": FONTS_TEXT[f]} for f in gen.FONTS if f in FONTS_TEXT],
                 "lligams": [{"valor": l, "text": LLIGAMS_TEXT[l]} for l in gen.LLIGAMS if l in LLIGAMS_TEXT],
                 "atributs": list(gen.ATRIBUTS), "formes": MALLA_FORMES,
-                "max_candidats": gen.MAX_CANDIDATS, "fitxer": GENERADORS_PY}
+                "max_candidats": gen.MAX_CANDIDATS, "fitxer": GENERADORS_PY,
+                "tpe_ctx": f"{GENERADORS_PY}:{TPE_CTX_LINIA}"}
     falta = [f for f in gen.FONTS if f not in FONTS_TEXT] + [l for l in gen.LLIGAMS if l not in LLIGAMS_TEXT]
     if falta:
         raise DES.DesignError(f"neudet té fonts o lligams que el formulari no coneix: {falta}")
@@ -1780,6 +1791,12 @@ def schema() -> Dict[str, Any]:
     _linia(CANDIDAT_PY, FORAT_LINIA, "def violacions_forat")
     _linia(CANDIDAT_PY, FORMES_FORAT_LINIA, "FORMES_FORAT = ")
     _linia(GENERADORS_PY, PARELLA_LINIA, "def _parella_anell")
+    _linia(GENERADORS_PY, TPE_CTX_LINIA, "demana `domini.tpe` i `domini.col_locacio`")
+    _linia(GENERADORS_PY, TPE_MOSTRES_LINIA, "cal `seleccio: {mostres: N}`")
+    _linia(GENERADORS_PY, TPE_LLAVOR_LINIA, "seleccio.llavor %s")
+    _linia(GENERADORS_PY, TPE_TIPUS_LINIA, "un sol `tipus` a la tongada")
+    _linia(GENERADORS_PY, TPE_EIX_LINIA, "només eix z")
+    _linia(FITXA_PY, TPE_FITXA_LINIA, 'font == "tpe_lliure"')
     _linia(FITXA_PY, PARELLA_FALTA_LINIA, 'a.get("parella") and a.get("sep_parella_cm") is None')
     _linia(CAMPANYA_PY, PARETO_ARRELS_LINIA, "ob.pareto[-1], ob.pareto[0]")
     _linia(CANDIDAT_PY, FONT_LINIA, "feix")
@@ -1931,7 +1948,10 @@ def _errors_domini(dom: Dict[str, Any], tub_sol: bool = False) -> List[str]:
         e.append("domini.tipus_tub: una llista de noms de tub (del catàleg), o res (neudet el deriva de les tongades)")
     r = dom.get("restriccions") if isinstance(dom.get("restriccions"), dict) else {}
     nt = r.get("n_tubs")
-    if not (isinstance(nt, int) and not isinstance(nt, bool) and nt >= 1):
+    # MB10A-B: en mode massís (`domini.col_locacio`) el nombre de tPE el dona `col_locacio.n_tpe`: neudet no llegeix `n_tubs`
+    # (campanya.py:661 el passa a un `ctx` que `tpe_lliure` no consulta) i `mb10a_02` no el porta.
+    massis = dom.get("col_locacio") is not None
+    if not (isinstance(nt, int) and not isinstance(nt, bool) and nt >= 1) and not (massis and nt is None):
         e.append("domini.restriccions.n_tubs: un enter ≥ 1")
     for k in ("marge_bloc_cm", "sep_min_cm", "r_min_font_cm"):
         if k in r and r[k] is not None and not (_num(r[k]) and r[k] >= 0):
@@ -2250,7 +2270,36 @@ def _errors_inventari(t: Dict[str, Any], rt: str) -> List[str]:
     return e
 
 
-def _errors_tongades(ts: Any, ruta: str) -> List[str]:
+def _errors_tpe_lliure(t: Dict[str, Any], rt: str, dom: Optional[Dict[str, Any]]) -> List[str]:
+    """MB10A-B: la tongada `font: tpe_lliure` (les posicions les posa `domini.col_locacio`; neudet jutja tpe i col_locacio, aquí només
+    el que la tongada n'exigeix). Cada regla és la d'un ⛔ de neudet i en porta la línia."""
+    e: List[str] = []
+    dom = dom if isinstance(dom, dict) else {}
+    if dom.get("tpe") is None or dom.get("col_locacio") is None:
+        e.append(f"{rt}.posicions.font: `tpe_lliure` demana `domini.tpe` i `domini.col_locacio` al yaml ({GENERADORS_PY}:{TPE_CTX_LINIA})")
+    sel = t.get("seleccio")
+    if not (isinstance(sel, dict) and sel.get("mostres") is not None):
+        e.append(f"{rt}.seleccio: `tpe_lliure` té posicions contínues i no s'enumera: cal {{mostres: N}} ({GENERADORS_PY}:{TPE_MOSTRES_LINIA}, "
+                 f"{FITXA_PY}:{TPE_FITXA_LINIA})")
+    else:
+        mostreig = (dom.get("col_locacio") or {}).get("mostreig") if isinstance(dom.get("col_locacio"), dict) else None
+        ll = mostreig.get("llavor") if isinstance(mostreig, dict) else None
+        if "llavor" in sel and isinstance(ll, int) and sel["llavor"] != ll:
+            e.append(f"{rt}.seleccio.llavor: {sel['llavor']} ≠ domini.col_locacio.mostreig.llavor {ll} (la llavor és una de sola; "
+                     f"{GENERADORS_PY}:{TPE_LLAVOR_LINIA})")
+    if t.get("tipus") is None:
+        e.append(f"{rt}.tipus: el de les variants de `domini.tpe` ({FITXA_PY}:{TPE_FITXA_LINIA})")
+    elif (_llista_attr(t["tipus"]) or [None]) and len(_llista_attr(t["tipus"]) or [None]) != 1:
+        e.append(f"{rt}.tipus: un sol tipus a la tongada ({GENERADORS_PY}:{TPE_TIPUS_LINIA})")
+    eix = t.get("eix")
+    if eix is not None and (_llista_attr(eix) or ["?"]) != ["z"]:
+        e.append(f"{rt}.eix: només z (la parella és coaxial; {GENERADORS_PY}:{TPE_EIX_LINIA})")
+    if t.get("inventari") is not None:
+        e.append(f"{rt}: una tongada «tpe_lliure» no admet inventari")
+    return e
+
+
+def _errors_tongades(ts: Any, ruta: str, dom: Optional[Dict[str, Any]] = None) -> List[str]:
     if not isinstance(ts, list) or not ts:
         return [f"{ruta}: una llista no buida de tongades"]
     e: List[str] = []
@@ -2272,6 +2321,8 @@ def _errors_tongades(ts: Any, ruta: str) -> List[str]:
         tot_inv = (sum(r.get("quantitat") or 0 for r in inv_t if isinstance(r, dict) and _enter(r.get("quantitat")))
                    if isinstance(inv_t, list) else sum(v for v in inv_t.values() if _enter(v)) if isinstance(inv_t, dict) else None)
         e += _errors_font(pos, f"{rt}.posicions", inventari=inv_t is not None, total=tot_inv or None)
+        if isinstance(pos, dict) and pos.get("font") == "tpe_lliure":
+            e += _errors_tpe_lliure(t, rt, dom)
         if isinstance(pos, dict) and pos.get("font") == "dat" and any(k in t for k in ("tipus", "cd", "eix")):
             e.append(f"{rt}: una tongada «dat» és un candidat fix: no porta tipus, cd ni eix")
         e += _errors_atributs(t, rt)
@@ -2639,7 +2690,7 @@ def _errors(f: Any) -> List[str]:
             if isinstance(etapa, dict) and "generador" in etapa and "tongades" in etapa:
                 e.append(f"etapes.{nom}: porta `generador` i `tongades`; només una de les dues")
             if isinstance(etapa, dict) and "tongades" in etapa:
-                e += _errors_tongades(etapa["tongades"], f"etapes.{nom}.tongades")
+                e += _errors_tongades(etapa["tongades"], f"etapes.{nom}.tongades", f.get("domini"))
     if "draft" in f and not isinstance(f["draft"], bool):
         e.append("draft: sí o no (fitxa.py: decideix)")
     mm = (f.get("verificacio") or {}).get("mon_mig_cm") if isinstance(f.get("verificacio"), dict) else None
