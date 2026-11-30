@@ -29,6 +29,7 @@ import yaml
 
 from . import campanya_check as CC
 from . import campanya_form as CF
+from . import campanya_git as CG
 from . import campanya_vista as CV
 
 #: l'id d'una campanya: com a nom de carpeta, sense camins ni majúscules
@@ -99,7 +100,7 @@ def _pot_sobreescriure(d: Path, id_: str) -> None:
     estat = y.get("estat") if isinstance(y, dict) else None
     # Sempre es pot tornar enrere mentre no ha corregut res (Albert, 2026-11-06): proposta, interpretada o confirmada → en
     # desar torna a `proposta` (la confirmació desapareix) i el planificador la reinterpreta. en_curs o després: tanteig amb un id nou.
-    if estat not in (ESTAT, "interpretada", "confirmada", "aturada"):
+    if estat not in CV.ESTATS_MODIFICABLES:
         raise DesaError(f"la campanya `{id_}` ja existeix (estat: {estat!r}): ja ha corregut o s'està corrent, "
                         "no es modifica mai una campanya existent: fes un tanteig amb un id nou")
 
@@ -112,17 +113,32 @@ def _tmp(dest: Path, text: str) -> Path:
     return Path(nom)
 
 
-def desa_proposta(form: Any, root: Optional[Path] = None) -> Dict[str, Any]:
+#: «obert» no donat: el client antic (sense `id_obert`); amb ell, `desa_proposta` no pot protegir l'id
+_SENSE_OBERT: Any = object()
+
+
+def desa_proposta(form: Any, root: Optional[Path] = None, obert: Any = _SENSE_OBERT) -> Dict[str, Any]:
     """Desa el formulari com a proposta: `campanya.yaml` (estat: proposta) i `comprova.json` (certificació de
     neudet d'aquell yaml). Retorna els camins escrits i el missatge per a Albert. Llança `DesaError` (400) si:
     l'id no és vàlid, la carpeta és una campanya que no és proposta, la forma no és llegible per neudet, o neudet
-    no pot certificar."""
+    no pot certificar.
+
+    `obert` (DESA-NOVA, Albert 30-11: va perdre una còpia de mb10a_02 canviant el nom al formulari): l'id de la campanya
+    d'on ve el formulari, o `None` si és una proposta nova que encara no s'ha desat. «Desa» és *la mateixa campanya*:
+    si l'id del formulari no és l'obert, o si una proposta nova xoca amb una campanya que ja existeix, no escriu res
+    i diu que cal «Desa com a nova…». Canviar de nom és només una còpia nova."""
     if not isinstance(form, dict):
         raise DesaError("cal el formulari de la campanya (un diccionari)")
     id_ = valida_id(form.get("id"))
+    if obert is not _SENSE_OBERT and obert is not None and obert != id_:
+        raise DesaError(f"«Desa» desa la campanya oberta (`{obert}`), no una altra: l'id del formulari és `{id_}`. "
+                        "Per canviar de nom, «Desa com a nova…» (l'original no es toca)")
     base = _arrel(root)
     d = _dir_de_id(base, id_)
     existia = d.exists()
+    if existia and obert is None:
+        raise DesaError(f"la campanya `{id_}` ja existeix i aquesta proposta és nova: no la sobreescric. "
+                        f"Tria un altre id, o obre `{id_}` des de «Campanyes» per modificar-la")
     if existia:
         if not d.is_dir():
             raise DesaError(f"`{id_}` existeix i no és una carpeta: no es toca")
@@ -159,6 +175,8 @@ def desa_proposta(form: Any, root: Optional[Path] = None) -> Dict[str, Any]:
         raise
     return {"id": id_, "estat": estat, "sobreescrita": existia, "sense_canvis": sense_canvis,
             "escrit": [str(d / nom) for nom in FITXERS],
+            # DESA-NOVA: el camí relatiu a neudet i l'estat git, perquè la UI digui «desat a … · no comitat»
+            "cami": f"disseny/campanyes/{id_}/{FITXERS[0]}", "estat_git": CG.estat_de(id_, base),
             "missatge": MISSATGE.format(id=id_) if estat == ESTAT else f"campanya `{id_}` sense canvis (segueix «{estat}»)",
             "atura": bool(cert.get("atura")), "draft": cert.get("draft"), "certificacio": cert,
             "pendents_retirats": retirats}
@@ -182,7 +200,12 @@ def desa_com_a_nova(form: Any, id_nou: Any, de: Any, root: Optional[Path] = None
     f = copy.deepcopy(form)
     f["id"] = id_nou
     f["deriva_de"] = de
-    return desa_proposta(f, root=root)
+    # Una còpia és una campanya nova, no l'original amb un altre nom: no hereta la confirmació (el seu hash és el del
+    # yaml de l'original), ni el «substituïda_*», i es crea avui (DESA-NOVA, Albert 30-11).
+    for k in ("confirmacio", "substituïda_per", "substituïda_data", "substituïda_motiu"):
+        f.pop(k, None)
+    f["creada"] = _dt.date.today().isoformat()
+    return desa_proposta(f, root=root, obert=None)
 
 
 # ── confirmació (CONF-UI; contracte UI §13) ─────────────────────────────────

@@ -384,6 +384,8 @@ def campanya_yaml(body: Dict[str, Any]) -> Dict[str, Any]:
 def campanya_desa(body: Dict[str, Any]) -> Dict[str, Any]:
     """«Desa la proposta»: `campanya.yaml` (estat: proposta) i `comprova.json` a `disseny/campanyes/<id>/` de neudet.
     Vegeu `campanya_desa.desa_proposta`: només aquests dos fitxers, i mai una campanya que no sigui proposta."""
+    if "id_obert" in body:                                   # DESA-NOVA: l'id d'on ve el formulari (null = proposta nova)
+        return CD.desa_proposta(body.get("form"), obert=body.get("id_obert"))
     return CD.desa_proposta(body.get("form"))
 
 

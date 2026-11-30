@@ -79,6 +79,10 @@ CAMPS_MANIFEST = ("definicio", "certificacio", "etapes", "export", "judici", "re
 ESTATS = ("draft", "definitiva")
 #: `estat:` del campanya.yaml (flux, _flux_campanya.md): informatiu; els altres valors es mostren tal com són
 ESTAT_PROPOSTA = "proposta"
+#: els estats d'una campanya que encara no ha corregut res: «Desa» la pot tornar a escriure (torna a `proposta`). Qualsevol altre
+#: (`en_curs`, `executada`, `jutjada`…) té resultats o corre: només se'n pot fer una còpia («Desa com a nova…»). Font única:
+#: `campanya_desa._pot_sobreescriure` i la UI (camp `modificable` de la llista) en llegeixen d'aquí.
+ESTATS_MODIFICABLES = (ESTAT_PROPOSTA, "interpretada", "confirmada", "aturada")
 #: Tipus de fitxer que la pàgina pot demanar de la campanya, amb el seu Content-Type.
 TIPUS = {
     ".png": "image/png",
@@ -138,6 +142,8 @@ def llista(substituïdes: bool = False) -> List[Dict[str, Any]]:
     root = campanyes_root()
     if not root.is_dir():
         raise CampanyaError(f"no trobo {root}: neudet no té disseny/campanyes/")
+    from . import campanya_git as CG
+    git = CG.estats(root)                                    # None si neudet no és un repo git: no s'afirma res
     for d in sorted(p for p in root.iterdir() if p.is_dir() and (p / "campanya.yaml").is_file()):
         motiu = None
         y: Dict[str, Any] = {}
@@ -154,8 +160,13 @@ def llista(substituïdes: bool = False) -> List[Dict[str, Any]]:
         subst = _substituida(y)
         if subst and not substituïdes:
             continue
+        creada = y.get("creada")
         out.append({"id": d.name, "estat_yaml": estat_yaml, "estat_manifest": estat_manifest,
                     "substituïda": subst,
+                    # DESA-NOVA: la data de creació (text ISO o None) per ordenar «les més noves abans», i l'estat git
+                    "creada": None if creada is None else str(creada),
+                    "modificable": estat_yaml in ESTATS_MODIFICABLES,
+                    "estat_git": None if git is None else git.get(d.name, "comitada"),
                     "manifest": te_manifest, "provisional": not te_manifest, "proposta": proposta,
                     "grup": grup, "motiu": motiu,
                     # FITXERS-UI (encàrrec 2026-11-19): el motiu pel qual surt a «altres», escrit per la pàgina
@@ -163,6 +174,9 @@ def llista(substituïdes: bool = False) -> List[Dict[str, Any]]:
                     "motiu_altres": None if grup == GRUP_PRINCIPAL else motiu or (
                         "no hi ha `campanya_ui.json`, l'`estat` del yaml no és `proposta` i no porta `fitxa: 1`"),
                     "fitxers": {"pla": (d / "PLA.md").is_file(), "comprova": (d / "comprova.json").is_file()}})
+    # DESA-NOVA (Albert 30-11): les més noves abans — `creada` descendent, les sense data al final, i a igualtat l'id descendent
+    out.sort(key=lambda c: c["id"], reverse=True)
+    out.sort(key=lambda c: c["creada"] or "", reverse=True)
     return out
 
 

@@ -337,6 +337,7 @@ background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:4px;
   <button class="cl nova" data-k="nova">+ Nova campanya</button>
   <div class="hint">Una proposta nova, amb els valors per defecte de neudet i un id que cal triar abans de desar.</div>
   <h2>Campanyes</h2>
+  <label class="hint" id="n-estat-wrap" hidden>estat: <select id="n-estat" aria-label="filtra les campanyes per estat"></select></label>
   <div id="n-camps"><div class="hint">Carregant les campanyes de neudet…</div></div>
   <label class="hint"><input type="checkbox" id="n-subst"> mostra les substituïdes</label>
   <h2>Disseny</h2>
@@ -358,7 +359,7 @@ background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:4px;
         <div class="hint">Font: <code>neudet/docs/site/runbooks/_flux_campanya.md</code>. «Descarrega .yaml» no escriu res.</div>
       </details>
       <div class="bar">
-        <button id="c-desa">Desa la proposta</button>
+        <button id="c-desa">Desa la proposta</button><span class="hint" id="c-desa-nota"></span>
         <button class="ghost" id="c-desa-nova" hidden title="escriu aquest formulari amb un id nou i deriva_de: l'oberta no es toca mai">Desa com a campanya nova…</button>
         <button class="ghost" id="c-baixa">Descarrega .yaml</button>
       </div>
@@ -2475,7 +2476,9 @@ function cFormHtml(){
   return `
   <div id="c-bloc-wrap" class="sticky-bloc">${cBlocSvg()}</div>
   <h2>Identitat</h2>
-  ${cLab('id de la campanya (lletres, xifres, «_» o «-»; és el nom de la carpeta)', cIn('id', f.id, 'str'))}
+  ${CP.idOrig
+    ? cLab('id de la campanya (bloquejat: és el nom de la carpeta a neudet)', `${cRO(f.id)} <span class="hint">Per canviar de nom: «Desa com a campanya nova…» (l'original no es toca).</span>`)
+    : cLab('id de la campanya (lletres, xifres, «_» o «-»; és el nom de la carpeta)', cIn('id', f.id, 'str'))}
   <div class="row">${cLab('creada', `<input type="date" data-p="creada" data-t="ostr" value="${escD(f.creada ?? '')}">`)}
     ${cLab('estat (neudet no el llegeix)', cRO(f.estat ?? '—'))}</div>
   <label class="chk"><input type="checkbox" data-p="draft" data-t="bool" ${f.draft ? 'checked' : ''}> esborrany (draft): els avisos no aturen (fitxa.py: decideix)</label>
@@ -2591,14 +2594,19 @@ function cPintaForm(){
   window.scrollTo(0, y);
 }
 // Congelat: res del formulari no es pot tocar, ni es pot desar; l'explicació del flux sobra.
+// DESA-NOVA (Albert 30-11): «Desa» és la MATEIXA campanya (l'id és el d'on s'ha obert, `CP.idOrig`, i no s'edita); només si no ha
+// corregut res (camp `modificable` de la llista, que ve de `campanya_vista.ESTATS_MODIFICABLES`); si té resultats, desactivat amb el motiu.
+// «Desa com a nova…» és sempre visible en una campanya de neudet, també congelada o executada: és l'única manera de canviar de nom.
 function cCongela(){
   const c = !!CP.congelat;
-  const hi = (KC.lista || []).some(x => x.id === (CP.f && CP.f.id)) || (CP.f && CP.desat === CP.f.id);
+  const hi = !!CP.idOrig;
+  const it = (KC.lista || []).find(x => x.id === CP.idOrig) || null;
+  const modificable = !hi || !it || it.modificable !== false;     // sense fila a la llista, el servidor decideix (refusa el que ja ha corregut)
   Q('#c-desa').textContent = hi ? 'Modifica la proposta' : 'Desa la proposta';   // contracte §13: cada desada refà la certificació i torna l'estat a «proposta»
-  Q('#c-flux').hidden = c; Q('#c-desa').parentNode.hidden = c;
-  // FORM-COPIA-UI (2026-11-19): «desa com a nova» només té sentit sobre una campanya que ja és a neudet (d'ella deriva)
-  Q('#c-desa-nova').hidden = c || !hi;
-  if(c) Q('#c-nova').hidden = true;
+  Q('#c-flux').hidden = c; Q('#c-desa').parentNode.hidden = false; Q('#c-baixa').hidden = c;
+  Q('#c-desa').disabled = c || !modificable;
+  Q('#c-desa-nota').textContent = !modificable ? `té resultats (estat: ${it.estat_yaml}): fes-ne una còpia` : c ? 'definició congelada: només lectura' : '';
+  Q('#c-desa-nova').hidden = !hi || !!CP.ro;                       // sense campanya a neudet no hi ha d'on derivar (una proposta nova es desa amb el seu id)
   if(c) Q('#c-form').querySelectorAll('input,select,textarea,button').forEach(n => { n.disabled = n.dataset.etapa === undefined && !n.closest('#c-bloc-wrap'); });   // triar l'etapa és mirar, no editar
 }
 // Cada error del formulari comença pel camp (el data-p de l'entrada): es marca i el missatge surt a sota.
@@ -3178,7 +3186,7 @@ function cAvisosDesa(c){
 async function cDesa(){
   Q('#c-desat').innerHTML = '<div class="hint">neudet certifica la proposta…</div>';
   try{
-    await cPintaDesa(await api('/api/campanya/desa', {form: CP.f}));
+    await cPintaDesa(await api('/api/campanya/desa', {form: CP.f, id_obert: CP.idOrig || null}));   // l'id no és mai el que s'ha escrit al formulari: és el d'on s'ha obert
   } catch(e){ Q('#c-desat').innerHTML = `<div class="panel bad"><b>No es desa:</b><pre class="pre">${escD(e.message)}</pre></div>`; }
 }
 // El panell comú de les dues desades (FORM-COPIA-UI, 2026-11-19): la certificació de neudet i què toca després.
@@ -3188,7 +3196,9 @@ async function cPintaDesa(r, deriva){
   const id = escD(r.id);
   Q('#c-desat').innerHTML = `<div class="panel ok"><b>${r.sense_canvis ? 'Sense canvis' : 'Proposta desada'}: <code>${id}</code></b>${r.sense_canvis ? ` <span class="tag">segueix «${escD(r.estat)}»: el campanya.yaml no s\'ha tocat</span>` : ''} ${marca}${deriva ? ` · deriva de <code>${escD(deriva)}</code> (l'original no s'ha tocat)` : ''}${r.sobreescrita ? ' · sobreescriu la proposta anterior d\'aquest id' : ''}
     ${r.certificacio && r.certificacio.resum_text ? `<details class="fold" open><summary>Què entén neudet que farà (resum)</summary><div class="panel pre" style="white-space:pre-wrap">${escD(r.certificacio.resum_text)}</div></details>` : ''}
-    <div class="hint">Escrit a neudet:</div><pre class="pre">${r.escrit.map(escD).join('\n')}</pre>
+    <p data-desat-a>desat a <code>${escD(r.cami)}</code> · ${r.estat_git === 'no comitada' ? '<span class="tag t-wa" title="git status de neudet: encara no és a cap commit">no comitat</span>'
+      : r.estat_git === 'comitada' ? '<span class="tag t-ok">comitat</span>' : '<span class="tag t-nt" title="neudet no és un repo git (o git no respon)">estat git desconegut</span>'}</p>
+    <details class="fold"><summary>fitxers escrits</summary><pre class="pre">${r.escrit.map(escD).join('\n')}</pre></details>
     <p><b>Ara et toca a tu</b> (la UI s'atura aquí i no ha corregut cap simulació):</p>
     <ol class="flux"><li>Digues al <b>planificador de neudet</b>: <code>${escD(r.missatge)}</code></li>
       <li>Ell l'interpreta (escriu el <code>PLA.md</code>) i la campanya passa a <b>interpretada</b>. Llavors la veus a «Campanyes» amb la interpretació i el botó <b>Confirmar i congelar</b>: cap simulació no corre sense la teva confirmació.</li>
@@ -3197,6 +3207,7 @@ async function cPintaDesa(r, deriva){
     ${cAvisosDesa(r.certificacio)}
     ${r.atura ? '<p class="warn"><b>neudet diu «cal aturar»</b>: revisa la certificació abans d\'enviar-la al planificador.</p>' : ''}</div>`;
   CP.desat = r.id; Q('#c-desa').textContent = 'Modifica la proposta';        // a l'acte, sense esperar que es recarregui la llista
+  { const eraNova = !CP.idOrig; CP.idOrig = r.id; if(eraNova) cPintaForm(); else cCongela(); }   // des d'ara l'id és el de la carpeta: bloquejat
   CP.certAv = (r.certificacio || {}).avisos_en_paraules || null;             // MOTORS-UI: l'última comprovació de neudet, per al bloc d'avaluació
   cEspera(r.id);
   // la proposta és ara a la llista: es torna a pintar, i és la seleccionada
@@ -3206,7 +3217,8 @@ async function cPintaDesa(r, deriva){
 // «Desa com a campanya nova» (FORM-COPIA-UI, encàrrec 2026-11-19): el formulari obert s'escriu amb un id nou —
 // editable — i `deriva_de`; l'original no es toca mai, i un id que ja existeix es refusa sense escriure res (campanya_desa.py).
 async function cDesaNova(){
-  const de = CP.f.id;
+  const de = CP.idOrig;
+  if(!de) return;
   Q('#c-nova-de').textContent = de;
   Q('#c-nova-id').value = '';
   Q('#c-nova-id').placeholder = 'id nou, p. ex. c05_prova';
@@ -3217,24 +3229,28 @@ async function cDesaNova(){
   }catch(e){ /* neudet no respon: id buit, que l'escrigui l'Albert */ }
 }
 async function cDesaNovaOk(){
-  const de = CP.f.id, id = Q('#c-nova-id').value.trim();
+  const de = CP.idOrig, id = Q('#c-nova-id').value.trim();
+  if(!de) return;
   if(!id){ Q('#c-nova-id').placeholder = 'cal un id nou (és el nom de la carpeta)'; Q('#c-nova-id').focus(); return; }
   Q('#c-nova').hidden = true;
   Q('#c-desat').innerHTML = '<div class="hint">neudet certifica la proposta…</div>';
   try{
     const r = await api('/api/campanya/desa_nova', {form: CP.f, id: id, de: de});
-    CP.f.id = r.id;                                                           // el formulari és d'ara endavant de la nova: «Modifica la proposta» modificarà aquesta
-    cPintaForm(); cYaml();
+    // la còpia s'obre tal com és a neudet (sense la confirmació ni la data de l'original): d'ara endavant el formulari és el de la nova
+    const c = await api('/api/campanya/carrega?id=' + encodeURIComponent(r.id));
+    cCarrega(c.form, '', false, (r.certificacio || {}).avisos_en_paraules, r.id);
     await cPintaDesa(r, de);
   } catch(e){ Q('#c-nova').hidden = false; Q('#c-desat').innerHTML = `<div class="panel bad"><b>No es desa:</b><pre class="pre">${escD(e.message)}</pre></div>`; }
 }
 // Un formulari carregat (de neudet o d'un tanteig): substitueix el que hi havia.
-function cCarrega(form, nota, congelat, certAv){
+function cCarrega(form, nota, congelat, certAv, idOrig){
   // INV: una campanya del format antic s'obre convertida a recursos (simphy, `a_inventari`); si no es pot, en només lectura
   const cv = form._conversio; delete form._conversio;
   const ne = Array.isArray(form._no_editables) ? form._no_editables : []; delete form._no_editables;   // `_conserva` s'ha de quedar: el desat el llegeix
   const ro = !!(cv && cv.nomes_lectura);
-  CP.f = form; CP.etapa = Object.keys(form.etapes || {})[0] || null; CP.res = null; CP.congelat = !!congelat || ro; CP.llavor = 1; CP.movFont = false; CP.mov3d = false; CP.fontMoguda = true; CP.desat = null; CP.certAv = Array.isArray(certAv) ? certAv : null; CP.motorsSel = null; cEsperaStop(); { const e = Q('#c-espera'); if(e) e.innerHTML = ''; }
+  CP.f = form; CP.idOrig = idOrig || null; CP.ro = ro;   // DESA-NOVA: l'id de la campanya de neudet d'on ve (null: proposta nova, encara no desada)
+  CP.etapa = Object.keys(form.etapes || {})[0] || null; CP.res = null; CP.congelat = !!congelat || ro; CP.llavor = 1; CP.movFont = false; CP.mov3d = false; CP.fontMoguda = true; CP.desat = null; CP.certAv = Array.isArray(certAv) ? certAv : null; CP.motorsSel = null; cEsperaStop(); { const e = Q('#c-espera'); if(e) e.innerHTML = ''; }
+  Q('#c-nova').hidden = true;
   cPintaForm(); cYaml();
   const conv = !cv ? '' : ro ? `<div class="panel bad"><b>Només lectura:</b> aquesta campanya és del format antic (un tipus per anell o punt) i no es pot convertir a recursos: ${escD(cv.nomes_lectura)}.</div>`
     : `<div class="panel warn"><b>Convertida des del format antic</b> (un tipus per anell o punt → tubs disponibles i assignació; els mateixos candidats): <ul>${cv.convertida.map(x => `<li>${escD(x)}</li>`).join('')}</ul></div>`;
@@ -3415,7 +3431,7 @@ async function kCongela(){
   const r = await api('/api/campanya/carrega?id=' + kEnc(id));
   cCarrega(r.form, `<b>Definició congelada</b> de <code>${escD(id)}</code> (només lectura). ` +
     `<button class="ghost" id="c-torna">Torna a la campanya</button>` +
-    `<h3>Certificació de neudet</h3>${kCert(v)}`, true);
+    `<h3>Certificació de neudet</h3>${kCert(v)}`, true, null, id);
   NZ.sel = {k: 'form', id, congelat: true};
   nzVeu();
   Q('#c-torna').onclick = () => nzCampanya(id);
@@ -3464,7 +3480,7 @@ async function kModifica(){
   const id = KC.id;
   await cInit();
   const r = await api('/api/campanya/carrega?id=' + encodeURIComponent(id));
-  cCarrega(r.form, `Modificant <code>${escD(id)}</code> (estava ${escD(KC.v && KC.v.estat_yaml || '')}). En desar torna a «proposta» (sense confirmació) i el planificador l'ha de reinterpretar.`, false, r.avisos_en_paraules);
+  cCarrega(r.form, `Modificant <code>${escD(id)}</code> (estava ${escD(KC.v && KC.v.estat_yaml || '')}). En desar torna a «proposta» (sense confirmació) i el planificador l'ha de reinterpretar.`, false, r.avisos_en_paraules, id);
   NZ.sel = {k: 'form', id};
   nzVeu();
 }
@@ -4708,13 +4724,30 @@ let NZ_SUBST = false;
 async function nzLlegeixLlista(){
   KC.lista = (await api('/api/campanyes' + (NZ_SUBST ? '?substituides=1' : ''))).campanyes;
   const x = Q('#n-subst'); if(x) x.checked = NZ_SUBST;
+  nzPintaLlista();
+}
+// DESA-NOVA (Albert 30-11): la llista surt de més nova a més vella (l'ordre és el de l'API: `creada` descendent, les sense data al final) i
+// es pot filtrar per estat (el del campanya.yaml, tal com és). Una campanya desada i encara sense comitar porta «local, no comitada».
+let NZ_ESTAT = '';
+const NZ_SENSE_ESTAT = '__sense_estat';
+function nzPintaLlista(){
+  const clau = c => c.estat_yaml == null ? NZ_SENSE_ESTAT : c.estat_yaml;
+  const n = {}; KC.lista.forEach(c => { n[clau(c)] = (n[clau(c)] || 0) + 1; });
+  if(NZ_ESTAT && !n[NZ_ESTAT]) NZ_ESTAT = '';                         // l'estat triat ja no hi és (p. ex. s'ha mogut): totes
+  const sel = Q('#n-estat');
+  sel.innerHTML = `<option value="">totes (${KC.lista.length})</option>` + Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b))
+    .map(k => `<option value="${escD(k)}">${k === NZ_SENSE_ESTAT ? 'sense estat' : escD(k)} (${n[k]})</option>`).join('');
+  sel.value = NZ_ESTAT;
+  Q('#n-estat-wrap').hidden = !KC.lista.length;
   const oberta = !!(Q('#n-altres') && Q('#n-altres').open);
   const item = c => `<button class="cl" data-id="${escD(c.id)}"><span>${escD(c.id)}</span>${kTagYaml(c.estat_yaml)}` +
+    (c.estat_git === 'no comitada' ? `<span class="tag t-wa" data-git title="desada a neudet i encara sense comitar">local, no comitada</span>` : '') +
     (c.substituïda ? `<span class="tag t-no" data-subst-a>substituïda${c.substituïda.per ? ' → ' + escD(c.substituïda.per) : ''}</span>` : '') + `</button>` +
     fxLlista(c);   // FITXERS-UI: «veure» dels fitxers que hi són, sense obrir la campanya
-  const princ = KC.lista.filter(c => c.grup === 'principal'), altres = KC.lista.filter(c => c.grup !== 'principal');
+  const vistes = NZ_ESTAT ? KC.lista.filter(c => clau(c) === NZ_ESTAT) : KC.lista;
+  const princ = vistes.filter(c => c.grup === 'principal'), altres = vistes.filter(c => c.grup !== 'principal');
   const selAltres = altres.some(c => c.id === (NZ.sel && NZ.sel.id));
-  Q('#n-camps').innerHTML = (princ.map(item).join('') || '<div class="hint">Cap campanya amb manifest ni proposta.</div>') +
+  Q('#n-camps').innerHTML = (princ.map(item).join('') || `<div class="hint">${NZ_ESTAT ? 'Cap campanya principal amb aquest estat.' : 'Cap campanya amb manifest ni proposta.'}</div>`) +
     (altres.length ? `<details id="n-altres" class="fold"${oberta || selAltres || !princ.length ? ' open' : ''}>` +
       `<summary>altres campanyes (${altres.length})</summary>${altres.map(item).join('')}</details>` : '');
   nzMarcaLlista();
@@ -4775,7 +4808,7 @@ async function nzCampanya(id){
     cCarrega(r.form, kAPunt(r.certificacio) + kPortes(r.certificacio) +      // A-PUNT/PORTES-NEUDET: el comprova.json de neudet, tal com és
       `Proposta de neudet <code>${escD(id)}</code> (estat: proposta). «Desa la proposta» la torna a escriure: només una proposta es pot sobreescriure.` +
       `<div class="hint">Missatge per a Albert (per enviar al planificador):</div><pre class="pre">${escD(`campanya \`${id}\` proposta`)}</pre>` +
-      (r.resum_text ? `<details class="fold"><summary>Què entén neudet que farà (resum de l'última desada)</summary><div class="panel pre" style="white-space:pre-wrap">${escD(r.resum_text)}</div></details>` : '') + cCostBlocks(r.opcions_cost), false, r.avisos_en_paraules);
+      (r.resum_text ? `<details class="fold"><summary>Què entén neudet que farà (resum de l'última desada)</summary><div class="panel pre" style="white-space:pre-wrap">${escD(r.resum_text)}</div></details>` : '') + cCostBlocks(r.opcions_cost), false, r.avisos_en_paraules, id);
     cEspera(id);                                                  // una proposta que encara no s'ha interpretat: s'espera la resposta de neudet
     NZ.sel = {k: 'form', id};
     return nzVeu();
@@ -4853,6 +4886,7 @@ Q('#n-llista').addEventListener('click', e => {
   if(b.dataset.k === 'solt') return nzSolt().catch(err => dErr(err.message));
   nzCampanya(b.dataset.id).catch(err => kErr(err.message));
 });
+Q('#n-estat').onchange = e => { NZ_ESTAT = e.target.value; nzPintaLlista(); };
 Q('#n-subst').onchange = e => { NZ_SUBST = e.target.checked; nzLlegeixLlista().catch(err => cErr(err.message)); };
 Q('#n-bread').addEventListener('click', e => {
   const b = e.target.closest('button[data-go]');
