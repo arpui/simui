@@ -296,3 +296,37 @@ que diu l'id. Ara:
 - **Llista de campanyes**: filtre per estat (els valors literals del yaml, amb el recompte) i ordenada de més nova a més vella (`creada`; les sense data, al final; empat per id descendent).
 - **Bessó**: `tests/test_desa_nova.py`: «Desa com a nova» des de la `mb10a_02` real no canvia cap byte de la seva carpeta; refusos de `id_obert`; estat git amb un repo temporal;
   ordre i `modificable` de la llista; el HTML (id bloquejat, `id_obert`, botó visible en congelar, filtre, etiqueta).
+
+
+## Espectrometria a la fitxa del candidat (ESPECTRO-UI, coordinador 2026-11-30; contracte neudet `simphy_ui.md` §30)
+
+La UI no calcula res: llegeix `etapes/<E>/espectro/<hash>/` (`espectro.json`, `informe.md`, un PNG per espectre) que el manifest `campanya_ui.json`
+llista a `etapes[].espectro` (clau additiva). `campanya_espectro.de_candidat` troba l'entrada del hash i llegeix `espectro.json` tal com és;
+endpoint `/api/campanya/espectro?id=&hash=`.
+
+- **Sense la clau** (o sense cap entrada d'aquell hash): l'apartat no surt, sense error. Si el manifest anomena un fitxer que no hi és, error
+  en paraules amb on regenerar-lo (`scripts/espectro/espectro_candidat.py` de neudet). Una entrada sense alguna de les claus de §30, també.
+- **Apartat plegable «Espectrometria»**: per espectre i N, taula de grups (A real, desplegat, biaix, σ_rep, σ Fisher), figura, declaració de
+  grups i els avisos/estat tal com els escriu neudet.
+- **Bessó**: `tests/test_espectro_ui.py` amb mb10a_02 S1 `tpe8P_0100` (`49f0c63c8cd1`): cada fila de la taula de l'`informe.md` de neudet surt a la
+  pàgina amb els mateixos valors (a 4 xifres significatives), hi ha la figura de cada espectre i la declaració de grups.
+
+### «espai» i no «buit» (Albert, 2026-11-30)
+
+L'espai entre els tubs d'una parella pot ser aire, He-3 o buit: dir-ne «buit» confon. Els textos de la UI diuen **«espai»** (p. ex. «espai
+entre tubs de la parella (cm)»); la clau del yaml segueix sent `buit_parella_cm` fins que neudet la canviï a `espai_parella_cm` (rang continu
+`{de, a}`; **en espera de l'avís de neudet**, no es toca la clau). `tests/test_espai_text.py` fixa que la UI i els missatges de Python no diuen «buit entre/de la parella».
+
+## Les bases de C1 dibuixades (MB10A-C1 · D, coordinador 2026-11-30)
+
+Al formulari, a «Malla de peces (C1)» → **«Les bases dibuixades»**: cada base de `domini.c1.bases` es dibuixa com un candidat (vistes xy/xz/yz i
+3D, els tPE de les òrbites amb la simetria D2, tubs, barres, caixa i reflectors), amb un selector «Base 1 / 2 / 3» si n'hi ha més d'una.
+
+- **Les posicions les calcula neudet**: `campanya_check.bases_c1` crida `generadors._c1_bases` (`base_c1` + `malla_de_candidat`, amb el bloc, el tPE i el
+  tipus de tub i el Cd de la tongada `font: c1` de l'etapa) i passa cada base a `campanya_geometria.geometria_de_candidat`, igual que un candidat.
+  La UI no recalcula res (endpoint `/api/campanya/bases_c1`; el JS comparteix `geoVistes` amb `dDibuixaGeometria`).
+- **Detector «tot peça»**: la base tal com la construeix neudet (totes les llesques són peça); les variants amb buits són les 16^òrbites i es veuen a la fitxa del candidat.
+- **Errors**: els de neudet, tal com són (p. ex. una `variant` que no és a `domini.tpe.variants`). Sense `domini.c1` o sense tongada `c1`: «No es pot dibuixar cap base» amb el motiu; res no s'inventa.
+- **Observació per a neudet**: els hashes de les bases construïdes (mb10a_03: `d7651bac3c23`, `69ab995c2915`, `cd80fea69758`; noms `b0P8…b2P8`) no són els de la variant
+  «tot peça» que els comentaris del yaml citen (`e44e51cb4216`, `49f0c63c8cd1`, `2490cb222bf8`); un test ho fixa. `_c1_bases` és privada de neudet: un punt d'entrada públic seria més net.
+- **Bessó**: `tests/test_bases_c1_ui.py` (mb10a_03: 3 bases × 8 tPE × 16 tubs, error verbatim, sense c1, JS amb node).
