@@ -156,7 +156,17 @@ def test_cpEpsGraf_destaca_el_candidat_i_la_resta_son_grisos():
     h = _js("cpEpsGraf(D.g, 'h2')", {"g": _g()})
     assert h.count('data-destacat="h2"') == 1 and "var(--dest)" in h and "stroke-width:3.5" in h
     assert h.count('data-cp="frontera"') == 1 and h.count('data-cp="resta"') == 2          # h0 és la frontera; h1 i h3 la resta
-    assert 'data-cp="resta" points' in h and "NaN" not in h and "undefined" not in h
+    assert "NaN" not in h and "undefined" not in h
+
+
+@node
+def test_cpEpsGraf_te_titols_d_eixos_graella_i_marca_les_energies_calculades():
+    h = _js("cpEpsGraf(D.g, 'h2')", {"g": _g()})
+    assert "Energia E (MeV)" in h and "escala logarítmica" in h and "Eficiència total ε(E)" in h        # títols dels dos eixos
+    assert 'data-grid="major"' in h and 'data-grid="menor"' in h and "var(--grid)" in h                  # graella visible
+    assert h.count("data-energia-calculada=") == 3                                                      # una marca a l'eix per energia calculada
+    assert h.count("<circle data-pc") == 3 * 4                                                          # un punt per energia i candidat (4 candidats × 3 E)
+    assert "data-cp-llegenda" in h and "energies realment calculades (0.1, 1, 5 MeV)" in h and "només els uneixen" in h
 
 
 @node

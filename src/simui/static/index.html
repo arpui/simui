@@ -4,7 +4,7 @@
 <title>simui · consola</title>
 <style>
 :root{--ink:#16191d;--muted:#5f6a75;--line:#ddd9d2;--bg:#fdfcfa;--accent:#2b6b86;
---warn:#9a6a1e;--bad:#9c3a2e;--good:#2c6b4c;--panel:#f4f1ec;--dest:#d9480f}
+--warn:#9a6a1e;--bad:#9c3a2e;--good:#2c6b4c;--panel:#f4f1ec;--dest:#d9480f;--grid:#bdb8ae}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);
@@ -4261,15 +4261,17 @@ function kPareto(e, eix, destac){
   for(let k = 0; k <= 4; k++){
     const vx = x0 + (x1 - x0) * k / 4, px = sx(vx);
     const anc = k === 0 ? 'start' : k === 4 ? 'end' : 'middle';   // l'últim rètol no es talla pel marge
-    g += `<line x1="${px}" x2="${px}" y1="${T}" y2="${H - B}" style="stroke:var(--line)"/>` +
+    g += `<line x1="${px}" x2="${px}" y1="${T}" y2="${H - B}" style="stroke:var(${destac ? '--grid' : '--line'})"/>` +
       `<text x="${px}" y="${H - B + 16}" text-anchor="${anc}" class="ax">${fmtNum(vx)}</text>`;
     const vy = y0 + (y1 - y0) * k / 4, py = sy(vy);
-    g += `<line x1="${L}" x2="${W - R}" y1="${py}" y2="${py}" style="stroke:var(--line)"/>` +
+    g += `<line x1="${L}" x2="${W - R}" y1="${py}" y2="${py}" style="stroke:var(${destac ? '--grid' : '--line'})"/>` +
       `<text x="${L - 6}" y="${py + 4}" text-anchor="end" class="ax">${fmtNum(vy)}</text>`;
   }
   const sentit = s => s === 'max' ? 'màx.' : 'mín.';
-  g += `<text x="${(L + W - R) / 2}" y="${H - 8}" text-anchor="middle" class="ax2">${escD(ex.metrica)} (${sentit(ex.sentit)})</text>`;
-  g += `<text transform="translate(14 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle" class="ax2">${escD(ey.metrica)} (${sentit(ey.sentit)})</text>`;
+  const tit = destac ? ' style="font-size:14px;font-weight:600"' : '';
+  if(destac) g += `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" style="stroke:var(--ink);stroke-width:1.5"/><line x1="${L}" x2="${L}" y1="${T}" y2="${H - B}" style="stroke:var(--ink);stroke-width:1.5"/>`;
+  g += `<text x="${(L + W - R) / 2}" y="${H - 8}" text-anchor="middle" class="ax2"${tit}>${escD(ex.metrica)} (${sentit(ex.sentit)})</text>`;
+  g += `<text transform="translate(14 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle" class="ax2"${tit}>${escD(ey.metrica)} (${sentit(ey.sentit)})</text>`;
   const dots = pts.map(({c, x, y}) => {
     const fr = c.pareto_rang === 0, g4 = (c.g4 || []).length > 0;
     const ring = g4 ? `<circle cx="${sx(x)}" cy="${sy(y)}" r="9" style="fill:none;stroke:var(--warn);stroke-width:2;pointer-events:none"/>` : '';
@@ -4338,8 +4340,9 @@ function cpPosicions(geo){
     '</details>';
 }
 // ε(E) de l'etapa: tots els candidats en gris (la frontera de Pareto, més fosca) i el de la pàgina, gruixut i taronja amb la seva σ.
+// Els PUNTS són les energies realment calculades (les d'`energies_MeV` de neudet); les línies només les uneixen, no són una interpolació calculada.
 function cpEpsGraf(g, hash){
-  const W = 560, H = 340, L = 64, R = 30, T = 14, B = 46, E = (g && g.energies_MeV) || [];
+  const W = 640, H = 400, L = 96, R = 24, T = 16, B = 64, E = (g && g.energies_MeV) || [];
   const cs = ((g && g.candidats) || []).map(c => ({c, pts: E.map((e, i) => ({e, y: c.eps[i], s: c.sig ? c.sig[i] : null})).filter(p => p.y !== null && p.y !== undefined && p.e > 0)}))
     .filter(q => q.pts.length);
   if(!cs.length) return '<div class="hint">Cap candidat d\'aquesta etapa té ε(E) al <code>candidats.csv</code>.</div>';
@@ -4349,27 +4352,46 @@ function cpEpsGraf(g, hash){
   const xa = lx1 - lx0 < 1e-9 ? lx0 - .5 : lx0, xb = lx1 - lx0 < 1e-9 ? lx1 + .5 : lx1, xp = (xb - xa) * .03;
   const y0r = Math.min(...ys), y1r = Math.max(...ys), yp = (y1r - y0r) * .06 || Math.abs(y1r) * .05 || 1, y0 = y0r - yp, y1 = y1r + yp;
   const sx = e => L + (Math.log10(e) - (xa - xp)) / ((xb + xp) - (xa - xp)) * (W - L - R), sy = v => H - B - (v - y0) / (y1 - y0) * (H - T - B);
+  const f1 = v => v.toFixed(1);
   let ax = '';
-  for(let d = Math.ceil(xa - 1e-9); d <= Math.floor(xb + 1e-9); d++){
-    const px = sx(Math.pow(10, d));
-    ax += `<line x1="${px.toFixed(1)}" x2="${px.toFixed(1)}" y1="${T}" y2="${H - B}" style="stroke:var(--line)"/><text x="${px.toFixed(1)}" y="${H - B + 16}" text-anchor="middle" class="ax">${escD(fmtNum(Math.pow(10, d)))}</text>`;
+  // graella: la menor (2…9 × 10^d) puntejada, la major (cada dècada) contínua; horitzontals a 5 nivells
+  for(let d = Math.floor(xa - xp) - 1; d <= Math.ceil(xb + xp); d++){
+    for(let m = 1; m <= 9; m++){
+      const v = m * Math.pow(10, d), lv = Math.log10(v);
+      if(lv < xa - xp - 1e-9 || lv > xb + xp + 1e-9) continue;
+      const px = f1(sx(v)), major = m === 1;
+      ax += `<line data-grid="${major ? 'major' : 'menor'}" x1="${px}" x2="${px}" y1="${T}" y2="${H - B}" style="stroke:var(--${major ? 'grid' : 'line'});stroke-width:1${major ? '' : ';stroke-dasharray:2 3'}"/>`;
+      if(major) ax += `<text x="${px}" y="${H - B + 34}" text-anchor="middle" class="ax" style="font-size:12px">${escD(fmtNum(v))}</text>`;
+    }
   }
-  for(let k = 0; k <= 4; k++){
-    const v = y0 + (y1 - y0) * k / 4, py = sy(v);
-    ax += `<line x1="${L}" x2="${W - R}" y1="${py.toFixed(1)}" y2="${py.toFixed(1)}" style="stroke:var(--line)"/><text x="${L - 6}" y="${(py + 4).toFixed(1)}" text-anchor="end" class="ax">${escD(fmtNum(v))}</text>`;
+  for(let k = 0; k <= 5; k++){
+    const v = y0 + (y1 - y0) * k / 5, py = f1(sy(v));
+    ax += `<line data-grid="major" x1="${L}" x2="${W - R}" y1="${py}" y2="${py}" style="stroke:var(--grid);stroke-width:1"/>` +
+      `<text x="${L - 8}" y="${(sy(v) + 4).toFixed(1)}" text-anchor="end" class="ax" style="font-size:12px">${escD(fmtNum(v))}</text>`;
   }
-  ax += `<text x="${(L + W - R) / 2}" y="${H - 8}" text-anchor="middle" class="ax2">E (MeV)</text>` +
-    `<text transform="translate(14 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle" class="ax2">eficiència total ε(E)</text>`;
-  const linia = q => q.pts.map(p => `${sx(p.e).toFixed(1)},${sy(p.y).toFixed(1)}`).join(' ');
+  // marc dels eixos i, a l'eix E, una marca per cada energia calculada
+  ax += `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" style="stroke:var(--ink);stroke-width:1.5"/><line x1="${L}" x2="${L}" y1="${T}" y2="${H - B}" style="stroke:var(--ink);stroke-width:1.5"/>` +
+    es.map(e => `<line data-energia-calculada="${escD(e)}" x1="${f1(sx(e))}" x2="${f1(sx(e))}" y1="${H - B}" y2="${H - B + 8}" style="stroke:var(--dest);stroke-width:2"><title>E = ${escD(fmtNum(e))} MeV (calculada)</title></line>`).join('') +
+    `<text x="${((L + W - R) / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" class="ax2" style="font-size:14px;font-weight:600">Energia E (MeV) · escala logarítmica</text>` +
+    `<text transform="translate(16 ${((T + H - B) / 2).toFixed(1)}) rotate(-90)" text-anchor="middle" class="ax2" style="font-size:14px;font-weight:600">Eficiència total ε(E)</text>`;
+  const linia = q => q.pts.map(p => `${f1(sx(p.e))},${f1(sy(p.y))}`).join(' ');
+  const punts = (q, r, st) => q.pts.map(p => `<circle data-pc cx="${f1(sx(p.e))}" cy="${f1(sy(p.y))}" r="${r}" style="${st}"/>`).join('');
   const altres = cs.filter(q => q !== vist), fosc = q => q.c.pareto_rang === 0;
-  const gris = altres.filter(q => !fosc(q)).map(q => `<polyline data-cp="resta" points="${linia(q)}" style="fill:none;stroke:var(--muted);stroke-width:1;opacity:.35"><title>${escD(q.c.nom)}</title></polyline>`).join('');
-  const fr = altres.filter(fosc).map(q => `<polyline data-cp="frontera" points="${linia(q)}" style="fill:none;stroke:var(--ink);stroke-width:1.6;opacity:.7"><title>${escD(q.c.nom)} · frontera de Pareto</title></polyline>`).join('');
-  const dest = vist ? `<g data-destacat="${escD(hash)}">` + vist.pts.filter(p => p.s).map(p => `<line x1="${sx(p.e).toFixed(1)}" x2="${sx(p.e).toFixed(1)}" y1="${sy(p.y - p.s).toFixed(1)}" y2="${sy(p.y + p.s).toFixed(1)}" style="stroke:var(--dest);stroke-width:1.5;opacity:.7"/>`).join('') +
+  const resta = altres.filter(q => !fosc(q)), front = altres.filter(fosc);
+  const gris = resta.map(q => `<g data-cp="resta"><polyline points="${linia(q)}" style="fill:none;stroke:var(--muted);stroke-width:1;opacity:.3"><title>${escD(q.c.nom)}</title></polyline>${punts(q, 1.8, 'fill:var(--muted);opacity:.45')}</g>`).join('');
+  const fr = front.map(q => `<g data-cp="frontera"><polyline points="${linia(q)}" style="fill:none;stroke:var(--ink);stroke-width:1.6;opacity:.75"><title>${escD(q.c.nom)} · frontera de Pareto</title></polyline>${punts(q, 2.8, 'fill:var(--ink);opacity:.85')}</g>`).join('');
+  const dest = vist ? `<g data-destacat="${escD(hash)}">` + vist.pts.filter(p => p.s).map(p => `<line x1="${f1(sx(p.e))}" x2="${f1(sx(p.e))}" y1="${f1(sy(p.y - p.s))}" y2="${f1(sy(p.y + p.s))}" style="stroke:var(--dest);stroke-width:1.5;opacity:.7"/>`).join('') +
     `<polyline points="${linia(vist)}" style="fill:none;stroke:var(--dest);stroke-width:3.5;stroke-linejoin:round"><title>${escD(vist.c.nom)}</title></polyline>` +
-    vist.pts.map(p => `<circle cx="${sx(p.e).toFixed(1)}" cy="${sy(p.y).toFixed(1)}" r="4" style="fill:var(--dest);stroke:#fff;stroke-width:1"><title>${escD(vist.c.nom)} · E ${escD(fmtNum(p.e))} MeV · ε ${escD(fmtNum(p.y))}${p.s ? ' ± ' + escD(fmtNum(p.s)) : ''}</title></circle>`).join('') + '</g>' : '';
-  const peu = `Fosc: frontera de Pareto (${altres.filter(fosc).length}). Gris clar: la resta de l'etapa (${altres.filter(q => !fosc(q)).length}). ` +
-    (vist ? `<b style="color:var(--dest)">Taronja gruixut</b>: aquest candidat, amb la σ de cada energia.` : `<b>Aquest candidat no és al <code>candidats.csv</code> d'aquesta etapa</b> (o no hi té ε(E)): només es veuen els altres.`);
-  return `<div class="svgbox"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="ε(E) de l'etapa amb el candidat destacat" data-cp-eps>${ax}${gris}${fr}${dest}</svg></div><div class="hint">${peu}</div>`;
+    vist.pts.map(p => `<circle data-pc cx="${f1(sx(p.e))}" cy="${f1(sy(p.y))}" r="5" style="fill:var(--dest);stroke:#fff;stroke-width:1.5"><title>${escD(vist.c.nom)} · E ${escD(fmtNum(p.e))} MeV · ε ${escD(fmtNum(p.y))}${p.s ? ' ± ' + escD(fmtNum(p.s)) : ''}</title></circle>`).join('') + '</g>' : '';
+  const sw = (c, w, extra = '') => `<svg width="30" height="10" style="vertical-align:middle"><line x1="0" x2="30" y1="5" y2="5" style="stroke:${c};stroke-width:${w}"/>${extra}</svg>`;
+  const leg = `<div class="hint" data-cp-llegenda style="display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:6px">` +
+    (vist ? `<span>${sw('var(--dest)', 3.5, '<circle cx="15" cy="5" r="4" style="fill:var(--dest)"/>')} <b style="color:var(--dest)">aquest candidat</b> (barres: σ)</span>` : '') +
+    `<span>${sw('var(--ink)', 1.6, '<circle cx="15" cy="5" r="2.8" style="fill:var(--ink)"/>')} frontera de Pareto (${front.length})</span>` +
+    `<span>${sw('var(--muted)', 1, '<circle cx="15" cy="5" r="1.8" style="fill:var(--muted)"/>')} la resta de l'etapa (${resta.length})</span>` +
+    `<span><svg width="12" height="12" style="vertical-align:middle"><line x1="6" x2="6" y1="0" y2="12" style="stroke:var(--dest);stroke-width:2"/></svg> energia calculada</span></div>`;
+  const nota = `Els <b>punts</b> són les ${es.length} energies realment calculades (${es.map(fmtNum).join(', ')} MeV); les línies només els uneixen.` +
+    (vist ? '' : ` <b>Aquest candidat no és al <code>candidats.csv</code> d'aquesta etapa</b> (o no hi té ε(E)): només es veuen els altres.`);
+  return `<div class="svgbox"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="ε(E) de l'etapa amb el candidat destacat" data-cp-eps>${ax}${gris}${fr}${dest}</svg></div>${leg}<div class="hint">${nota}</div>`;
 }
 // Els dos gràfics d'una entrada de resultats (etapa o motor) amb el candidat `hash` destacat. Els eixos del Pareto són els
 // de la campanya oberta (`KC.v.pareto.eixos`, de neudet); sense ells, o amb una mètrica que el csv no porta, es diu què falta.
