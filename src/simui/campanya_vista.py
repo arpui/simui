@@ -182,10 +182,24 @@ def _yaml(f: Path) -> Dict[str, Any]:
 def _substituida(y: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """CON-API del neudet (24-11, `91aaf7c5`): `substituïda_per`/`_data`/`_motiu` són claus additives del
     `campanya.yaml`; el cicle neudet no les mira i l'`estat` no canvia. Lectura amb `get` i res més: només
-    alguna campanya les porta (1 de 17 mesurat 24-11)."""
+    alguna campanya les porta (1 de 17 mesurat 24-11).
+
+    Divergència escrita (30-11): `mb10a_barres_amb/sense` són substituïdes (coordinador) però neudet no les marca
+    (cap `substituïda_per`); porten `domini.bloc.reflectors/barres`, claus retirades per UNIF-XARXA que ni la UI
+    ni neudet no accepten. Aquestes es tracten com a substituïdes **per la seva dada** (sense `per`: no
+    s'inventa a quina), amb el motiu dit; si neudet les marca o les migra, aquest camí no hi toca res."""
     per = y.get("substituïda_per")
-    return None if per is None else {"per": str(per), "data": y.get("substituïda_data"),
-                                     "motiu": y.get("substituïda_motiu")}
+    if per is not None:
+        return {"per": str(per), "data": y.get("substituïda_data"), "motiu": y.get("substituïda_motiu")}
+    from simui.campanya_form import CLAUS_BLOC_RETIRADES
+    bloc = (y.get("domini") or {}).get("bloc") if isinstance(y.get("domini"), dict) else None
+    if isinstance(bloc, dict):
+        ret = [k for k in CLAUS_BLOC_RETIRADES if k in bloc]
+        if ret:
+            return {"per": None, "data": None,
+                    "motiu": f"porta claus retirades (UNIF-XARXA) a domini.bloc: {', '.join(ret)}; substituïda "
+                             "(coordinador, 30-11), no es migra i neudet no la marca amb `substituïda_per`"}
+    return None
 
 
 def _estat(y: Dict[str, Any]) -> str:
@@ -458,6 +472,53 @@ def manifest(dir_: PathLike) -> Dict[str, Any]:
     doc = _de_6b(_json(f), f)
     _valida_manifest(doc, f)
     return doc
+
+
+def candidats_de_etapa(camp: PathLike, etapa: str) -> Dict[Optional[str], Path]:
+    """On són els `candidats.csv` d'una etapa: `{None: etapes/<e>/candidats.csv}` si és d'un sol motor, o `{motor: camí}` si és multi-motor
+    (l'arrel no té csv). El camí del motor el diu el manifest de neudet (`etapes[].motors[].candidats_csv`); sense manifest o sense
+    aquesta clau, `comparacio_motors.json` (els motors amb `aplicable != false`) i `motors/<motor>/candidats.csv`. Només els que existeixen.
+    Buit = l'etapa no té candidats enlloc (qui crida ho diu amb el seu missatge). Mai s'inventa un camí."""
+    camp = Path(camp)
+    base = camp / "etapes" / etapa
+    if (base / "candidats.csv").is_file():
+        return {None: base / "candidats.csv"}
+    out: Dict[Optional[str], Path] = {}
+    if (camp / MANIFEST).is_file():
+        for e in (manifest(camp).get("etapes") or []):
+            if isinstance(e, dict) and e.get("nom") == etapa:
+                for m in (e.get("motors") or []):
+                    rel = m.get("candidats_csv") if isinstance(m, dict) else None
+                    if m and m.get("nom") and rel and _dins(camp, rel, etapa).is_file():
+                        out[m["nom"]] = _dins(camp, rel, etapa)
+    cm = base / "comparacio_motors.json"
+    if not out and cm.is_file():
+        for m in (_json(cm).get("motors") or []):
+            nom = m.get("nom") if isinstance(m, dict) else None
+            if nom and m.get("aplicable") is not False and (base / "motors" / nom / "candidats.csv").is_file():
+                out[nom] = base / "motors" / nom / "candidats.csv"
+    return out
+
+
+def candidats_triats(camp: PathLike, etapa: str, motor: Optional[str] = None) -> Tuple[Path, Optional[str], List[str]]:
+    """`(candidats.csv, motor, motors)` d'una etapa per als criteris. D'un sol motor: `motor` és `None` i se n'ignora el que es doni.
+    Multi-motor: cal dir el `motor` (si no, error amb la llista) i ha de ser un dels que tenen csv. Sense cap csv: error que diu on buscar."""
+    camp = Path(camp)
+    if not etapa or "/" in etapa or "\\" in etapa or etapa.startswith("."):
+        raise ValueError(f"etapa {etapa!r}: cal el nom d'una carpeta de `etapes/`")
+    c = candidats_de_etapa(camp, etapa)
+    if not c:
+        have = sorted(p.parent.name for p in (camp / "etapes").glob("*/candidats.csv")) if (camp / "etapes").is_dir() else []
+        raise ValueError(f"l'etapa {etapa!r} no té candidats.csv a {camp.name}/etapes/{etapa}/ ni per motor (etapes/{etapa}/motors/<motor>/candidats.csv, "
+                         f"o el que digui `motors[].candidats_csv` del manifest) (d'un sol motor n'hi ha: {', '.join(have) or 'cap'})")
+    if None in c:
+        return c[None], None, []
+    motors = sorted(c)
+    if motor is None:
+        raise ValueError(f"l'etapa {etapa!r} és multi-motor ({', '.join(motors)}): cal dir de quin motor són els candidats")
+    if motor not in c:
+        raise ValueError(f"l'etapa {etapa!r} no té el motor {motor!r} amb candidats.csv (n'hi ha: {', '.join(motors)})")
+    return c[motor], motor, motors
 
 
 def _de_6b_entrada(e: Dict[str, Any], f: Path) -> Dict[str, Any]:

@@ -12,7 +12,7 @@ import contextlib
 import csv
 import io
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from . import campanya_vista as CV
 from simphy.mcgen import design as DES
@@ -37,42 +37,72 @@ def _camp(Campanya, id_: str):
         raise ValueError(str(exc)) from None
 
 
-def _etapa(C, etapa: str) -> Path:
-    if not etapa or "/" in etapa or "\\" in etapa or etapa.startswith("."):
-        raise ValueError(f"etapa {etapa!r}: cal el nom d'una carpeta de `etapes/`")
-    d = Path(C.dir) / "etapes" / etapa
-    if not (d / "candidats.csv").is_file():
-        raise ValueError(f"l'etapa {etapa!r} no té candidats.csv a {Path(C.dir).name}/etapes/")
-    return d
+def _etapa(C, etapa: str, motor: Optional[str] = None):
+    """`(candidats.csv, motor, motors)`: d'un sol motor, el de l'arrel; multi-motor, el de `motors/<motor>/` (o el que digui el manifest de neudet)."""
+    return CV.candidats_triats(Path(C.dir), etapa, motor)
 
 
-def _rows(d: Path) -> Dict[str, dict]:
-    with (d / "candidats.csv").open(newline="", encoding="utf-8") as fh:
-        return {r["hash"]: r for r in csv.DictReader(fh)}
+def _llegeix(p: Path) -> List[dict]:
+    with p.open(newline="", encoding="utf-8") as fh:
+        return list(csv.DictReader(fh))
 
 
-def desa(id_: str, etapa: str, criteri: Any) -> Dict[str, Any]:
-    """«Desa aquest criteri»: `desa_criteri` de neudet tal qual; torna el seu `{path, criteri, avis}` i la llista refeta."""
+def _rows(p: Path) -> Dict[str, dict]:
+    return {r["hash"]: r for r in _llegeix(p)}
+
+
+def _metriques(criteri: Any) -> List[Tuple[str, str]]:
+    """[(on, mètrica)] que el criteri fa servir a la tria (el mateix que valida `normalitza_criteri`: preferència amb `c`, i restriccions)."""
+    if not isinstance(criteri, dict):
+        return []
+    pref = criteri.get("preferencia") or {}
+    out: List[Tuple[str, str]] = []
+    if pref.get("c") and isinstance(pref, dict):
+        out += [(f"preferencia.{k}", pref[k]) for k in ("maxim", "sobre") if pref.get(k)]
+    out += [("restriccions", r[0]) for r in (criteri.get("restriccions") or []) if isinstance(r, (list, tuple)) and r]
+    return out
+
+
+def _valida_columnes_motors(C, etapa: str, criteri: Any) -> None:
+    """Etapa multi-motor: neudet (`desa_criteri`) mira les columnes només al `candidats.csv` de l'arrel, que no hi és, i deixaria desar un criteri
+    que un motor no pot avaluar. Aquí es mira, a cada motor, el que neudet mira a l'arrel (mateix missatge; la UI no inventa cap regla)."""
+    for motor, p in sorted(CV.candidats_de_etapa(Path(C.dir), etapa).items(), key=lambda kv: str(kv[0])):
+        if motor is None:
+            return                                          # d'un sol motor: ho valida neudet
+        with p.open(newline="", encoding="utf-8") as fh:
+            cols = set(next(csv.reader(fh), []))
+        for on, m in _metriques(criteri):
+            if m not in cols:
+                raise ValueError(f"{on}: «{m}» no és a candidats.csv del motor {motor} de l'etapa {etapa} "
+                                 f"({p.relative_to(Path(C.dir)).as_posix()}; un criteri només veu el que s'ha avaluat)")
+
+
+def desa(id_: str, etapa: str, criteri: Any, motor: Optional[str] = None) -> Dict[str, Any]:
+    """«Desa aquest criteri»: `desa_criteri` de neudet tal qual; torna el seu `{path, criteri, avis}` i la llista refeta.
+    El criteri és de l'etapa (`etapes/<e>/criteris.json`), no d'un motor: a una etapa multi-motor es comprova que cada motor en tingui les mètriques."""
     Campanya, CR = _neudet()
     C = _camp(Campanya, id_)
-    _etapa(C, etapa)
+    _etapa(C, etapa, motor)
+    _valida_columnes_motors(C, etapa, criteri)
     try:
         r = CR.desa_criteri(C, etapa, criteri)
     except SystemExit as exc:
         raise ValueError(str(exc)) from None
-    return {"path": r["path"], "criteri": r["criteri"], "avis": r["avis"], "criteris": llista(id_, etapa)["criteris"]}
+    return {"path": r["path"], "criteri": r["criteri"], "avis": r["avis"], "criteris": llista(id_, etapa, motor)["criteris"]}
 
 
-def llista(id_: str, etapa: str) -> Dict[str, Any]:
-    """Els criteris de l'etapa (`criteris_de`: l'inicial de campanya.yaml i els desats), cadascun amb els seus guanyadors (`guanyadors`)."""
+def llista(id_: str, etapa: str, motor: Optional[str] = None) -> Dict[str, Any]:
+    """Els criteris de l'etapa (`criteris_de`: l'inicial de campanya.yaml i els desats), cadascun amb els seus guanyadors.
+    Els criteris són de l'etapa; els guanyadors, dels candidats d'un motor (`guanyadors_files` de neudet sobre `motors/<motor>/candidats.csv`)."""
     Campanya, CR = _neudet()
     C = _camp(Campanya, id_)
-    d = _etapa(C, etapa)
-    rows = _rows(d)
+    csv_path, motor, motors = _etapa(C, etapa, motor)
+    llegides = _llegeix(csv_path)
+    rows = {r["hash"]: r for r in llegides}
     ja = CR.verificats(C, etapa) if (Path(C.dir) / "etapes" / f"{etapa}_g4" / "candidats.csv").is_file() else None
     out = []
     for cr in CR.criteris_de(C, etapa):
-        g = CR.guanyadors(C, etapa, cr)
+        g = CR.guanyadors_files(llegides, cr, C.objectiu)         # el mateix que `guanyadors`, sobre els candidats del motor
         pref = {**(C.objectiu.restriccio or {}), **{k: v for k, v in (cr.get("preferencia") or {}).items() if v is not None}}
         gs = []
         for h, motius in g.items():
@@ -81,16 +111,16 @@ def llista(id_: str, etapa: str) -> Dict[str, Any]:
                        "maxim": r.get(pref.get("maxim")), "sobre": r.get(pref.get("sobre"))})
         out.append({**cr, "inicial": cr["nom"] == CR.NOM_INICIAL, "preferencia": pref, "guanyadors": gs,
                     "avis": CR.avis_objectius(cr, C.objectiu.pareto)})
-    return {"id": id_, "etapa": etapa, "etapa_g4": f"{etapa}_g4" if ja is not None else None, "criteris": out}
+    return {"id": id_, "etapa": etapa, "motor": motor, "motors": motors, "etapa_g4": f"{etapa}_g4" if ja is not None else None, "criteris": out}
 
 
-def pla(id_: str, etapa: str) -> Dict[str, Any]:
+def pla(id_: str, etapa: str, motor: Optional[str] = None) -> Dict[str, Any]:
     """El pla de `verifica_g4.py --etapes <etapa> --criteris` (`pla_verificacio` de neudet, pura) i l'ordre per córrer-ho. No llança ni escriu res."""
     Campanya, CR = _neudet()
     from neudet.disseny.seleccio import ekey
     from neudet.disseny import resum_peticio as RP
     C = _camp(Campanya, id_)
-    d = _etapa(C, etapa)
+    csv_path, motor, motors = _etapa(C, etapa, motor)
     ver = (C.cfg.get("verificacio") or {})
     # els mateixos orígens que verifica_g4.py: n i quants del campanya.yaml (n: 100000 per defecte), hits del campanya.yaml sense defecte
     n = int(ver.get("n_per_energia") if ver.get("n_per_energia") is not None else 100_000)
@@ -115,7 +145,7 @@ def pla(id_: str, etapa: str) -> Dict[str, Any]:
             p = CR.pla_verificacio(C, [etapa], k_al, llavor, (), quants, n, hits, cell_dir=cell_dir, taxa=taxa)
     except SystemExit as exc:
         raise ValueError(str(exc)) from None
-    rows = _rows(d)
+    rows = _rows(csv_path)
     nom = lambda h: (p["sel"].get(h) or {}).get("nom") or rows.get(h, {}).get("nom") or h
     c = p["cost"]
     formules = None
@@ -131,7 +161,7 @@ def pla(id_: str, etapa: str) -> Dict[str, Any]:
     gan = {k: [{"hash": h, "nom": nom(h), "motius": m, "nou": h in p["nous"]} for h, m in g.items()] for k, g in p["per_criteri"].items()}
     cmd = (f"cd ~/projects/neudet && python3 scripts/disseny/verifica_g4.py --etapes {etapa} "
            f"--campanya disseny/campanyes/{id_} --criteris")
-    return {"id": id_, "etapa": etapa, "etapa_g4": f"{etapa}_g4" if CR.verificats(C, etapa) else None,
+    return {"id": id_, "etapa": etapa, "motor": motor, "motors": motors, "etapa_g4": f"{etapa}_g4" if CR.verificats(C, etapa) else None,
             "parametres": {"aleatoris": k_al, "llavor": llavor, "n": n, "hits": hits, "quants": quants,
                            "origen": "aleatoris i llavor: " + (f"el meta de {etapa}_g4" if meta else "per defecte de verifica_g4.py (30 i 0)")
                                      + "; n, quants i hits: verificacio.* del campanya.yaml"},

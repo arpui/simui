@@ -120,10 +120,10 @@ class Handler(BaseHTTPRequestHandler):
             self._tracta(api.campanya_formules, q.get("id", ""), q.get("etapa", ""), q.get("hash", ""))
         elif path == "/api/campanya/criteris":                 # només lectura (GET): els criteris de l'etapa i els seus guanyadors
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
-            self._tracta(api.campanya_criteris, {"id": q.get("id", ""), "etapa": q.get("etapa", "")})
+            self._tracta(api.campanya_criteris, {"id": q.get("id", ""), "etapa": q.get("etapa", ""), "motor": q.get("motor", "")})
         elif path == "/api/campanya/pla_verificacio":          # només lectura (GET): el pla de Geant4; no llança res
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
-            self._tracta(api.campanya_pla_verificacio, {"id": q.get("id", ""), "etapa": q.get("etapa", "")})
+            self._tracta(api.campanya_pla_verificacio, {"id": q.get("id", ""), "etapa": q.get("etapa", ""), "motor": q.get("motor", "")})
         elif path == "/api/campanya/entre":                    # només lectura (GET): fracció d'H₂O i ρ de neudet (§17b/§23)
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             self._tracta(api.campanya_entre, q)

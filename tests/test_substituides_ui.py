@@ -53,7 +53,9 @@ def test_la_llista_per_defecte_no_porta_substituïdes_i_amb_la_casella_sí():
     subs = [c for c in amb if c["substituïda"]]
     assert subs and len(amb) - len(sense) == len(subs)        # el que surt és exactament el que filtra
     for c in subs:
-        assert c["substituïda"]["per"] and c["substituïda"]["per"] != c["id"]
+        # sense `per` només les de claus retirades (mb10a_barres_*): neudet no les marca i no s'inventa a quina han passat
+        assert c["substituïda"]["per"] != c["id"]
+        assert c["substituïda"]["per"] or "claus retirades" in c["substituïda"]["motiu"]
         assert c["id"] not in [x["id"] for x in sense]
 
 
@@ -115,8 +117,8 @@ def test_la_pagina_té_la_casella_el_retol_i_la_franja_de_substitució():
     assert '<input type="checkbox" id="n-subst"> mostra les substituïdes' in INDEX
     assert "Q('#n-subst').onchange = e => { NZ_SUBST = e.target.checked; nzLlegeixLlista()" in INDEX
     assert "api('/api/campanyes' + (NZ_SUBST ? '?substituides=1' : ''))" in INDEX
-    assert 'data-subst-a>substituïda → ' in INDEX              # a la llista, amb el nom de la nova
-    assert 'data-subst>Substituïda per <a href="#neudet/' in INDEX
+    assert "data-subst-a>substituïda${c.substituïda.per ? ' → ' + escD(c.substituïda.per) : ''}" in INDEX              # a la llista, amb el nom de la nova
+    assert 'data-subst>Substituïda${v.substituïda.per ? ` per <a href="#neudet/' in INDEX
     assert "el yaml no en diu el motiu" in INDEX               # sense motiu escrit, ho diu: mai inventat
     # qui filtra és l'API: a la pàgina el camp només es pinta, no descarta cap campanya pel seu compte
     assert "filter(c => c.substituïda" not in INDEX and "!c.substituïda" not in INDEX

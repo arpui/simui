@@ -155,8 +155,9 @@ def test_les_rutes_nomes_el_desa_es_post_i_les_dues_de_lectura_son_get():
 def _js(expr: str, dades: dict):
     a = INDEX.index("const kCrPla = "), INDEX.index("async function kCrCarregaLlista")
     crit = INDEX[INDEX.index("function kReavCrit"):INDEX.index("async function kReavCalcula")]
+    mm = INDEX[INDEX.index("const kRvMotors"):INDEX.index("function kReavMotorSel")]          # CRITERIS-MM: el motor triat
     js = ("const escD = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');"
-          "const kEnc = encodeURIComponent; const KC = {id: 'c'};" + crit + INDEX[a[0]:a[1]] + "const D = " + json.dumps(dades) +
+          "const kEnc = encodeURIComponent; const KC = {id: 'c'};" + mm + crit + INDEX[a[0]:a[1]] + "const D = " + json.dumps(dades) +
           "; console.log(JSON.stringify(" + expr + "));")
     return json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
 
@@ -194,7 +195,9 @@ def test_el_panell_mostra_el_pla_nous_verificats_cost_formules_avisos_i_l_ordre_
         assert t in h, t
     assert "ja són verificats però no tenen el truth a disc" in h and "null" not in h and "undefined" not in h
     e = _js("kCrPlaHtml({nom: 'S1'}, {plaErr: 'error de neudet'})", {})
-    assert "neudet diu" in e and "error de neudet" in e
+    assert "neudet diu" in e and "error de neudet" in e and "multi-motor" not in e
+    mm = _js("kCrPlaHtml({nom: 'S1', motors: [{motor: 'B1'}, {motor: 'salts'}]}, {plaErr: 'falta candidats.csv'})", {})
+    assert "falta candidats.csv" in mm and "multi-motor" in mm and "etapes/S1/candidats.csv" in mm       # divergència: neudet no el sap fer
 
 
 def test_el_boto_de_verificacio_no_fa_cap_post_ni_executa_res():

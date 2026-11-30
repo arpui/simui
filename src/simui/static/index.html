@@ -3348,7 +3348,7 @@ function kPinta(){
   out.push(diagAv(v.diagnostic));
   // SUBST (24-11): si el yaml la declara substituïda, aquí diu a quina i per què — text de neudet; si no hi
   // diu el motiu, ho diu, no l'inventa.
-  out.push(v.substituïda ? `<div class="panel warn" data-subst>Substituïda per <a href="#neudet/${escD(v.substituïda.per)}">${escD(v.substituïda.per)}</a>${
+  out.push(v.substituïda ? `<div class="panel warn" data-subst>Substituïda${v.substituïda.per ? ` per <a href="#neudet/${escD(v.substituïda.per)}">${escD(v.substituïda.per)}</a>` : ''}${
     v.substituïda.data ? ` <span class="hint">${escD(v.substituïda.data)}</span>` : ''}: ${
     escD(v.substituïda.motiu || 'el yaml no en diu el motiu')}</div>` : '');
   out.push(kAPunt(v.certificacio));   // A-PUNT: verd/vermell a dalt de tot, llegit del bloc `a_punt` de neudet
@@ -3879,14 +3879,25 @@ KC.reav = {};
 const kRvSt = nom => KC.reav[KC.id + '/' + nom] || (KC.reav[KC.id + '/' + nom] = {obert: false, crit: null, ctxt: '', orig: null, res: null, err: '', seq: 0, t: null});
 const kRvEl = (nom, part) => document.querySelector(`[data-rvp="${part}"][data-rvn="${CSS.escape(nom)}"]`);
 const kRvOps = ['<=', '>=', '<', '>', '=='];
+// CRITERIS-MM: una etapa multi-motor (`e.motors[]`: les variants de la vista) no té `candidats.csv` a l'arrel; els candidats són els de cada motor
+// (`motors/<motor>/candidats.csv`, o el que digui el manifest de neudet). Els criteris són de l'etapa; els guanyadors i el gràfic, del motor triat.
+const kRvMotors = e => ((e && e.motors) || []).map(m => m.motor).filter(Boolean);
+function kRvMotor(e, st){ const l = kRvMotors(e); if(!l.length) return null; if(!l.includes(st.motor)) st.motor = l[0]; return st.motor; }
+function kReavCols(e, st){ const m = kRvMotor(e, st); return m ? ((e.motors.find(x => x.motor === m) || {}).columnes || []) : (e.columnes || []); }
+const kRvQ = (e, st) => { const m = kRvMotor(e, st); return m ? '&motor=' + kEnc(m) : ''; };
+function kReavMotorSel(e, st){
+  const l = kRvMotors(e), n = escD(e.nom); if(!l.length) return '';
+  return `<div class="row" data-rvp="m" data-rvn="${n}">${cLab('motor (els candidats que es reavaluen)', `<select data-rv-motor="${n}">${l.map(o => `<option value="${escD(o)}" ${o === kRvMotor(e, st) ? 'selected' : ''}>${escD(o)}</option>`).join('')}</select>`)}
+    <div class="hint">L'etapa té un <code>candidats.csv</code> per motor: els criteris (el que desa neudet a <code>etapes/${n}/criteris.json</code>) són de l'etapa, i els guanyadors i la frontera, del motor triat.</div></div>`;
+}
 function kReavHtml(e){
   const st = kRvSt(e.nom), n = escD(e.nom);
   return `<details class="fold" data-rv-det="${n}" ${st.obert ? 'open' : ''}><summary><b>Criteris</b>: torna a presentar els candidats <span class="hint">(només lectura: no simula ni escriu res)</span></summary>
-    <div data-rvp="f" data-rvn="${n}">${st.crit ? kReavForm(e, st) : ''}</div><div data-rvp="g" data-rvn="${n}">${st.res && !st.err ? kReavGrafHtml(st) : ''}</div><div data-rvp="r" data-rvn="${n}">${st.res || st.err ? kReavRes(e, st) : (st.obert ? '<div class="hint">neudet reordena els candidats…</div>' : '')}</div>
+    ${kReavMotorSel(e, st)}<div data-rvp="f" data-rvn="${n}">${st.crit ? kReavForm(e, st) : ''}</div><div data-rvp="g" data-rvn="${n}">${st.res && !st.err ? kReavGrafHtml(st) : ''}</div><div data-rvp="r" data-rvn="${n}">${st.res || st.err ? kReavRes(e, st) : (st.obert ? '<div class="hint">neudet reordena els candidats…</div>' : '')}</div>
     <div data-rvp="d" data-rvn="${n}">${st.res && !st.err ? kCrDesa(e, st) : ''}</div></details>`;
 }
 function kReavForm(e, st){
-  const c = st.crit, n = escD(e.nom), mets = (KC.v.metriques || []).filter(m => (e.columnes || []).includes(m));
+  const c = st.crit, n = escD(e.nom), mets = (KC.v.metriques || []).filter(m => kReavCols(e, st).includes(m));
   const sel = (k, v, opts) => `<select data-rv="${n}" data-k="${k}">${[...new Set([...opts, v])].map(o => `<option value="${escD(o)}" ${o === v ? 'selected' : ''}>${escD(o)}</option>`).join('')}</select>`;
   const objs = c.objectius.map((o, i) => `<div class="row">${cLab(`objectiu ${i + 1}`, sel(`obj.${i}.m`, o[0], mets))}${cLab('sentit', sel(`obj.${i}.s`, o[1], ['max', 'min']))}</div>`).join('');
   const rs = c.restriccions.map((r, i) => `<div class="row3">${cLab('mètrica', sel(`rs.${i}.m`, r[0], mets))}${cLab('operador', sel(`rs.${i}.op`, r[1], kRvOps))}
@@ -4036,7 +4047,7 @@ function kReavGrafPinta(nom, completa){
 })();
 // ── REAVALUA-UI pas 4: «Desa aquest criteri» (el desa neudet: `desa_criteri` → etapes/<e>/criteris.json; la UI no escriu res de neudet) i el pla de
 // verificació a Geant4 (`pla_verificacio`, pura). El botó de verificació NOMÉS MOSTRA el pla (un GET de lectura) i l'ordre que executa Albert: no llança res. ──
-const kCrPla = nom => '/api/campanya/pla_verificacio?id=' + kEnc(KC.id) + '&etapa=' + kEnc(nom);
+const kCrPla = nom => '/api/campanya/pla_verificacio?id=' + kEnc(KC.id) + '&etapa=' + kEnc(nom) + kRvQ(kReavEtapa(nom), kRvSt(nom));
 function kCrCriteri(e, st){
   // El que va a `desa_criteri`: la preferència (maxim, sobre, c), les restriccions que s'AFEGEIXEN a les de la campanya i els objectius només si canvien
   // (null = els de l'etapa; si hi són, els guanyadors afegeixen la frontera robusta).
@@ -4067,7 +4078,8 @@ function kCrLlista(e, st){
     ${c.guanyadors.map(g => `<tr class="kc" data-h="${escD(g.hash)}" data-n="${escD(g.nom)}" style="cursor:pointer"><td>${escD(g.nom)}</td><td>${escD(g.motius.join('; '))}</td><td>${escD(g.maxim ?? '')}</td><td>${escD(g.sobre ?? '')}</td><td>${marca(g)}</td></tr>`).join('') || '<tr><td colspan="5"><i>cap guanyador</i></td></tr>'}</tbody></table></div></div>`).join('');
 }
 function kCrPlaHtml(e, st){
-  if(st.plaErr) return `<div class="panel bad"><b>neudet diu:</b> ${escD(st.plaErr)}</div>`;
+  if(st.plaErr) return `<div class="panel bad"><b>neudet diu:</b> ${escD(st.plaErr)}</div>` + (kRvMotor(e, st)
+    ? `<div class="hint">El pla és de l'etapa i <code>pla_verificacio</code> de neudet només llegeix <code>etapes/${escD(e.nom)}/candidats.csv</code>: a una etapa multi-motor encara no el sap fer. No és cosa de la UI (no es calcula aquí); queda dit a neudet.</div>` : '');
   const p = st.pla; if(!p) return '';
   const llistaH = a => a.length ? a.map(x => `<code>${escD(x.nom)}</code>`).join(', ') : '<i>cap</i>';
   const c = p.cost, f = p.formules_cost || {}, fx = (k, v) => v == null ? '<i>neudet no el dona</i>' : escD(v) + (f[k] ? ` <span class="hint">— ${escD(f[k])}</span>` : '');
@@ -4103,13 +4115,13 @@ function kCrDesa(e, st){
 }
 async function kCrCarregaLlista(nom){
   const st = kRvSt(nom), e = kReavEtapa(nom);
-  try{ st.ll = await api('/api/campanya/criteris?id=' + kEnc(KC.id) + '&etapa=' + kEnc(nom)); st.llErr = ''; } catch(er){ st.llErr = er.message; }
+  try{ st.ll = await api('/api/campanya/criteris?id=' + kEnc(KC.id) + '&etapa=' + kEnc(nom) + kRvQ(e, st)); st.llErr = ''; } catch(er){ st.llErr = er.message; }
   const el = document.querySelector(`[data-rvp="d"][data-rvn="${CSS.escape(nom)}"] [data-crp="ll"]`); if(el) el.innerHTML = kCrLlista(e, st);
 }
 async function kCrDesaAra(nom){
   const st = kRvSt(nom), e = kReavEtapa(nom);
   try{
-    const r = await api('/api/campanya/desa_criteri', {id: KC.id, etapa: nom, criteri: kCrCriteri(e, st)});
+    const r = await api('/api/campanya/desa_criteri', {id: KC.id, etapa: nom, criteri: kCrCriteri(e, st), motor: kRvMotor(e, st)});
     st.des = {path: r.path, avis: r.avis}; st.ll = {criteris: r.criteris}; st.llErr = '';
   } catch(er){ st.des = {err: er.message}; }
   const d = document.querySelector(`[data-rvp="d"][data-rvn="${CSS.escape(nom)}"]`); if(d) d.innerHTML = kCrDesa(e, st);
@@ -4120,6 +4132,14 @@ async function kCrMostraPla(nom){
   try{ st.pla = await api(kCrPla(nom)); st.plaErr = ''; } catch(er){ st.pla = null; st.plaErr = er.message; }     // GET: llegeix i prou
   const el = document.querySelector(`[data-rvp="d"][data-rvn="${CSS.escape(nom)}"] [data-crp="pla"]`); if(el) el.innerHTML = kCrPlaHtml(e, st);
 }
+document.getElementById('k-out').addEventListener('change', ev => {         // CRITERIS-MM: un altre motor = uns altres candidats; es torna a començar amb els criteris de l'etapa
+  const t = ev.target; if(!t.dataset || t.dataset.rvMotor === undefined) return;
+  const nom = t.dataset.rvMotor, st = kRvSt(nom); if(st.motor === t.value) return;
+  clearTimeout(st.t); ++st.seq;
+  Object.assign(st, {motor: t.value, crit: null, ctxt: '', orig: null, res: null, err: '', ll: null, llErr: '', pla: null, plaErr: '', des: null, drag: null});
+  ['f', 'g', 'r', 'd'].forEach(p => { const el = kRvEl(nom, p); if(el) el.innerHTML = ''; });
+  kReavCalcula(nom, true);
+});
 document.getElementById('k-out').addEventListener('input', ev => {
   const t = ev.target; if(!t.dataset || t.dataset.cr === undefined) return;
   const st = kRvSt(t.dataset.rvn); if(t.dataset.cr === 'nom') st.nomCrit = t.value; else st.notaCrit = t.value;
@@ -4136,7 +4156,7 @@ function kReavCrit(e, st){
 async function kReavCalcula(nom, inicial){
   const e = kReavEtapa(nom), st = kRvSt(nom), seq = ++st.seq;
   try{
-    const r = await api('/api/campanya/reselecciona', {id: KC.id, etapa: nom, criteris: inicial ? null : kReavCrit(e, st)});
+    const r = await api('/api/campanya/reselecciona', {id: KC.id, etapa: nom, criteris: inicial ? null : kReavCrit(e, st), motor: kRvMotor(e, st)});
     if(seq !== st.seq) return;
     st.res = r; st.err = '';
     if(inicial){ st.orig = r; st.crit = JSON.parse(JSON.stringify(r.criteris)); st.ctxt = r.criteris.c.join(', '); }
@@ -4442,7 +4462,7 @@ async function nzLlegeixLlista(){
   const x = Q('#n-subst'); if(x) x.checked = NZ_SUBST;
   const oberta = !!(Q('#n-altres') && Q('#n-altres').open);
   const item = c => `<button class="cl" data-id="${escD(c.id)}"><span>${escD(c.id)}</span>${kTagYaml(c.estat_yaml)}` +
-    (c.substituïda ? `<span class="tag t-no" data-subst-a>substituïda → ${escD(c.substituïda.per)}</span>` : '') + `</button>` +
+    (c.substituïda ? `<span class="tag t-no" data-subst-a>substituïda${c.substituïda.per ? ' → ' + escD(c.substituïda.per) : ''}</span>` : '') + `</button>` +
     fxLlista(c);   // FITXERS-UI: «veure» dels fitxers que hi són, sense obrir la campanya
   const princ = KC.lista.filter(c => c.grup === 'principal'), altres = KC.lista.filter(c => c.grup !== 'principal');
   const selAltres = altres.some(c => c.id === (NZ.sel && NZ.sel.id));

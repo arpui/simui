@@ -39,39 +39,32 @@ def _energies(cols: List[str]) -> List[float]:
     return [float(c[len("eps_"):-len("MeV")]) for c in cols if c.startswith("eps_") and c.endswith("MeV")]
 
 
-def _etapa_dir(camp: Path, etapa: str) -> Path:
-    if not etapa or "/" in etapa or "\\" in etapa or etapa.startswith("."):
-        raise ValueError(f"etapa {etapa!r}: cal el nom d'una carpeta de `etapes/`")
-    d = camp / "etapes" / etapa
-    if not (d / "candidats.csv").is_file():
-        have = sorted(p.parent.name for p in (camp / "etapes").glob("*/candidats.csv")) if (camp / "etapes").is_dir() else []
-        raise ValueError(f"l'etapa {etapa!r} no té candidats.csv a {camp.name}/etapes/ (n'hi ha: {', '.join(have) or 'cap'})")
-    return d
-
-
 def _g4(g4: Optional[set], f: Dict[str, Any]) -> Optional[bool]:
     """True = verificat a Geant4, False = nou (hi ha `<etapa>_g4` i no hi és), None = no es sap (no hi ha `<etapa>_g4` per mirar)."""
     return None if g4 is None else f["hash"] in g4
 
 
-def reselecciona(id_: str, etapa: str, criteris: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+def reselecciona(id_: str, etapa: str, criteris: Optional[Dict[str, Any]] = None, motor: Optional[str] = None) -> Dict[str, Any]:
     """Els guanyadors, la frontera i els recomptes d'una etapa amb els criteris de la campanya, o amb els que es donin.
 
     `criteris` (tot opcional; el que falta és el de la campanya): `objectius` [[mètrica, max|min], …] (els eixos de Pareto),
     `k_sigma`, `maxim` i `sobre` (l'ε-restricció: guanya el de més `maxim` amb `sobre` ≤ c), `c` [valors], `restriccions`
-    [[mètrica, operador, valor], …] (dures). Un error de neudet o de la forma arriba com a `ValueError`."""
+    [[mètrica, operador, valor], …] (dures). Un error de neudet o de la forma arriba com a `ValueError`.
+    `motor`: a les etapes multi-motor (l'arrel no té `candidats.csv`) els candidats són els de `motors/<motor>/candidats.csv` (o el que digui el
+    manifest); d'un sol motor se n'ignora."""
     camp = CV.dir_de(id_)
-    d = _etapa_dir(camp, etapa)
+    csv_path, motor, motors = CV.candidats_triats(camp, etapa, motor)
+    el = f"{etapa}/{motor}" if motor else etapa
     try:
         DES._neudet()
         import yaml
         from neudet.disseny.objectius import Objectiu, epsilon_restriccio, frontera_robusta, rang_pareto
     except DES.DesignError as exc:
         raise ValueError(str(exc)) from None
-    with (d / "candidats.csv").open(newline="", encoding="utf-8") as fh:
+    with csv_path.open(newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
     if not rows:
-        raise ValueError(f"{etapa}/candidats.csv és buit")
+        raise ValueError(f"{el}/candidats.csv és buit")
     cols = list(rows[0])
     cfg = yaml.safe_load((camp / "campanya.yaml").read_text(encoding="utf-8")) or {}
     try:
@@ -91,7 +84,7 @@ def reselecciona(id_: str, etapa: str, criteris: Optional[Dict[str, Any]] = None
     usades = [n for n, _ in pareto] + ([rest["maxim"], rest["sobre"]] if cs else []) + [r[0] for r in ob.restriccions]
     falten = sorted({n for n in usades if n not in cols})
     if falten:
-        raise ValueError(f"{etapa}/candidats.csv no té la mètrica {', '.join(falten)} (n'hi ha: "
+        raise ValueError(f"{el}/candidats.csv no té la mètrica {', '.join(falten)} (n'hi ha: "
                          f"{', '.join(c for c in cols if not c.startswith(('eps_', 'sig_', 'eps0_', 'eps1_', 'sig0_', 'sig1_')) and not c.endswith('_sig'))})")
     for n, op, _ in ob.restriccions:
         if op not in ("<=", ">=", "<", ">", "=="):
@@ -145,7 +138,7 @@ def reselecciona(id_: str, etapa: str, criteris: Optional[Dict[str, Any]] = None
     if len(finals) - len(obj_ok):
         avisos.append(f"{len(finals) - len(obj_ok)} finals tenen alguna de les objectius sense valor (nan) i no entren a la frontera.")
     fm = CV.formules_metriques()
-    return {"id": id_, "etapa": etapa,
+    return {"id": id_, "etapa": etapa, "motor": motor, "motors": motors,
             "formules": {n: fm[n] for n in dict.fromkeys(usades) if n in fm},       # FORM-UI: de neudet, de les mètriques que es veuen
             "criteris": {"objectius": [list(p) for p in pareto], "k_sigma": k_sigma, "maxim": rest.get("maxim"), "sobre": rest.get("sobre"),
                          "c": cs, "restriccions": [list(r) for r in ob.restriccions]},
