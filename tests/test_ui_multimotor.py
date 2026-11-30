@@ -612,6 +612,21 @@ def test_s9_c_rtotals_pinta_taula_i_gràfic_amb_el_geant4_de_traç_discontínu()
 
 
 @NODE
+def test_rtotals_grafic_te_titols_d_eixos_graella_i_punts_a_cada_energia_calculada():
+    _, es = _per_motor("mb10b_cd")
+    pre = ESCD + "\n" + FMTNUM + "\n" + RTOTALS
+    h = _node_dades(pre, "rTotals", es)
+    oks = [e for e in es if e["status"] == "ok" and e["eps_totals"]]
+    Es = sorted({t["E"] for e in oks for t in e["eps_totals"]})
+    assert "Energia E (MeV)" in h and "no és escala" in h and "Eficiència total ε(E)" in h        # títols dels dos eixos
+    assert h.count('data-grid="major"') == 6 + len(Es) and "var(--grid)" in h                      # graella horitzontal (6 nivells) i vertical (una per energia)
+    assert h.count("data-energia-calculada=") == len(Es)
+    n = sum(1 for e in oks for t in e["eps_totals"] if t["eps"] is not None)
+    assert h.count("<circle data-pc") + h.count("<rect data-pc") == n                              # un punt per energia i font, res més
+    assert "energies realment calculades" in h and "NaN" not in h and "undefined" not in h
+
+
+@NODE
 def test_s11_c_una_columna_per_motor_contra_el_geant4_valors_reals():
     """Un grup de columnes per motor amb `g4_comparacio` (ε ± σ, biaix, estat). Des de simphy `9bd0559`
     n'hi ha tres a mb10b_cd S1 —`B1`, `openmc_gpu`, `salts`—; abans només `B1`, perquè els altres dos es
