@@ -308,6 +308,16 @@ def _amb_simetria(C, etapa: str, e: Dict[str, Any], ts: List[Dict[str, Any]]) ->
             t["simetria"] = sim
 
 
+def _ctx_etapa(C, e) -> Dict[str, Any]:
+    """El context que neudet passa als generadors (`Campanya.candidats`, campanya.py:663-686). Es llegeix de la Campanya, no es reconstrueix aquí:
+    MB10A-B vol `font`, `tpe` i `col_locacio` (sense ells `tpe_lliure` dóna un ⛔ explícit) i els cossos del bloc."""
+    mon_c = set((getattr(C, "mon_trans", None) or {}).get("cossos") or ())        # com `Campanya.candidats` (campanya.py:683-684)
+    cossos_bloc = tuple(c for c in (getattr(C, "cossos", None) or ()) if c not in mon_c)
+    return dict(tipus=C.tipus, n_tubs=e.get("n_tubs", C.restr.get("n_tubs")), restriccions=C.restr, arrel=C.dir,
+                font=C.font, tpe=C.tpe, col_locacio=C.col_locacio, cossos=cossos_bloc,
+                c1=getattr(C, "c1", None))        # MB10A-C1: `Campanya.candidats` (campanya.py:686) hi passa `c1`; un neudet sense C1 no té l'atribut
+
+
 def compta(yaml_text: str, etapa: Optional[str] = None) -> Dict[str, Any]:
     """Quants candidats donen les tongades de l'etapa, ABANS de treure repetits i de les restriccions: és
     `generadors.recompte_etapa` de neudet (la UI no expandeix ni compta). `tongades` és [{nom, recompte}]; `n` és la suma.
@@ -329,13 +339,7 @@ def compta(yaml_text: str, etapa: Optional[str] = None) -> Dict[str, Any]:
             from neudet.disseny.generadors import recompte_etapa
             C = Campanya(dir_)
             e = C.etapa(etapa)
-            # MB10A-B: com a `Campanya.candidats` (campanya.py:663), neudet vol `font`, `tpe` i `col_locacio` al context;
-            # sense ells `tpe_lliure` dóna un ⛔ explícit. Es llegeixen de la Campanya, no es reconstrueixen aquí.
-            mon_c = set((getattr(C, "mon_trans", None) or {}).get("cossos") or ())        # com `Campanya.candidats` (campanya.py:683-684): els cossos del bloc
-            cossos_bloc = tuple(c for c in (getattr(C, "cossos", None) or ()) if c not in mon_c)
-            ctx = dict(tipus=C.tipus, n_tubs=e.get("n_tubs", C.restr.get("n_tubs")), restriccions=C.restr, arrel=C.dir,
-                       font=C.font, tpe=C.tpe, col_locacio=C.col_locacio, cossos=cossos_bloc,
-                       c1=getattr(C, "c1", None))        # MB10A-C1: `Campanya.candidats` (campanya.py:686) hi passa `c1`; un neudet sense C1 no té l'atribut
+            ctx = _ctx_etapa(C, e)
             ts = recompte_etapa(e, C.bloc, ctx, etapa)
             _amb_simetria(C, etapa, e, ts)
             return {"etapa": etapa, "n": sum(t["recompte"] for t in ts), "tongades": ts}
@@ -420,5 +424,44 @@ def objectius(yaml_text: str, etapa: Optional[str] = None) -> Dict[str, Any]:
                     "canals": {k: dict(min=min(v), max=max(v), un_sol_canal=sum(1 for x in v if x < 2), candidats=len(v))
                                for k, v in canals.items() if v} or None,
                     "en_paraules": en_paraules(ob.info), "avisos": avisos(ob.info, C.energies, canals, grups_cd)}
+        except (SystemExit, Exception) as exc:              # noqa: BLE001 — el missatge de neudet, verbatim
+            raise ValueError(_motiu_de(exc)) from None
+
+
+def bases_c1(yaml_text: str, etapa: Optional[str] = None) -> Dict[str, Any]:
+    """D (MB10A-C1): el detector de cada base de `domini.c1.bases`, dibuixable com un candidat. És `generadors._c1_bases` de neudet
+    (`base_c1` + `malla_de_candidat`, amb el bloc, el tPE i el tipus/Cd de la tongada `font: c1` de l'etapa): les posicions (x, y), els
+    tubs, les barres i la caixa els calcula neudet; aquí només es passen a `GEO.geometria_de_candidat`. Sense tongada `c1` a l'etapa, `bases`
+    és buit i `motiu` ho diu (el tipus de tub i el Cd d'una base són els de la tongada: no se n'inventa cap). Un error de neudet arriba tal com és."""
+    if not isinstance(yaml_text, str) or not yaml_text.strip():
+        raise ValueError("el campanya.yaml és buit")
+    try:
+        DES._neudet()
+    except DES.DesignError as exc:
+        raise ValueError(str(exc)) from None
+    with tempfile.TemporaryDirectory(prefix="simphy_campanya_") as tmp:
+        dir_ = Path(tmp) / "campanya"
+        dir_.mkdir()
+        (dir_ / "campanya.yaml").write_text(yaml_text)
+        try:
+            if etapa is None:
+                etapa = _primera_etapa_de_xarxa(yaml_text)
+            from neudet.disseny.campanya import Campanya
+            from neudet.disseny import generadors as G
+            C = Campanya(dir_)
+            e = C.etapa(etapa)
+            ctx = _ctx_etapa(C, e)
+            if ctx.get("c1") is None:
+                return {"etapa": etapa, "bases": [], "motiu": "el yaml no porta domini.c1"}
+            for i, t in enumerate(G.tongades_etapa(e, ctx, etapa)):
+                on = "tongada «%s»" % t.get("nom", "t%d" % i)
+                if G._font(t, on) != "c1":
+                    continue
+                _c1, tpe, bases = G._c1_bases(t, C.bloc, ctx, G._atributs(t, ctx, on), on)
+                return {"etapa": etapa, "tongada": t.get("nom", "t%d" % i), "bases": [
+                    {"i": k, "nom": b.nom, "hash": b.hash(), "de": (b.params.get("c1_base") or {}).get("de"),
+                     "font": (b.params.get("c1_base") or {}).get("font"), "n_tpe": len(b.params.get("tpe") or []),
+                     "n_tubs": len(b.tubs), "geometria": GEO.geometria_de_candidat(b, tpe)} for k, (b, _m) in enumerate(bases)]}
+            return {"etapa": etapa, "bases": [], "motiu": "l'etapa %s no té cap tongada amb posicions.font: c1 (el tipus de tub i el Cd d'una base són els de la tongada)" % etapa}
         except (SystemExit, Exception) as exc:              # noqa: BLE001 — el missatge de neudet, verbatim
             raise ValueError(_motiu_de(exc)) from None

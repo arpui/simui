@@ -424,6 +424,11 @@ def campanya_compta(body: Dict[str, Any]) -> Dict[str, Any]:
     return CC.compta(text, body.get("etapa") or None)
 
 
+def campanya_bases_c1(body: Dict[str, Any]) -> Dict[str, Any]:
+    """MB10A-C1 (D): el detector de cada base de `domini.c1.bases` (`form`, `etapa`), de neudet, per dibuixar-lo com un candidat."""
+    return CC.bases_c1(CF.to_yaml(body.get("form")), body.get("etapa") or None)
+
+
 def campanya_formules(id_: str, etapa: str, hash_: str = "") -> Dict[str, Any]:
     """FORM-UI: les fórmules d'una etapa i els valors d'un candidat d'aquella tanda, de neudet (només lectura)."""
     return CV.formules_etapa(CV.dir_de(id_), etapa, hash_ or None)

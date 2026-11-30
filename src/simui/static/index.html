@@ -2642,7 +2642,7 @@ function cYaml(){
       Q('#c-yaml').textContent = r.yaml; cErr(''); Q('#c-err').innerHTML = cPendentsRetirats(r.pendents_retirats);
     } catch(e){ if(seq === CP.seq){ cErr(e.message); } }
   }, 150);
-  cCompta(); cObjComprova();
+  cCompta(); cObjComprova(); cBasesC1();
 }
 
 // Quants candidats genera la regla de l'etapa, abans de les restriccions: neudet ho diu. Debounce de 400 ms.
@@ -2936,6 +2936,7 @@ function cNormLligams(){
   cTongs().forEach(arreglaObj);                                      // a anells i punts, el ventall de cada element no necessita lligam
 }
 function cAccio(act, ds){
+  if(act === 'c1sel'){ CP.c1sel = +ds.i; c1BasesPinta(); return; }                   // MB10A-C1 (D): triar quina base es dibuixa; no toca el formulari
   if(act === 'comp+'){                                                // COMPOSICIO: etapa nova, només amb el que l'usuari ja té triat (`de`)
     const nom = (Q('#c-comp-nom') && Q('#c-comp-nom').value.trim()) || 'composicio';
     if(CP.f.etapes[nom]) return cErr(`ja hi ha una etapa «${nom}»: tria un altre nom per a la de composició.`);
@@ -3288,6 +3289,8 @@ Q('#c-form').addEventListener('click', e => {
   const bb = e.target.closest('button[data-act="altra"], button[data-act="movfont"], button[data-act="mov3d"]');
   if(bb){ if(bb.dataset.act === 'altra') CP.llavor = (CP.llavor || 1) + 1;
     else if(!CP.congelat){ if(bb.dataset.act === 'mov3d') CP.mov3d = !CP.mov3d; else CP.movFont = !CP.movFont; } return cRedibuixa(); }
+  const sb = e.target.closest('button[data-act="c1sel"]');                    // el selector de base és de lectura: també amb el formulari congelat
+  if(sb) return cAccio('c1sel', sb.dataset);
   if(CP.congelat) return;
   const svg = e.target.closest('svg.bloc, svg.blocl');
   if(svg){ if(cArr_ARROSSEGAT){ cArr_ARROSSEGAT = false; return; } return cClicBloc(svg, e); }
@@ -4380,7 +4383,51 @@ function c1Html(d){
   ${c1PatronsHtml(C)}
   <h3>Bases (finalistes de B) i òrbites</h3>
   ${bases.map((b, i) => c1BaseHtml(i, b && typeof b === 'object' ? b : {}, C, d)).join('')}
-  <div class="row"><button type="button" class="ghost" data-act="c1b+">+ afegeix una base</button></div>`;
+  <div class="row"><button type="button" class="ghost" data-act="c1b+">+ afegeix una base</button></div>
+  <h3>Les bases dibuixades</h3>
+  <div id="c1-bases-vista" data-c1-bases-vista>${c1BasesVistaHtml()}</div>`;
+}
+// D (MB10A-C1): el detector de cada base, dibuixat com un candidat. Les posicions, els tubs, les barres i la caixa els calcula neudet
+// (`/api/campanya/bases_c1` = `generadors._c1_bases`); aquí només es dibuixa la geometria que torna. Un error de neudet es mostra tal com és.
+function cBasesC1(){
+  clearTimeout(CP.tb);
+  CP.tb = setTimeout(async () => {
+    if(!Q('#c1-bases-vista')) return;
+    const seq = ++CP.bseq;
+    try{
+      const r = await api('/api/campanya/bases_c1', {form: CP.f, etapa: CP.etapa});
+      if(seq !== CP.bseq) return;
+      CP.c1b = {res: r};
+    } catch(e){
+      if(seq !== CP.bseq) return;
+      CP.c1b = {error: e.message};
+    }
+    c1BasesPinta();
+  }, 500);
+}
+CP.bseq = 0;
+function c1BasesVistaHtml(){
+  const r = CP.c1b;
+  if(!r) return '<div class="hint">neudet està muntant les bases…</div>';
+  if(r.error) return `<div class="panel bad" data-c1-bases-error><b>neudet diu:</b><pre class="pre">${escD(r.error)}</pre></div>`;
+  const bs = r.res.bases || [];
+  if(!bs.length) return `<div class="panel warn" data-c1-bases-buit>No es pot dibuixar cap base: ${escD(r.res.motiu || 'neudet no en torna cap')}.</div>`;
+  const i = Math.min(Math.max(CP.c1sel || 0, 0), bs.length - 1), B = bs[i];
+  const sel = bs.length > 1 ? `<div class="bar" data-c1-bases-sel>${bs.map((b, k) => `<button type="button" class="${k === i ? '' : 'ghost'}" data-act="c1sel" data-i="${k}">Base ${k + 1} <span class="hint">${escD(b.nom)}</span></button>`).join('')}</div>` : '';
+  return `${sel}<div class="hint" data-c1-base-fitxa>Base ${i + 1} de ${bs.length}: <code>${escD(B.nom)}</code> · hash <code>${escD(B.hash.slice(0, 12))}</code> · ${B.n_tpe} tPE · ${B.n_tubs} tubs${B.de ? ` · ${escD(B.de)}` : ''}. Detector «tot peça» tal com el construeix neudet (etapa <code>${escD(r.res.etapa)}</code>, tongada <code>${escD(r.res.tongada)}</code>: tipus de tub i Cd).</div>
+    <div data-c1-base-dib="${i}"></div>`;
+}
+function c1BasesPinta(){
+  const el = Q('#c1-bases-vista');
+  if(!el) return;
+  el.innerHTML = c1BasesVistaHtml();
+  const r = CP.c1b;
+  if(!r || !r.res || !(r.res.bases || []).length) return;
+  const i = Math.min(Math.max(CP.c1sel || 0, 0), r.res.bases.length - 1), geo = r.res.bases[i].geometria, tubs = geo.tubs || [];
+  const H = geoVistes(geo, 'c1b', tubs.some(t => t.sentit === -1) ? kBuitParella(geo.params, cClauParella()) : null);
+  const w = el.querySelector('[data-c1-base-dib]');
+  w.innerHTML = `<div class="dgrid"><div class="svgbox">${H.xy}</div><div class="svgbox">${H.xz}</div><div class="svgbox">${H.yz}</div></div>
+    <div class="svgbox" style="margin-top:14px">${H.d3}</div>${H.cosLeg ? `<div class="legend" data-cossos-llegenda>${H.cosLeg}</div>` : ''}${H.g10Leg}${cpPosicions(geo)}`;
 }
 // La tongada `font: c1`: no té camps propis (les posicions són `domini.c1.bases`); mostra què hi ha i què en demana neudet.
 function cC1TongadaHtml(){
@@ -5058,20 +5105,29 @@ async function dSenseDisseny(g){
 // usant tots els cossos de `geo.cossos` (en ordre de prioritat) + les petjades `tpe` + els tubs. No es calcula res.
 async function dDibuixaGeometria(geo){
   if(!CP.schema) CP.schema = await api('/api/campanya/schema');            // les mides dels tubs i materials de neudet
-  const b = geo.bloc || {}, tubs = geo.tubs || [], S = CP.schema.cossos || {};
+  const tubs = geo.tubs || [];
+  const H = geoVistes(geo, 'd', tubs.some(t => t.sentit === -1) ? kBuitDeclarat(NZ.dis && NZ.dis.nom, NZ.dis && NZ.dis.hash) : null);   // parelles: la cota de l'espai a les laterals
+  Q('#d-xy').innerHTML = H.xy;
+  Q('#d-xz').innerHTML = H.xz;
+  Q('#d-yz').innerHTML = H.yz;
+  Q('#d-3d').innerHTML = H.d3;
+  Q('#d-pos').innerHTML = cpC1Llesques(geo) + cpPosicions(geo);
+  if(H.cosLeg) Q('#d-nota').innerHTML += `<div class="legend" data-cossos-llegenda>${H.cosLeg}</div>`;
+  Q('#d-nota').innerHTML += H.g10Leg;
+}
+// Les quatre vistes d'una geometria de neudet (la d'un candidat, o la d'una base de C1): bloc, forat, tubs, cossos en ordre de prioritat i petjades tPE.
+// `pref` fa únics els ids dels SVG (defs) quan n'hi ha més d'un dibuix a la pàgina. No es calcula res: tot és de `geo`.
+function geoVistes(geo, pref, buit){
+  const b = geo.bloc || {}, tubs = geo.tubs || [], S = ((CP.schema || {}).cossos) || {};
   const d = {bloc: {forma: b.forma, mides_cm: b.mides_cm, radi_cm: b.radi_cm, alzada_cm: b.alzada_cm, forat: b.forat}, font: {tipus: 'feix'}, cossos: geo.cossos || []};
   const V = {punts: tubs.map((t, i) => ({x: t.x, y: t.y, z: t.z || 0, eix: t.eix || 'z', tipus: t.tipus, sentit: t.sentit, num: i + 1})),
              cercles: [], ordre: [...new Set(tubs.map(t => t.tipus))], exemple: false, nota: ''};
-  if(tubs.some(t => t.sentit === -1)) V.buit = kBuitDeclarat(NZ.dis && NZ.dis.nom, NZ.dis && NZ.dis.hash);      // parelles: la cota del buit a les laterals
+  if(buit) V.buit = buit;
   const G = g10Escena(geo, g10Ordre()), D = cVistaDims(V, G, d);
-  Q('#d-xy').innerHTML = cBlocXY('d-g-xy', V, D, G, d);
-  Q('#d-xz').innerHTML = cBlocLateral('d-g-xz', 'xz', V, D, G, d);
-  Q('#d-yz').innerHTML = cBlocLateral('d-g-yz', 'yz', V, D, G, d);
-  Q('#d-3d').innerHTML = v3dHtml('d-3d-svg', cEscena(V, G, d));
-  Q('#d-pos').innerHTML = cpC1Llesques(geo) + cpPosicions(geo);
   const cosLeg = cCossosEscena(d, S).map((c, idx) => `<span class="leg"><i style="background:${c.color}"></i>#${idx + 1} ${escD(c.nom)} <span class="hint">${escD(c.material)} · ${escD(c.forma)}</span></span>`).join('');
-  if(cosLeg) Q('#d-nota').innerHTML += `<div class="legend" data-cossos-llegenda>${cosLeg}</div>`;
-  Q('#d-nota').innerHTML += (G ? `<div class="legend" data-g10-llegenda>${g10Llegenda(G)}</div>` : '') + g10Avis(G);
+  return {xy: cBlocXY(pref + '-g-xy', V, D, G, d), xz: cBlocLateral(pref + '-g-xz', 'xz', V, D, G, d), yz: cBlocLateral(pref + '-g-yz', 'yz', V, D, G, d),
+          d3: v3dHtml(pref + '-3d-svg', cEscena(V, G, d)), cosLeg,
+          g10Leg: (G ? `<div class="legend" data-g10-llegenda>${g10Llegenda(G)}</div>` : '') + g10Avis(G)};
 }
 // Qui es veu al full: l'editor d'anells només és a «Obre un disseny» (nivell 3), i els inputs només amb un .dat.
 function dVisibilitat(){

@@ -205,6 +205,8 @@ class Handler(BaseHTTPRequestHandler):
             self._tracta(api.campanya_comprova, body)
         elif path == "/api/campanya/compta":
             self._tracta(api.campanya_compta, body)
+        elif path == "/api/campanya/bases_c1":
+            self._tracta(api.campanya_bases_c1, body)
         elif path == "/api/campanya/reselecciona":
             self._tracta(api.campanya_reselecciona, body)
         elif path == "/api/campanya/desa_criteri":
