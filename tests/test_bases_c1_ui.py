@@ -13,8 +13,8 @@ Què es fixa
 - Una campanya sense `domini.c1` no inventa res: `bases` buit i el motiu en paraules, o l'error de neudet.
 - L'endpoint `/api/campanya/bases_c1` existeix.
 - JS pur (node): el selector de base (només si n'hi ha més d'una), la fitxa de la base triada, l'error i el «cap base» en paraules.
-- **Divergència fixada:** el hash de la base que construeix neudet (`b0P8`…) NO és el de la variant «tot peça» que els comentaris del
-  yaml de `mb10a_03` diuen (e44e51cb4216…): la base és un detector nou (la malla, no el finalista de B). Es dibuixa la que neudet construeix.
+- **El hash és el del candidat «tot peça» (HASH-C1, neudet 946ac3e0):** `Campanya.bases_c1(etapa)["tot_peca_hash"]` = el finalista de B
+  (els tres de mb10a_02 S1 que el yaml cita: e44e51cb4216…). El `base_hash` (la base sense els cossos del bloc) és diagnosi interna de neudet i no es mostra.
 Sense neudet amb C1, els tests amb dades reals es salten.
 """
 from __future__ import annotations
@@ -69,10 +69,23 @@ def test_les_tres_bases_son_detectors_diferents(bases):
     assert len({b["nom"] for b in bases["bases"]}) == 3
 
 
-def test_el_hash_de_la_base_no_es_el_de_la_variant_tot_peca_dels_comentaris_del_yaml(bases):
-    """Divergència fixada (vegeu el docstring): els hashes de B que el yaml cita als comentaris no són els de les bases construïdes."""
-    del_yaml = {"e44e51cb4216", "49f0c63c8cd1", "2490cb222bf8"}
-    assert not ({b["hash"][:12] for b in bases["bases"]} & del_yaml)
+def test_el_hash_de_cada_base_es_el_del_finalista_de_b_dels_comentaris_del_yaml(bases):
+    """Test bessó de neudet `tests/test_c1_font.py` (HASHOS_B): el hash que la UI mostra és `tot_peca_hash`, el de B (P1: «tot peça = B»)."""
+    assert [b["hash"][:12] for b in bases["bases"]] == ["e44e51cb4216", "49f0c63c8cd1", "2490cb222bf8"]
+
+
+def test_la_ui_no_mostra_el_base_hash_de_diagnosi(bases):
+    """`base_hash` (sense els cossos del bloc) ≠ `tot_peca_hash`: si algú tornés a posar `b.hash()` de la base, aquest test peta."""
+    assert not ({b["hash"][:12] for b in bases["bases"]} & {"d7651bac3c23", "69ab995c2915", "cd80fea69758"})
+    assert "base_hash" not in json.dumps(bases)
+
+
+def test_si_neudet_no_te_bases_c1_es_diu_on_buscar_ho(monkeypatch):
+    import neudet.disseny.campanya as NC
+    monkeypatch.delattr(NC.Campanya, "bases_c1")
+    with pytest.raises(ValueError) as e:
+        CK.bases_c1(_yaml("mb10a_03"))
+    assert "Campanya.bases_c1" in str(e.value) and "946ac3e0" in str(e.value)
 
 
 def test_un_error_de_neudet_arriba_tal_com_es():

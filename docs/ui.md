@@ -327,6 +327,7 @@ Al formulari, a «Malla de peces (C1)» → **«Les bases dibuixades»**: cada b
   La UI no recalcula res (endpoint `/api/campanya/bases_c1`; el JS comparteix `geoVistes` amb `dDibuixaGeometria`).
 - **Detector «tot peça»**: la base tal com la construeix neudet (totes les llesques són peça); les variants amb buits són les 16^òrbites i es veuen a la fitxa del candidat.
 - **Errors**: els de neudet, tal com són (p. ex. una `variant` que no és a `domini.tpe.variants`). Sense `domini.c1` o sense tongada `c1`: «No es pot dibuixar cap base» amb el motiu; res no s'inventa.
-- **Observació per a neudet**: els hashes de les bases construïdes (mb10a_03: `d7651bac3c23`, `69ab995c2915`, `cd80fea69758`; noms `b0P8…b2P8`) no són els de la variant
-  «tot peça» que els comentaris del yaml citen (`e44e51cb4216`, `49f0c63c8cd1`, `2490cb222bf8`); un test ho fixa. `_c1_bases` és privada de neudet: un punt d'entrada públic seria més net.
+- **Hash de la base** (HASH-C1, neudet `946ac3e0`): és el `tot_peca_hash` de `Campanya.bases_c1(etapa)` = el del finalista de B (mb10a_03: `e44e51cb4216`, `49f0c63c8cd1`, `2490cb222bf8`).
+  El `base_hash` (la base sense els cossos del bloc: forat i reflectors) és diagnosi interna de neudet i no es mostra mai. Un neudet sense `Campanya.bases_c1` peta dient on buscar-ho.
+  La geometria continua sortint de `generadors._c1_bases` (privada; `bases_c1` no la porta): una entrada pública amb la geometria seria més neta.
 - **Bessó**: `tests/test_bases_c1_ui.py` (mb10a_03: 3 bases × 8 tPE × 16 tubs, error verbatim, sense c1, JS amb node).

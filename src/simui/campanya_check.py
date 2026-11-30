@@ -428,6 +428,20 @@ def objectius(yaml_text: str, etapa: Optional[str] = None) -> Dict[str, Any]:
             raise ValueError(_motiu_de(exc)) from None
 
 
+def _hashos_tot_peca(C, etapa: str, noms: List[str]) -> List[str]:
+    """El hash de cada base és el del candidat «tot peça» (= el finalista de B), `tot_peca_hash` de `Campanya.bases_c1` de neudet (HASH-C1,
+    946ac3e0). El `base_hash` (la base sense els cossos del bloc: forat i reflectors) és camp intern de diagnosi de neudet: no es mostra mai
+    com a hash de cap candidat (coordinador, 30-11). Sense aquesta funció neudet no sap dir el hash que compta: es diu on buscar-lo, no s'inventa."""
+    if not hasattr(C, "bases_c1"):
+        raise ValueError("aquest neudet no té Campanya.bases_c1 (HASH-C1, neudet 946ac3e0, src/neudet/disseny/campanya.py): "
+                         "actualitza neudet; la UI no pot dir el hash de la base sense ell")
+    r = C.bases_c1(etapa)
+    if [x["base"] for x in r] != list(noms):
+        raise ValueError("Campanya.bases_c1(%s) de neudet dona les bases %s i el generador %s: no es poden aparellar els hashos" %
+                         (etapa, [x["base"] for x in r], list(noms)))
+    return [x["tot_peca_hash"] for x in r]
+
+
 def bases_c1(yaml_text: str, etapa: Optional[str] = None) -> Dict[str, Any]:
     """D (MB10A-C1): el detector de cada base de `domini.c1.bases`, dibuixable com un candidat. És `generadors._c1_bases` de neudet
     (`base_c1` + `malla_de_candidat`, amb el bloc, el tPE i el tipus/Cd de la tongada `font: c1` de l'etapa): les posicions (x, y), els
@@ -458,8 +472,9 @@ def bases_c1(yaml_text: str, etapa: Optional[str] = None) -> Dict[str, Any]:
                 if G._font(t, on) != "c1":
                     continue
                 _c1, tpe, bases = G._c1_bases(t, C.bloc, ctx, G._atributs(t, ctx, on), on)
+                hashos = _hashos_tot_peca(C, etapa, [b.nom for b, _m in bases])
                 return {"etapa": etapa, "tongada": t.get("nom", "t%d" % i), "bases": [
-                    {"i": k, "nom": b.nom, "hash": b.hash(), "de": (b.params.get("c1_base") or {}).get("de"),
+                    {"i": k, "nom": b.nom, "hash": hashos[k], "de": (b.params.get("c1_base") or {}).get("de"),
                      "font": (b.params.get("c1_base") or {}).get("font"), "n_tpe": len(b.params.get("tpe") or []),
                      "n_tubs": len(b.tubs), "geometria": GEO.geometria_de_candidat(b, tpe)} for k, (b, _m) in enumerate(bases)]}
             return {"etapa": etapa, "bases": [], "motiu": "l'etapa %s no té cap tongada amb posicions.font: c1 (el tipus de tub i el Cd d'una base són els de la tongada)" % etapa}
