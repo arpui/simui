@@ -4393,7 +4393,7 @@ function cBasesC1(){
   clearTimeout(CP.tb);
   CP.tb = setTimeout(async () => {
     if(!Q('#c1-bases-vista')) return;
-    const seq = ++CP.bseq;
+    const seq = CP.bseq = (CP.bseq || 0) + 1;
     try{
       const r = await api('/api/campanya/bases_c1', {form: CP.f, etapa: CP.etapa});
       if(seq !== CP.bseq) return;
@@ -4405,7 +4405,6 @@ function cBasesC1(){
     c1BasesPinta();
   }, 500);
 }
-CP.bseq = 0;
 function c1BasesVistaHtml(){
   const r = CP.c1b;
   if(!r) return '<div class="hint">neudet està muntant les bases…</div>';

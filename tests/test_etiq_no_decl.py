@@ -219,6 +219,12 @@ def test_besso_a_totes_les_campanyes_amb_manifest_repartim_igual():
             # no de la UI. Es fixa aquí: l'única diferència admesa és aquesta etapa; si neudet regenera el manifest, cau a la igualtat.
             nprov, nman = [e["nom"] for e in prov["etapes"]], [e["nom"] for e in man["etapes"]]
             assert nprov == nman or [n for n in nprov if n != "S1_sense_cd"] == nman, d
+        elif d.name == "mb10a_03p":
+            # Divergència de 30-11 (neudet a4b6e125, prova de C1 «esborrany»): el `campanya_ui.json` és d'una campanya sense etapes
+            # executades (`estat: draft`, `etapes: []`) i el provisional, que llegeix el yaml, hi veu `S1`. És de neudet (el manifest de
+            # l'esborrany no declara etapes), no de la UI. Es fixa; si el manifest en porta, cau a la igualtat.
+            nprov, nman = [e["nom"] for e in prov["etapes"]], [e["nom"] for e in man["etapes"]]
+            assert (nman == [] and nprov == ["S1"]) or nprov == nman, d
         else:
             assert [e["nom"] for e in prov["etapes"]] == [e["nom"] for e in man["etapes"]], d
         assert [c["nom"] for c in prov[CENS]] == [c["nom"] for c in (man.get(CENS) or [])], d
@@ -263,13 +269,13 @@ CLAUS_ETAPA = {"nom", "motor", "etapa_pla", "pla", "resposta", "candidats_csv", 
 
 
 def test_el_cens_porta_el_mateix_joc_de_claus_que_el_flux():
-    """Divergència tancada: el cens ja no és minimal. Sobre els 50 manifests reals (els 30 de `06de072` —entre ells `mb10a_01`
-    i `mb_01_10`, que abans es comptaven a part— i els 20 posteriors, llistats a `DESPRES_DE_06DE072`), cada entrada de cens porta
+    """Divergència tancada: el cens ja no és minimal. Sobre els 52 manifests reals (els 30 de `06de072` —entre ells `mb10a_01`
+    i `mb_01_10`, que abans es comptaven a part— i els 22 posteriors, llistats a `DESPRES_DE_06DE072`), cada entrada de cens porta
     el joc de 23 claus d'una entrada de flux (16 + les 4 additives de MAN-FORAT `6d06c41b` + les 3 de N5 `ab1e47cf`)
     — com a molt una de més, `motiu_aturada` (additiva, decret `7585843`) — i `anterior: null` sempre.
     Neudet se'n fixa el mateix a `test_v127_no_decl.py:46-51`."""
     ds = sorted(f.parent for f in _neudet().glob("disseny/**/campanya_ui.json") if ".claude" not in f.parts)
-    # Els 20 manifests que neudet ha afegit després de `06de072` (comprovat 30-11 contra `git ls-tree`): si en surt un de nou,
+    # Els 22 manifests que neudet ha afegit després de `06de072` (comprovat 30-11 contra `git ls-tree`): si en surt un de nou,
     # aquí s'hi escriu amb la seva comissió; mai un recompte mut.
     DESPRES_DE_06DE072 = {
         "mb10b_anells": "882facd7 (19-11)",
@@ -282,19 +288,20 @@ def test_el_cens_porta_el_mateix_joc_de_claus_que_el_flux():
         "mb_01": "89e2ef63 (28-11, proposta jutjada)",
         "lnd_252285_REG_base_np": "c5cc8982 (28-11, banc de regressió <5 MeV)", "lnd_252285_REG_ft1tab_np": "c5cc8982",
         "mb10a_01": "05e3e9fa (30-11, S1 executada amb cossos)", "mb10a_02": "05e3e9fa",
+        "mb10a_03": "f419ea84 (30-11, MB10A-C1: manifest nou de mb10a_03)", "mb10a_03p": "a4b6e125 (30-11, prova de C1)",
     }
     noms = {d.name for d in ds}
-    assert set(DESPRES_DE_06DE072) <= noms and len(DESPRES_DE_06DE072) == 20, set(DESPRES_DE_06DE072) - noms
-    assert len(ds) == 50, f"són {len(ds)} manifests, no 50 (30 de `06de072` + els 20 de DESPRES_DE_06DE072): " \
+    assert set(DESPRES_DE_06DE072) <= noms and len(DESPRES_DE_06DE072) == 22, set(DESPRES_DE_06DE072) - noms
+    assert len(ds) == 52, f"són {len(ds)} manifests, no 52 (30 de `06de072` + els 22 de DESPRES_DE_06DE072): " \
                           f"({len(noms - set(DESPRES_DE_06DE072))} fora de la llista); si n'hi ha de nous, afegeix-los a DESPRES_DE_06DE072 amb la seva comissió"
     n_cens = 0
     for d in ds:
         man = json.loads((d / "campanya_ui.json").read_text(encoding="utf-8"))
         for e in man["etapes"]:
             if "executada" not in e:                    # les CONF-PLA (`executada: false`) no surten d'`_etapa`
-                assert set(e) == CLAUS_ETAPA, (d, e["nom"])
+                assert set(e) - {"espectro"} == CLAUS_ETAPA, (d, e["nom"])   # `espectro`: additiva (neudet §30, 30-11), només si hi ha directoris
         for c in man[CENS]:
-            assert set(c) - {"motiu_aturada"} == CLAUS_ETAPA, (d, c["nom"])
+            assert set(c) - {"motiu_aturada", "espectro"} == CLAUS_ETAPA, (d, c["nom"])
             assert c["anterior"] is None, (d, c["nom"])
             # §6b: qui publica, publica la **carpeta**; els fitxers els posa la vista.
             assert c["figures"] is None or isinstance(c["figures"], str), (d, c["nom"])
