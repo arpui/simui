@@ -10,7 +10,7 @@ La UI dibuixa un PARET (cada forat = 2 tubs coaxials invertits) així:
   (`z_centre_parella` de neudet), zlo/zhi i za emmirallats.
 - `cEscena`, `cVistaDims` i `cBlocLateral` consumeixen `cTubsPunt` (els dos tubs del parell).
 - L'exemple s'valida per TUB (2 per forat); els rebutjats es comproven per forat.
-- La llegenda diu «forat N · parella · buit X cm».
+- La llegenda diu «forat N · parella · espai X cm».
 - Els comptadors (n, inventari, fixats, k) compten FORATS; amb parella, l'inventari mostra
   «N forats (2N tubs)».
 - `_mides_tub` consumeix `L_total_cm` del catàleg (longitud física total, connectors inclòs).
@@ -63,7 +63,7 @@ def test_lexSig_es_valida_per_tub_i_el_rebutjat_per_forat():
 
 
 def test_la_llegenda_diu_el_forat_i_la_separacio():
-    assert "forat ${p.num} · parella · buit ${p.buit} cm" in INDEX
+    assert "forat ${p.num} · parella · espai ${p.buit} cm" in INDEX
 
 
 # ── els comptadors compten FORATS ────────────────────────────────────────────────

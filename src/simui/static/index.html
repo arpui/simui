@@ -1630,7 +1630,7 @@ function cBlocSvg(id = 'c-bloc'){
   const leg = aps.map(t => `<span class="leg"><i style="background:${cColor(V, t)}"></i>${escD(t)}${nomsDe(t).length ? ` <span class="hint">(${nomsDe(t).map(escD).join(', ')})</span>` : ''} <span class="hint">${(m => m ? `Ø ${m.diametre_cm} × ${m.llargada_total_cm} cm · gas ${m.llargada_activa_cm} cm` : 'sense mides')(cMidesTub(t))}</span></span>`).join('');
   // PARELLES: un parell es dibuixa com un forat — la llegenda el diu (forat i separació).
   const parells = V.punts.filter(p => p.parella && !p.tenue);
-  const legParells = parells.length ? parells.map(p => `<span class="leg"><i style="background:${cColP(V, p)}"></i>forat ${p.num} · parella · buit ${p.buit} cm</span>`).join('') : '';
+  const legParells = parells.length ? parells.map(p => `<span class="leg"><i style="background:${cColP(V, p)}"></i>forat ${p.num} · parella · espai ${p.buit} cm</span>`).join('') : '';
   const E = cBlocExt(d), cossos = cCossosEscena(d);
   const cosEstat = c => c.matInfo ? c.matInfo.transport : (d.mon && d.mon.transport ? 'món transportat' : 'no transportable per la xarxa');
   const legCos = cossos.map((c, idx) => `<span class="leg"><i style="background:${c.color}"></i>#${idx + 1} ${escD(c.nom)} <span class="hint">${escD(c.material || 'sense material')} · ${escD(c.forma || 'sense forma')}${c.eix && c.eix !== 'z' ? ` (${escD(c.eix)})` : ''}${c.reservats.length ? ` · <b>${c.reservats.join('/')}: reservat §25</b>` : ''} · ${escD(cosEstat(c))}</span></span>`).join('');
@@ -1963,7 +1963,7 @@ function cBlocLateral(id, pla, V0, D0, G, d0){
       if(j < 0) return; usats.add(i); usats.add(j);
       const a = cTubsPunt(p)[0], b = cTubsPunt(V.punts[j])[0], c = p[h]; if(fets.includes(c)) return; fets.push(c);
       const xc = c + a.R + D.mc * 0.12, zIn = b.z + b.zhi, zSu = a.z + a.zlo;
-      out += `<g data-cota-buit="${i + 1}-${j + 1}" stroke="#0f766e" fill="#0f766e" font-size="${D.fs}" pointer-events="none">${cCota(xc, -zIn, xc, -zSu, V.buit.length ? `buit ${escD(V.buit.join(', '))} cm` : '', D, true).replace('stroke="#555"', 'stroke="#0f766e"').replace('fill="#444"', 'fill="#0f766e"')}</g>`; });
+      out += `<g data-cota-buit="${i + 1}-${j + 1}" stroke="#0f766e" fill="#0f766e" font-size="${D.fs}" pointer-events="none">${cCota(xc, -zIn, xc, -zSu, V.buit.length ? `espai ${escD(V.buit.join(', '))} cm` : '', D, true).replace('stroke="#555"', 'stroke="#0f766e"').replace('fill="#444"', 'fill="#0f766e"')}</g>`; });
     return out; })();
   const sense = V.punts.some(p => !dim(p).real) ? ' Un tub sense mides al catàleg es dibuixa orientatiu.' : '';
   const cosNoms = cCossosEscena(d).filter(c => c.nom).map(c => `${escD(c.nom)} (${escD(c.material || 'sense material')}, ${escD(c.forma || 'sense forma')})`).join(' · ');
@@ -4360,7 +4360,7 @@ function c1BaseHtml(i, b, C, d){
     ${cLab('font (d\'on surt la base)', cIn(`${p}.font`, b.font, 'ostr'))}
     ${cLab('de (finalista de B: etapa, motor, nom, hash)', cIn(`${p}.de`, b.de, 'ostr'))}
     <div class="row">${cLab('variant de tPE (de domini.tpe.variants)', cSel(`${p}.variant`, [{valor: '', text: '—'}].concat(vars), b.variant ?? '', 'ostr', 'data-s'))}
-      ${cLab('buit entre tubs de la parella (cm)', cNumIn(`${p}.buit_parella_cm`, b.buit_parella_cm, {min: 0}))}</div>
+      ${cLab('espai entre tubs de la parella (cm)', cNumIn(`${p}.buit_parella_cm`, b.buit_parella_cm, {min: 0}))}</div>
     ${filesO}
     <button type="button" class="ghost" data-act="c1o+" data-i="${i}">+ afegeix una òrbita</button></div>`;
 }
@@ -5344,12 +5344,12 @@ function rLateralZ(e){
       (d.La ? `<rect x="${t.x - d.R}" y="${-(d.a0 + d.La)}" width="${2 * d.R}" height="${d.La}" fill="${col}" fill-opacity="0.65"/>` : '') +
       `<text x="${t.x}" y="${-d.hi - 0.4}" font-size="${11 / k}" text-anchor="middle">${t.sentit === -1 ? '▼' : '▲'} ${i + 1}</text></g>`; }).join('');
   const sep = decl;
-  const cotaSvg = cotes.map(c => { const xc = c.x + 1.2, ym = -(c.zIn + c.zSu) / 2, txt = decl.length ? `buit ${decl.join(', ')} cm` : '';
+  const cotaSvg = cotes.map(c => { const xc = c.x + 1.2, ym = -(c.zIn + c.zSu) / 2, txt = decl.length ? `espai ${decl.join(', ')} cm` : '';
     return `<g data-cota-buit="${c.i}-${c.j}" stroke="#0f766e" stroke-width="${0.9 / k}" fill="none"><line x1="${xc}" y1="${-c.zIn}" x2="${xc}" y2="${-c.zSu}"/>` +
       `<line x1="${xc - 0.5}" y1="${-c.zIn}" x2="${xc + 0.5}" y2="${-c.zIn}"/><line x1="${xc - 0.5}" y1="${-c.zSu}" x2="${xc + 0.5}" y2="${-c.zSu}"/>` +
       (txt ? `<text x="${xc + 0.8}" y="${ym}" font-size="${11 / k}" stroke="none" fill="#0f766e" dominant-baseline="middle">${escD(txt)}</text>` : '') + `</g>`; }).join('');
   return `<div data-lateral-z><svg viewBox="${x0} ${-z1} ${x1c - x0} ${z1 - z0}" style="width:${Math.round((x1c - x0) * k)}px;max-width:100%;height:auto" aria-label="vista lateral (x, z) del candidat">${rects}${cotaSvg}</svg>
-    <div class="hint">Lateral (x, z): ▲ sentit +1, ▼ sentit −1 (invertit, emmirallat en z). ${sep.length ? 'Buit de parella (espai entre els tubs) declarat per neudet: <b>' + escD(sep.join(', ')) + ' cm</b>.' : 'El buit (<code>' + escD(cClauParella() || 'clau de neudet') + '</code>) és als paràmetres del candidat del manifest; aquí no s\'ha trobat.'}</div></div>`;
+    <div class="hint">Lateral (x, z): ▲ sentit +1, ▼ sentit −1 (invertit, emmirallat en z). ${sep.length ? 'Espai de la parella (entre els tubs; hi pot haver aire, He3 o buit) declarat per neudet: <b>' + escD(sep.join(', ')) + ' cm</b>.' : 'El buit (<code>' + escD(cClauParella() || 'clau de neudet') + '</code>) és als paràmetres del candidat del manifest; aquí no s\'ha trobat.'}</div></div>`;
 }
 function rTaula(){
   const e = RS.entries.find(x => x.path === Q('#r-stage').value && x.status === 'ok');

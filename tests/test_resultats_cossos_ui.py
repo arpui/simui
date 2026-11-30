@@ -116,7 +116,7 @@ def test_buit_parella_es_llegeix_tambe_d_un_parametre_de_primer_nivell():
 
 def test_la_fitxa_acota_l_espai_entre_tubs_de_la_parella():
     assert "data-cota-buit" in INDEX
-    assert "buit ${" in INDEX or "`buit " in INDEX or "buit '" in INDEX
+    assert "espai ${" in INDEX or "`espai " in INDEX or "espai '" in INDEX
 
 
 def test_els_parametres_no_pinten_object_object():
