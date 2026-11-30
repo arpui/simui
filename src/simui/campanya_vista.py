@@ -1145,6 +1145,39 @@ def _totals_per_energia(row: Optional[Dict[str, str]], energies: List[float]) ->
     return out, que_falten
 
 
+_PER_ENERGIA = re.compile(r"^(eps|sig|eps0|eps1|sig0|sig1)_[0-9.eE+-]+MeV$")
+_NO_METRICA = {"nom", "hash", "ronda", "n", "params", "pareto_rang", "robusta"}
+
+
+def germans_de_etapa(etapa_dir: Union[str, Path], energies: Sequence[float]) -> Optional[Dict[str, Any]]:
+    """CAND-POS: tots els candidats del `candidats.csv` de l'etapa (o del motor) amb la seva ε(E), tal com són al csv, per
+    dibuixar a la pàgina d'un candidat els altres en gris. Només lectura: res no es recalcula ni es reordena (`pareto_rang` i
+    `robusta` són els de neudet). `eps`/`sig` van en l'ordre de `energies_MeV` del `resultats_tub.json` (None si la
+    columna o el valor hi falten, i el que falta surt a `avisos`); `metr` porta les columnes numèriques que no són per
+    energia (`eps_av_5`, `F_5`…), per si l'eix del Pareto és una d'elles. Sense csv: None."""
+    csvp = Path(etapa_dir) / "candidats.csv"
+    if not csvp.is_file():
+        return None
+    with open(csvp, newline="", encoding="utf-8") as fh:
+        rd = csv.DictReader(fh)
+        cols = list(rd.fieldnames or [])
+        rows = list(rd)
+    falten = [f"eps_{E:g}MeV" for E in energies if f"eps_{E:g}MeV" not in cols]
+    metr_cols = [c for c in cols if c not in _NO_METRICA and not _PER_ENERGIA.match(c)]
+    out: List[Dict[str, Any]] = []
+    for r in rows:
+        rang = _num(r.get("pareto_rang"))
+        out.append({"hash": r.get("hash"), "nom": r.get("nom"),
+                    "pareto_rang": int(rang) if rang is not None else None,
+                    "robusta": (r.get("robusta") or "").strip().lower() in ("1", "true"),
+                    "eps": [_num(r.get(f"eps_{E:g}MeV")) for E in energies],
+                    "sig": [_num(r.get(f"sig_{E:g}MeV")) for E in energies],
+                    "metr": {c: v for c in metr_cols if (v := _num(r.get(c))) is not None}})
+    avisos = [f"{csvp.parent.name}/candidats.csv no té les columnes {', '.join(falten)}: "
+              "els altres candidats surten sense aquelles energies"] if falten else []
+    return {"energies_MeV": [float(E) for E in energies], "candidats": out, "avisos": avisos}
+
+
 def _files_g4_comparacio(f: Path, nom: str) -> List[Dict[str, Any]]:
     """Les files del `g4_comparacio.csv` del candidat (columna `id` = nom). Neudet ja hi escriu el
     biaix i l'estat: aquí es llegeixen, no es recomponen (S11)."""

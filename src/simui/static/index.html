@@ -4,7 +4,7 @@
 <title>simui · consola</title>
 <style>
 :root{--ink:#16191d;--muted:#5f6a75;--line:#ddd9d2;--bg:#fdfcfa;--accent:#2b6b86;
---warn:#9a6a1e;--bad:#9c3a2e;--good:#2c6b4c;--panel:#f4f1ec}
+--warn:#9a6a1e;--bad:#9c3a2e;--good:#2c6b4c;--panel:#f4f1ec;--dest:#d9480f}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);
@@ -410,6 +410,7 @@ background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:4px;
         <div class="svgbox" id="d-yz"></div>
       </div>
       <div class="svgbox" id="d-3d" style="margin-top:14px"></div>
+      <div id="d-pos"></div>
       <div id="d-avisos"></div>
       <h3>Tubs</h3>
       <div class="tblwrap" id="d-taula"></div>
@@ -4244,7 +4245,7 @@ function kCmp(a, b, asc){
   const r = (typeof a === 'number' && typeof b === 'number') ? a - b : String(a).localeCompare(String(b));
   return asc ? r : -r;
 }
-function kPareto(e, eix){
+function kPareto(e, eix, destac){
   const [ex, ey] = eix, W = 560, H = 340, L = 64, R = 30, T = 14, B = 46;
   const pts = (e.candidats || []).map(c => ({c, x: c[ex.metrica], y: c[ey.metrica]}))
     .filter(p => typeof p.x === 'number' && typeof p.y === 'number');
@@ -4274,14 +4275,119 @@ function kPareto(e, eix){
     const ring = g4 ? `<circle cx="${sx(x)}" cy="${sy(y)}" r="9" style="fill:none;stroke:var(--warn);stroke-width:2;pointer-events:none"/>` : '';
     const tip = `${c.nom} · ${ex.metrica} ${fmtNum(x)} · ${ey.metrica} ${fmtNum(y)}` +
       (c.pareto_rang != null ? ` · rang ${c.pareto_rang}` : '') + (g4 ? ' · verificat a G4' : '');
-    return ring + `<circle class="kpt" data-h="${escD(c.hash)}" data-n="${escD(c.nom)}" cx="${sx(x)}" cy="${sy(y)}" r="${fr ? 6 : 4.5}" ` +
-      `style="fill:${fr ? 'var(--accent)' : 'var(--muted)'};opacity:${fr ? 1 : .6};cursor:pointer"><title>${escD(tip)}</title></circle>`;
+    // CAND-POS: a la pàgina d'un candidat (`destac` = el seu hash) tots els altres són grisos i el que es mira es pinta a part
+    const estil = destac ? `fill:${fr ? 'var(--ink)' : 'var(--muted)'};opacity:${fr ? .7 : .35}` : `fill:${fr ? 'var(--accent)' : 'var(--muted)'};opacity:${fr ? 1 : .6}`;
+    return ring + `<circle class="kpt" data-h="${escD(c.hash)}" data-n="${escD(c.nom)}" cx="${sx(x)}" cy="${sy(y)}" r="${fr ? (destac ? 5 : 6) : 4.5}" ` +
+      `style="${estil};cursor:pointer"><title>${escD(tip)}</title></circle>`;
   }).join('');
-  return `<div class="svgbox"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Pareto de ${escD(e.nom)}">${g}${dots}</svg></div>` +
+  const vp = destac ? pts.find(p => p.c.hash === destac) : null;
+  const marca = vp ? `<g data-destacat="${escD(destac)}"><circle cx="${sx(vp.x)}" cy="${sy(vp.y)}" r="12" style="fill:none;stroke:var(--dest);stroke-width:3"/>` +
+    `<circle cx="${sx(vp.x)}" cy="${sy(vp.y)}" r="6.5" style="fill:var(--dest);stroke:#fff;stroke-width:1.5"><title>${escD(vp.c.nom)} · ${escD(ex.metrica)} ${fmtNum(vp.x)} · ${escD(ey.metrica)} ${fmtNum(vp.y)}</title></circle></g>` : '';
+  const peu = destac
+    ? `Fosc: frontera de Pareto (rang 0). Gris clar: la resta de l'etapa. <b style="color:var(--dest)">Taronja</b>: el candidat d'aquesta pàgina` +
+      (vp ? '.' : ` — <b>no té valor en aquests eixos</b>.`)
+    : `Blau: rang Pareto 0 (frontera). Gris: la resta. Anell taronja: verificat a Geant4.`;
+  return `<div class="svgbox"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Pareto de ${escD(e.nom)}">${g}${dots}${marca}</svg></div>` +
     `<div class="hint">Pareto: ${escD(ex.metrica)} ${sentit(ex.sentit)} contra ${escD(ey.metrica)} ${sentit(ey.sentit)} ` +
-    `Blau: rang Pareto 0 (frontera). Gris: la resta. Anell taronja: verificat a Geant4.` +
+    `${peu}` +
     (sense ? ` ${sense} candidats sense valor en aquests eixos.` : '') + '</div>';
 }
+// ── CAND-POS (Albert, 30-11): a la pàgina d'un candidat, (1) la llista plegable de posicions numèriques del que es veu i
+// (2) ε(E) i Pareto de l'etapa amb els altres en gris i aquest destacat. Tot són dades de neudet: `geo` (candidat) i
+// `germans` (candidats.csv de l'etapa o del motor); aquí només es pinta. El tros pur es corre amb node al bessó.
+// CAND-POS-BEGIN
+// Només es mostra: arrodonit a 1e-4 (el soroll de coma flotant 3.7e-16 / 20.220000000000002 no ajuda a construir res); res no es recalcula.
+const cpNum = v => typeof v === 'number' ? (Math.abs(v) < 1e-9 ? '0' : String(Number(v.toFixed(4)))) : String(v);
+// Aplana params anidats a parells [clau, valor]: `a0.r`, `tpe[1].centre`… (mai JSON cru ni «[object Object]»).
+function cpPlana(x, pre = '', out = []){
+  if(x === null || x === undefined) out.push([pre, '—']);
+  else if(Array.isArray(x)){
+    if(x.every(y => typeof y !== 'object' || y === null)) out.push([pre, '(' + x.map(y => y === null ? '—' : cpNum(y)).join(', ') + ')']);
+    else x.forEach((y, i) => cpPlana(y, `${pre}[${i + 1}]`, out));
+  } else if(typeof x === 'object') Object.keys(x).forEach(k => cpPlana(x[k], pre ? pre + '.' + k : k, out));
+  else out.push([pre, cpNum(x)]);
+  return out;
+}
+function cpTaula(cap, files){
+  if(!files.length) return '';
+  return `<div class="tblw"><table class="tbl"><thead><tr>${cap.map(c => `<th>${escD(c)}</th>`).join('')}</tr></thead><tbody>` +
+    files.map(r => `<tr>${r.map(x => `<td>${escD(x)}</td>`).join('')}</tr>`).join('') + '</tbody></table></div>';
+}
+// La llista de posicions de `geo` (la mateixa que es dibuixa): params, bloc, tubs, cossos, petjades tPE. Unitats: cm i graus, com neudet.
+function cpPosicions(geo){
+  if(!geo) return '';
+  const tubs = geo.tubs || [], cos = [...(geo.cossos || []), ...(geo.reflectors || []), ...(geo.barres || [])], tpe = geo.tpe || [];
+  const b = geo.bloc || {}, par = cpPlana(geo.params || {}).filter(([k]) => k);
+  const f = v => v === null || v === undefined ? '—' : cpNum(v);
+  const blocF = [['forma', b.forma], ['material', b.material],
+    b.mides_cm ? ['mides_cm (x, y, z)', '(' + b.mides_cm.map(cpNum).join(', ') + ')'] : null,
+    b.radi_cm !== undefined && b.radi_cm !== null ? ['radi_cm', b.radi_cm] : null,
+    b.alzada_cm !== undefined && b.alzada_cm !== null ? ['alzada_cm', b.alzada_cm] : null,
+    b.forat ? ['forat', b.forat.forma === 'quadrat' ? `quadrat, costat ${b.forat.costat_cm} cm` : `cilindre, radi ${b.forat.radi_cm} cm`] : ['forat', 'cap']]
+    .filter(Boolean).map(([k, v]) => [k, f(v)]);
+  const cosF = cos.map((c, i) => [i + 1, f(c.nom), f(c.material), f(c.forma),
+    cpPlana(Object.fromEntries(Object.entries(c).filter(([k]) => !['nom', 'material', 'forma'].includes(k)))).map(([k, v]) => `${k} = ${v}`).join(' · ')]);
+  const resum = [`${tubs.length} tubs`, cos.length ? `${cos.length} cossos` : null, tpe.length ? `${tpe.length} tPE` : null,
+    par.length ? `${par.length} paràmetres` : null].filter(Boolean).join(' · ');
+  return `<details class="fold" data-posicions><summary>Posicions numèriques <span class="hint">(${escD(resum)} — cm i graus, tal com els porta neudet)</span></summary>` +
+    (par.length ? '<h3>Paràmetres del candidat</h3>' + cpTaula(['paràmetre', 'valor'], par) : '') +
+    '<h3>Bloc</h3>' + cpTaula(['camp', 'valor'], blocF) +
+    (tubs.length ? '<h3>Tubs</h3>' + cpTaula(['#', 'tipus', 'x', 'y', 'z', 'eix', 'sentit'], tubs.map((t, i) => [i + 1, f(t.tipus), f(t.x), f(t.y), f(t.z === undefined ? 0 : t.z), f(t.eix || 'z'), f(t.sentit === undefined ? 1 : t.sentit)])) : '') +
+    (cos.length ? '<h3>Cossos</h3>' + cpTaula(['#', 'nom', 'material', 'forma', 'posició i mides'], cosF) : '') +
+    (tpe.length ? '<h3>tPE (petjada en planta)</h3>' + cpTaula(['#', 'centre x', 'centre y', 'rot (°)', 'amplada', 'alçada'], tpe.map((q, i) => [i + 1, f(q.centre[0]), f(q.centre[1]), f(q.rot), f(q.w), f(q.h)])) : '') +
+    '</details>';
+}
+// ε(E) de l'etapa: tots els candidats en gris (la frontera de Pareto, més fosca) i el de la pàgina, gruixut i taronja amb la seva σ.
+function cpEpsGraf(g, hash){
+  const W = 560, H = 340, L = 64, R = 30, T = 14, B = 46, E = (g && g.energies_MeV) || [];
+  const cs = ((g && g.candidats) || []).map(c => ({c, pts: E.map((e, i) => ({e, y: c.eps[i], s: c.sig ? c.sig[i] : null})).filter(p => p.y !== null && p.y !== undefined && p.e > 0)}))
+    .filter(q => q.pts.length);
+  if(!cs.length) return '<div class="hint">Cap candidat d\'aquesta etapa té ε(E) al <code>candidats.csv</code>.</div>';
+  const vist = cs.find(q => q.c.hash === hash);
+  const ys = cs.flatMap(q => q.pts.map(p => p.y)).concat(vist ? vist.pts.flatMap(p => [p.y - (p.s || 0), p.y + (p.s || 0)]) : []);
+  const es = E.filter(e => e > 0), lx0 = Math.log10(Math.min(...es)), lx1 = Math.log10(Math.max(...es));
+  const xa = lx1 - lx0 < 1e-9 ? lx0 - .5 : lx0, xb = lx1 - lx0 < 1e-9 ? lx1 + .5 : lx1, xp = (xb - xa) * .03;
+  const y0r = Math.min(...ys), y1r = Math.max(...ys), yp = (y1r - y0r) * .06 || Math.abs(y1r) * .05 || 1, y0 = y0r - yp, y1 = y1r + yp;
+  const sx = e => L + (Math.log10(e) - (xa - xp)) / ((xb + xp) - (xa - xp)) * (W - L - R), sy = v => H - B - (v - y0) / (y1 - y0) * (H - T - B);
+  let ax = '';
+  for(let d = Math.ceil(xa - 1e-9); d <= Math.floor(xb + 1e-9); d++){
+    const px = sx(Math.pow(10, d));
+    ax += `<line x1="${px.toFixed(1)}" x2="${px.toFixed(1)}" y1="${T}" y2="${H - B}" style="stroke:var(--line)"/><text x="${px.toFixed(1)}" y="${H - B + 16}" text-anchor="middle" class="ax">${escD(fmtNum(Math.pow(10, d)))}</text>`;
+  }
+  for(let k = 0; k <= 4; k++){
+    const v = y0 + (y1 - y0) * k / 4, py = sy(v);
+    ax += `<line x1="${L}" x2="${W - R}" y1="${py.toFixed(1)}" y2="${py.toFixed(1)}" style="stroke:var(--line)"/><text x="${L - 6}" y="${(py + 4).toFixed(1)}" text-anchor="end" class="ax">${escD(fmtNum(v))}</text>`;
+  }
+  ax += `<text x="${(L + W - R) / 2}" y="${H - 8}" text-anchor="middle" class="ax2">E (MeV)</text>` +
+    `<text transform="translate(14 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle" class="ax2">eficiència total ε(E)</text>`;
+  const linia = q => q.pts.map(p => `${sx(p.e).toFixed(1)},${sy(p.y).toFixed(1)}`).join(' ');
+  const altres = cs.filter(q => q !== vist), fosc = q => q.c.pareto_rang === 0;
+  const gris = altres.filter(q => !fosc(q)).map(q => `<polyline data-cp="resta" points="${linia(q)}" style="fill:none;stroke:var(--muted);stroke-width:1;opacity:.35"><title>${escD(q.c.nom)}</title></polyline>`).join('');
+  const fr = altres.filter(fosc).map(q => `<polyline data-cp="frontera" points="${linia(q)}" style="fill:none;stroke:var(--ink);stroke-width:1.6;opacity:.7"><title>${escD(q.c.nom)} · frontera de Pareto</title></polyline>`).join('');
+  const dest = vist ? `<g data-destacat="${escD(hash)}">` + vist.pts.filter(p => p.s).map(p => `<line x1="${sx(p.e).toFixed(1)}" x2="${sx(p.e).toFixed(1)}" y1="${sy(p.y - p.s).toFixed(1)}" y2="${sy(p.y + p.s).toFixed(1)}" style="stroke:var(--dest);stroke-width:1.5;opacity:.7"/>`).join('') +
+    `<polyline points="${linia(vist)}" style="fill:none;stroke:var(--dest);stroke-width:3.5;stroke-linejoin:round"><title>${escD(vist.c.nom)}</title></polyline>` +
+    vist.pts.map(p => `<circle cx="${sx(p.e).toFixed(1)}" cy="${sy(p.y).toFixed(1)}" r="4" style="fill:var(--dest);stroke:#fff;stroke-width:1"><title>${escD(vist.c.nom)} · E ${escD(fmtNum(p.e))} MeV · ε ${escD(fmtNum(p.y))}${p.s ? ' ± ' + escD(fmtNum(p.s)) : ''}</title></circle>`).join('') + '</g>' : '';
+  const peu = `Fosc: frontera de Pareto (${altres.filter(fosc).length}). Gris clar: la resta de l'etapa (${altres.filter(q => !fosc(q)).length}). ` +
+    (vist ? `<b style="color:var(--dest)">Taronja gruixut</b>: aquest candidat, amb la σ de cada energia.` : `<b>Aquest candidat no és al <code>candidats.csv</code> d'aquesta etapa</b> (o no hi té ε(E)): només es veuen els altres.`);
+  return `<div class="svgbox"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="ε(E) de l'etapa amb el candidat destacat" data-cp-eps>${ax}${gris}${fr}${dest}</svg></div><div class="hint">${peu}</div>`;
+}
+// Els dos gràfics d'una entrada de resultats (etapa o motor) amb el candidat `hash` destacat. Els eixos del Pareto són els
+// de la campanya oberta (`KC.v.pareto.eixos`, de neudet); sense ells, o amb una mètrica que el csv no porta, es diu què falta.
+function cpGrafics(x, hash, eixos, nomCamp){
+  const g = x && x.germans;
+  if(!g || !(g.candidats || []).length) return '';
+  const avisos = (g.avisos || []).map(a => `<div class="panel warn">${escD(a)}</div>`).join('');
+  let par;
+  if(!eixos || eixos.length < 2) par = `<div class="hint">El Pareto no es dibuixa: ${nomCamp ? 'la campanya <code>' + escD(nomCamp) + '</code> no declara els eixos del Pareto' : 'no hi ha cap campanya oberta per saber-ne els eixos'}.</div>`;
+  else {
+    const falta = eixos.map(e => e.metrica).filter(m => !g.candidats.some(c => c.metr && c.metr[m] !== undefined));
+    par = falta.length ? `<div class="hint">El Pareto no es dibuixa: el <code>candidats.csv</code> d'aquesta etapa no té la columna ${falta.map(m => '<code>' + escD(m) + '</code>').join(', ')}.</div>`
+      : kPareto({nom: x.retol || x.etapa, candidats: g.candidats.map(c => ({hash: c.hash, nom: c.nom, pareto_rang: c.pareto_rang, ...c.metr}))}, eixos, hash);
+  }
+  return `<details class="fold" open data-cp-grafics><summary>Gràfics de l'etapa amb aquest candidat destacat <span class="hint">(${g.candidats.length} candidats al <code>candidats.csv</code>)</span></summary>` +
+    avisos + '<h3>ε(E) contra l\'energia</h3>' + cpEpsGraf(g, hash) + '<h3>Pareto</h3>' + par + '</details>';
+}
+// CAND-POS-END
 function kGaleria(figs){
   return `<div class="hint" style="margin-top:8px">Figures de l'etapa</div><div class="kgal">` +
     (figs || []).map(f => `<a href="${kFit(f)}" target="_blank" rel="noopener" title="${escD(f)}"><img loading="lazy" src="${kFit(f)}" alt="${escD(f)}"><span>${escD(f.split('/').pop())}</span></a>`).join('') +
@@ -4708,7 +4814,7 @@ async function dCarrega(body){
 function dBuit(){
   DS.cur = null; DS.orig = null;
   Q('#d-status').innerHTML = '<span class="note">Tria un disseny per defecte, carrega’n un de fitxers o demana’n un en text.</span>';
-  ['#d-nota', '#d-viol', '#d-avisos', '#d-taula', '#d-xy', '#d-xz', '#d-yz', '#c-o-xy', '#c-a-xy'].forEach(s => Q(s).innerHTML = '');
+  ['#d-nota', '#d-viol', '#d-avisos', '#d-taula', '#d-xy', '#d-xz', '#d-yz', '#d-pos', '#c-o-xy', '#c-a-xy'].forEach(s => Q(s).innerHTML = '');
   Q('#d-compare').hidden = true; Q('#d-fixnote').textContent = '';
   dVisibilitat();
 }
@@ -4716,7 +4822,7 @@ function dBuit(){
 async function dSenseDisseny(g){
   const c = NZ.dis;
   Q('#d-status').innerHTML = `<b>${escD(c.nom || '—')}</b> · hash <code>${escD(c.hash || '—')}</code> · <span class="tag t-nt">sense .dat a neudet</span>`;
-  ['#d-viol', '#d-avisos', '#d-taula', '#d-xy', '#d-xz', '#d-yz', '#d-3d'].forEach(s => Q(s).innerHTML = '');
+  ['#d-viol', '#d-avisos', '#d-taula', '#d-xy', '#d-xz', '#d-yz', '#d-3d', '#d-pos'].forEach(s => Q(s).innerHTML = '');
   Q('#d-nota').innerHTML = '<div class="panel">Aquest candidat no té <code>.dat</code> a neudet: el visor i els inputs dels quatre codis ' +
     'només es generen d\'un disseny amb <code>.dat</code> (els de <code>export/</code>, o el de la comprovació). Els resultats per tub sí es mostren.' +
     (g && g.sense_dat ? ` <br><span class="hint">neudet: ${escD(g.sense_dat)}</span>` : '') + '</div>';
@@ -4737,6 +4843,7 @@ async function dDibuixaGeometria(geo){
   Q('#d-xz').innerHTML = cBlocLateral('d-g-xz', 'xz', V, D, G, d);
   Q('#d-yz').innerHTML = cBlocLateral('d-g-yz', 'yz', V, D, G, d);
   Q('#d-3d').innerHTML = v3dHtml('d-3d-svg', cEscena(V, G, d));
+  Q('#d-pos').innerHTML = cpPosicions(geo);
   const cosLeg = cCossosEscena(d, S).map((c, idx) => `<span class="leg"><i style="background:${c.color}"></i>#${idx + 1} ${escD(c.nom)} <span class="hint">${escD(c.material)} · ${escD(c.forma)}</span></span>`).join('');
   if(cosLeg) Q('#d-nota').innerHTML += `<div class="legend" data-cossos-llegenda>${cosLeg}</div>`;
   Q('#d-nota').innerHTML += (G ? `<div class="legend" data-g10-llegenda>${g10Llegenda(G)}</div>` : '') + g10Avis(G);
@@ -4968,6 +5075,11 @@ function metricsHtml(m){
     .map(k => `<span class="chip">${escD(k)} <b>${escD(typeof m[k] === 'number' ? fmtNum(m[k]) : m[k])}</b></span>`).join('');
   return chips ? `<div class="chips">${chips}</div>` : '';
 }
+// CAND-POS: els gràfics de l'etapa/motor d'aquesta targeta amb el candidat de la pàgina destacat.
+function rGrafics(e){
+  const c = dCtx(), de = rCampDe(), eixos = KC.v && KC.v.id === de && KC.v.pareto ? KC.v.pareto.eixos : null;
+  return c && c.hash ? `<div style="padding:0 14px 10px">${cpGrafics(e, c.hash, eixos, de)}</div>` : '';
+}
 function rCard(e){
   const ok = e.status === 'ok';
   const tag = ok ? '<span class="tag t-ok">amb dades per tub</span>' : `<span class="tag t-nt">${escD(e.status)}</span>`;
@@ -4980,7 +5092,7 @@ function rCard(e){
   return `<article class="card" style="margin-bottom:12px">
     <header><h3>${escD(e.campanya)} · ${escD(e.retol || e.etapa)}</h3>${tag}${prov}${e.diagnostic ? diagTag({actiu: true}) : ''}
     <span class="meta">${escD(e.motor || '')}${e.nom ? ' · ' + escD(e.nom) : ''}</span></header>
-    ${e.diagnostic ? `<div class="diag-av" style="margin:8px 14px 0">⚠ diagnòstic, no citable</div>` : ''}${motiu}${motius}${warns}${e.metrics ? metricsHtml(e.metrics) : ''}</article>`;
+    ${e.diagnostic ? `<div class="diag-av" style="margin:8px 14px 0">⚠ diagnòstic, no citable</div>` : ''}${motiu}${motius}${warns}${e.metrics ? metricsHtml(e.metrics) : ''}${ok ? rGrafics(e) : ''}</article>`;
 }
 // Lateral (x, z) del candidat amb els tubs tal com els escriu neudet: `z` i `sentit` (−1 = invertit: el tub es dibuixa emmirallat en z);
 // el buit és el `buit_parella_cm` que neudet declara als params del candidat (no es calcula de les z; la cota només el mostra). Només si hi ha tubs invertits.
@@ -5057,6 +5169,7 @@ function compMeta(comp, entries){
 // COMPCOMP-DEF-END
 // La comparativa ja ve calculada de l'API (`results_tub.comparativa`): aquí només es pinta.
 function rComp(caps){
+  const c = RS.comp;   // les files (`c.files`) són de la comparativa de l'API; sense aquesta línia rPinta petava («c is not defined»)
   if(!caps || !caps.length) return '<div class="panel">Cap entrada amb dades per tub a aquesta energia.</div>';
   const head = caps.map(k => {
     const prov = k.citable ? '<span class="tag t-ok">citable</span>' : '<span class="tag t-no">no citable</span>';

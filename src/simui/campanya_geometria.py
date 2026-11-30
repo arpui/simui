@@ -134,6 +134,12 @@ def geometria_cossos(domini: Dict[str, Any]) -> Dict[str, Any]:
     return {"cossos": cossos, "errors": []}
 
 
+def _params_json(cand) -> Dict[str, Any]:
+    """`cand.params` de neudet com a dades JSON (només lectura; res no s'hi afegeix ni es calcula)."""
+    import json
+    return json.loads(json.dumps(getattr(cand, "params", None) or {}, default=str))
+
+
 def geometria_de_candidat(cand, tpe=None) -> Dict[str, Any]:
     """Tot el que cal per dibuixar un candidat de neudet (amb cossos unificats, forat quadrat o tPE):
     el bloc, el forat, els tubs, els cossos (`cossos_efectius` en ordre de prioritat) i les petjades tPE."""
@@ -159,4 +165,5 @@ def geometria_de_candidat(cand, tpe=None) -> Dict[str, Any]:
                  "radi_cm": b.radi_cm, "alzada_cm": b.alzada_cm, "material": b.material, "forat": forat},
         "tubs": [{"x": t.x, "y": t.y, "z": t.z, "tipus": t.tipus, "eix": t.eix, "sentit": t.sentit} for t in cand.tubs],
         "tpe": empremtes_tpe(cand, tpe),                    # MB10A-B: petjades dels tPE (buit sense `tpe_lliure`)
+        "params": _params_json(cand),                       # CAND-POS: els params del candidat, tal com els porta neudet
     }

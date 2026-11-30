@@ -316,6 +316,8 @@ def results(hash_: str, stage: Optional[str] = None, energia: Optional[str] = No
         vistes = {(x["campanya"], x["etapa"]) for x in extra}
         entries = extra + [x for x in entries if (x["campanya"], x["etapa"]) not in vistes]
     for x in entries:
+        # CAND-POS: els altres candidats de l'etapa (o del motor), per al gràfic ε(E) i el Pareto de la pàgina d'un candidat
+        x["germans"] = CV.germans_de_etapa(x["path"], x["energies_MeV"]) if x["status"] == RES.OK and x.get("energies_MeV") else None
         # d'on ve cada entrada: del manifest de la campanya que mirem, o de `for_design`. La pàgina fa servir
         # el mateix camp per aplicar-hi la mateixa regla d'abast que aquí a sota.
         x["al_manifest"] = x["path"] in al_manifest
