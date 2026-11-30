@@ -213,6 +213,12 @@ def test_besso_a_totes_les_campanyes_amb_manifest_repartim_igual():
             # entrat després (`0f72de2d`, 20-11). L'endreç mb10b (`821a06b6`, 23-11) el va regenerar i el seu flux
             # diu `S1_g4` igual que el nostre provisional — l'assert queda aquí per si mai tornen enrere.
             assert [e["nom"] for e in prov["etapes"]] == [e["nom"] for e in man["etapes"]] == ["S1", "S1_g4"], d
+        elif d.name == "mb10a_01":
+            # Divergència de 30-11 (neudet 86118a20, «confirmada Albert 30-11»): el yaml declara `S1_sense_cd` (S2 hi cau a sobre) i el
+            # `campanya_ui.json` no s'ha regenerat. El provisional (que llegeix el yaml) la porta i el manifest no: és de neudet,
+            # no de la UI. Es fixa aquí: l'única diferència admesa és aquesta etapa; si neudet regenera el manifest, cau a la igualtat.
+            nprov, nman = [e["nom"] for e in prov["etapes"]], [e["nom"] for e in man["etapes"]]
+            assert nprov == nman or [n for n in nprov if n != "S1_sense_cd"] == nman, d
         else:
             assert [e["nom"] for e in prov["etapes"]] == [e["nom"] for e in man["etapes"]], d
         assert [c["nom"] for c in prov[CENS]] == [c["nom"] for c in (man.get(CENS) or [])], d

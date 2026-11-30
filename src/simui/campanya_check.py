@@ -331,8 +331,11 @@ def compta(yaml_text: str, etapa: Optional[str] = None) -> Dict[str, Any]:
             e = C.etapa(etapa)
             # MB10A-B: com a `Campanya.candidats` (campanya.py:663), neudet vol `font`, `tpe` i `col_locacio` al context;
             # sense ells `tpe_lliure` dóna un ⛔ explícit. Es llegeixen de la Campanya, no es reconstrueixen aquí.
+            mon_c = set((getattr(C, "mon_trans", None) or {}).get("cossos") or ())        # com `Campanya.candidats` (campanya.py:683-684): els cossos del bloc
+            cossos_bloc = tuple(c for c in (getattr(C, "cossos", None) or ()) if c not in mon_c)
             ctx = dict(tipus=C.tipus, n_tubs=e.get("n_tubs", C.restr.get("n_tubs")), restriccions=C.restr, arrel=C.dir,
-                       font=C.font, tpe=C.tpe, col_locacio=C.col_locacio)
+                       font=C.font, tpe=C.tpe, col_locacio=C.col_locacio, cossos=cossos_bloc,
+                       c1=getattr(C, "c1", None))        # MB10A-C1: `Campanya.candidats` (campanya.py:686) hi passa `c1`; un neudet sense C1 no té l'atribut
             ts = recompte_etapa(e, C.bloc, ctx, etapa)
             _amb_simetria(C, etapa, e, ts)
             return {"etapa": etapa, "n": sum(t["recompte"] for t in ts), "tongades": ts}

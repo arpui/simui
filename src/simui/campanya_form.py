@@ -65,16 +65,26 @@ EXTRES_10A_BARRES_LINIA = 52                         # fitxa.py: EXTRES_10A («d
 FORMES_FORAT_LINIA = 240                    # candidat.py: FORMES_FORAT
 FORMA_FORAT = ("quadrat", "cilindre")
 PARELLA_CLAU = "buit_parella_cm"             # UNA sola font del nom (Albert 29-11; abans sep_parella_cm): el test bessó el llegeix de neudet
-PARELLA_LINIA = 620                          # generadors.py: def _parella_anell
+PARELLA_LINIA = 625                          # generadors.py: def _parella_anell
 #: MB10A-B (neudet 29-11): la font `tpe_lliure` i què n'exigeix neudet (cada ⛔ és d'on es llegeix)
-TPE_CTX_LINIA = 1002                         # generadors.py: ⛔ «demana domini.tpe i domini.col_locacio»
-TPE_MOSTRES_LINIA = 1010                    # generadors.py: ⛔ «cal seleccio: {mostres: N}» (no s'enumera)
-TPE_LLAVOR_LINIA = 1037                     # generadors.py: ⛔ seleccio.llavor ≠ col_locacio.mostreig.llavor
-TPE_TIPUS_LINIA = 1043                      # generadors.py: ⛔ un sol `tipus` a la tongada
-TPE_EIX_LINIA = 1048                        # generadors.py: ⛔ només eix z
-TPE_FITXA_LINIA = 518                        # fitxa.py: `elif font == "tpe_lliure"` (seleccio.mostres i tipus obligatoris)
+TPE_CTX_LINIA = 1007                         # generadors.py: ⛔ «demana domini.tpe i domini.col_locacio»
+TPE_MOSTRES_LINIA = 1015                    # generadors.py: ⛔ «cal seleccio: {mostres: N}» (no s'enumera)
+TPE_LLAVOR_LINIA = 1073                     # generadors.py: ⛔ seleccio.llavor ≠ col_locacio.mostreig.llavor
+TPE_TIPUS_LINIA = 1079                      # generadors.py: ⛔ un sol `tipus` a la tongada
+TPE_EIX_LINIA = 1084                        # generadors.py: ⛔ només eix z
+TPE_FITXA_LINIA = 523                        # fitxa.py: `elif font == "tpe_lliure"` (seleccio.mostres i tipus obligatoris)
+#: MB10A-C1 (neudet 30-11, MB10A-C1 → main 55be2999): la malla 3D de peces (`domini.c1` + font `c1`). Cada línia és d'on neudet ho diu.
+MALLA_PECES_PY = "malla_peces.py"
+C1_NZ_LINIA = 36                             # malla_peces.py: NZ_C1 = 7 (centre + 3 parelles)
+C1_CLAUS_LINIA = 332                         # malla_peces.py: CLAUS_C1 (font, nz, dz_cm, materials, bases)
+C1_CLAUS_BASE_LINIA = 333                    # malla_peces.py: CLAUS_BASE (font, de, variant, buit_parella_cm, orbites)
+C1_VALIDA_LINIA = 336                        # malla_peces.py: def violacions_c1_yaml (el jutge de `domini.c1`)
+C1_CTX_LINIA = 1126                          # generadors.py: ⛔ «demana `domini.c1`»
+C1_TIPUS_LINIA = 1136                        # generadors.py: ⛔ «c1: un sol `tipus` a la tongada»
+C1_EIX_LINIA = 1138                          # generadors.py: ⛔ «c1: només eix z»
+C1_FITXA_LINIA = 528                         # fitxa.py: `elif font == "c1"` (tipus obligatori; domini.c1)
 PARELLA_FALTA_LINIA = 512                    # fitxa.py: parella sense buit_parella_cm (falten)
-PARETO_ARRELS_LINIA = 1141                   # campanya.py: ob.pareto[-1], ob.pareto[0]
+PARETO_ARRELS_LINIA = 1161                   # campanya.py: ob.pareto[-1], ob.pareto[0]
 GRAELLA_PAPER_LINIA = 33                     # objectius.py: GRAELLA_PAPER_MEV (24 energies del paper)
 PAPER_LINIA = 35                             # objectius.py: PAPER {mètrica: (tipus, E_max)}
 MAI_AUTO_LINIA = 117                          # objectius.py: MAI_AUTO (no surten soles a `informatives: auto`)
@@ -229,6 +239,7 @@ FONTS_TEXT = {
     "anells": "anells (radi r, n tubs, angle φ); r, n i φ poden ser un valor, una llista o un rang",
     "dat": "un candidat fix d'un fitxer .dat",
     "tpe_lliure": "tPE en òrbites D2 dins del nucli massís (posicions contínues, a l'atzar): demana domini.tpe i domini.col_locacio",
+    "c1": "malla 3D de peces sobre candidats de B ja triats (patró PE|aire per òrbita D2): demana domini.tpe, domini.col_locacio i domini.c1",
 }
 LLIGAMS_TEXT = {
     "global": "tots els tubs de la tongada iguals (un valor per candidat)",
@@ -294,6 +305,10 @@ _EDITABLE: Dict[str, Any] = {
         "energies_MeV": _L, "entre": _L, "tipus_tub": _L, "diagnostic": _L, "cossos": _L, "humitat_relativa_pct": _L, "temperatura_C": _L,
         "font": {"tipus": _L, "pos_cm": _L},
         "restriccions": {"n_tubs": _L, "marge_bloc_cm": _L, "sep_min_cm": _L, "r_min_font_cm": _L},
+        # MB10A-C1: les claus són les de `malla_peces.CLAUS_C1` / `CLAUS_BASE` (el test bessó les compara amb neudet)
+        "c1": {"font": _L, "nz": _L, "dz_cm": _L, "materials": _L,
+               "bases": [{"font": _L, "de": _L, "variant": _L, "buit_parella_cm": _L,
+                          "orbites": [{"tipus": _L, "x": _L, "y": _L, "rot": _L}]}]},
     },
     "etapes": {"*": {
         "que": _L, "pregunta": _L, "de": _L, "n_tubs": _L, "cerca": _L, "generador": _L,
@@ -517,7 +532,7 @@ def a_inventari(form: Dict[str, Any]) -> Dict[str, Any]:
                 continue
             font = (t.get("posicions") or {}).get("font")
             on = "etapa %s, tongada «%s»" % (nom, t.get("nom", i))
-            if font in ("dat", "tpe_lliure"):                # MB10A-B: `tpe_lliure` no té inventari (neudet: n_tpe surt de `col_locacio`)
+            if font in ("dat", "tpe_lliure", "c1"):          # MB10A-C1: `c1` tampoc no té inventari (les posicions són les `bases`). MB10A-B: `tpe_lliure` no té inventari (neudet: n_tpe surt de `col_locacio`)
                 continue
             inv = t.get("inventari")
             if isinstance(inv, list):
@@ -756,7 +771,7 @@ ESTAT_PIOM = (
 
 
 COMPOSICIO_PY = "composicio.py"
-COMPOSICIO_DE_LINIA = 572                    # campanya.py: composicio.de ha de ser una etapa de xarxa (no composició)
+COMPOSICIO_DE_LINIA = 592                    # campanya.py: composicio.de ha de ser una etapa de xarxa (no composició)
 
 
 def _mod_composicio():
@@ -1765,6 +1780,8 @@ def _schema_plantilles() -> Dict[str, Any]:
         "dat": {"nom": "tongada", "posicions": {"font": "dat", "dat": ""}, "seleccio": "exhaustiu"},
         # MB10A-B: font contínua, no s'enumera; el nombre de mostres no s'inventa (neudet el vol: fitxa.py:519): buit fins que l'escrius
         "tpe_lliure": {"nom": "tongada", "posicions": {"font": "tpe_lliure"}, "seleccio": {}, **{k: copy.deepcopy(v) for k, v in base.items() if k != "seleccio"}},
+        # MB10A-C1: les posicions són `domini.c1.bases`; exhaustiu = totes les variants (16^òrbites per base), o {mostres, llavor}
+        "c1": {"nom": "tongada", "posicions": {"font": "c1"}, **copy.deepcopy(base)},
     }
 
 
@@ -1889,6 +1906,7 @@ def schema() -> Dict[str, Any]:
     _linia(CANDIDAT_PY, CD_ARC_LINIA, "cd_arc_deg fora de")
     _linia(GENERADORS_PY, SLOTS_PAS_LINIA, "pas")
     _linia(CAMPANYA_PY, COMPOSICIO_DE_LINIA, '"composicio" in b')
+    c1 = _schema_c1()
     return {
         "neudet": str(DES.neudet_root()),
         "tongades": tongades,
@@ -1933,6 +1951,7 @@ def schema() -> Dict[str, Any]:
         "cerca": _schema_cerca(cer, _entrades_docstring(CERCA_PY)),
         "avaluacio": _schema_avaluacio(),
         "verificacio": _schema_verificacio(),
+        "c1": c1,
     }
 
 
@@ -1984,6 +2003,7 @@ def _errors_domini(dom: Dict[str, Any], tub_sol: bool = False) -> List[str]:
         e.append("domini.bloc: falta el bloc (material, la forma amb les seves mides, forat_cm, densitat_gcm3)")
     e += _errors_bloc(bloc, tub_sol=tub_sol)    # §22: forma del bloc (absent = cub), mides i claus retirades (UNIF-XARXA)
     e += _errors_cossos(dom.get("cossos"))      # §25 + UNIF-XARXA v2: llista explícita ordenada de cossos (absent = cap cos)
+    e += _errors_domini_c1(dom)                 # MB10A-C1: `domini.c1` (absent = campanya sense C1, com abans)
     mon = dom.get("mon")
     if mon is not None:
         if not isinstance(mon, dict):
@@ -2359,6 +2379,80 @@ def _errors_inventari(t: Dict[str, Any], rt: str) -> List[str]:
     return e
 
 
+def _malla_peces():
+    """El mòdul `neudet.disseny.malla_peces` (MB10A-C1) de NEUDET_ROOT, o `None` si aquest neudet encara no té C1."""
+    if not _neudet_path_existeix(MALLA_PECES_PY):
+        return None
+    DES._neudet()
+    import importlib
+    return importlib.import_module("neudet.disseny.malla_peces")
+
+
+def _neudet_path_existeix(fitxer: str, dir_=_DIS) -> bool:
+    return DES.neudet_root().joinpath(*dir_, fitxer).exists()
+
+
+def _schema_c1() -> Optional[Dict[str, Any]]:
+    """MB10A-C1: el que el formulari sap de la malla de peces, TOT llegit de neudet (claus, nombre de llesques, materials, patrons) amb la
+    línia on neudet ho diu. `None` si el neudet de NEUDET_ROOT encara no té C1 (llavors el formulari no n'ofereix l'edició)."""
+    M = _malla_peces()
+    if M is None:
+        return None
+    _linia(MALLA_PECES_PY, C1_NZ_LINIA, "NZ_C1 = ")
+    _linia(MALLA_PECES_PY, C1_CLAUS_LINIA, "CLAUS_C1 = ")
+    _linia(MALLA_PECES_PY, C1_CLAUS_BASE_LINIA, "CLAUS_BASE = ")
+    _linia(MALLA_PECES_PY, C1_VALIDA_LINIA, "def violacions_c1_yaml")
+    _linia(GENERADORS_PY, C1_CTX_LINIA, "demana `domini.c1`")
+    _linia(GENERADORS_PY, C1_TIPUS_LINIA, "un sol `tipus` a la tongada")
+    _linia(GENERADORS_PY, C1_EIX_LINIA, "només eix z")
+    _linia(FITXA_PY, C1_FITXA_LINIA, 'font == "c1"')
+    return {"fitxer": MALLA_PECES_PY, "nz": M.NZ_C1, "claus": list(M.CLAUS_C1), "claus_base": list(M.CLAUS_BASE),
+            "materials": [M.PE, M.AIR], "orbites_tipus": ["g", "x", "y"], "orbites_rot": [0, 90],
+            "patrons": ["".join(str(v) for v in M.llesques_de_patro(p)) for p in M.PATRONS_C1],
+            "linies": {"nz": C1_NZ_LINIA, "claus": C1_CLAUS_LINIA, "claus_base": C1_CLAUS_BASE_LINIA, "valida": C1_VALIDA_LINIA,
+                       "ctx": f"{GENERADORS_PY}:{C1_CTX_LINIA}", "fitxa": f"{FITXA_PY}:{C1_FITXA_LINIA}"},
+            "ajuda": "C1: 16 patrons z-simètrics (centre + 3 parelles; 1 = peça PE, 0 = buit/aire) per òrbita D2; el mateix patró a tots els tPE "
+                     "de l'òrbita. Les posicions (x, y) i els tubs són els de la base (un finalista de B); no hi ha límits radials."}
+
+
+def _errors_domini_c1(dom: Dict[str, Any]) -> List[str]:
+    """MB10A-C1: `domini.c1` el jutja NEUDET (`malla_peces.violacions_c1_yaml`, la mateixa funció que `fitxa.falten`): claus desconegudes,
+    `nz` ≠ 7, materials ≠ PE|Air, òrbites mal formades, variant fora de `domini.tpe.variants`… Es mostren tal com les diu neudet."""
+    c1 = dom.get("c1")
+    if c1 is None:
+        return []
+    M = _malla_peces()
+    if M is None:
+        return [f"domini.c1: aquest neudet no té la malla de peces C1 ({MALLA_PECES_PY}); cal un neudet amb MB10A-C1 (55be2999 o posterior)"]
+    e = list(M.violacions_c1_yaml(c1, dom.get("tpe")))
+    if dom.get("tpe") is None or dom.get("col_locacio") is None:
+        e.append(f"domini.c1: demana `domini.tpe` i `domini.col_locacio` (les peces tPE, les barres i els tubs són els de B; "
+                 f"{CAMPANYA_PY}: `_c1_del_yaml`)")
+    bl = dom.get("bloc") if isinstance(dom.get("bloc"), dict) else {}
+    if bl.get("densitat_gcm3") is None:
+        e.append("domini.c1: demana `domini.bloc.densitat_gcm3` (les peces de la malla en porten una ρ: cap valor implícit)")
+    return e
+
+
+def _errors_c1_tongada(t: Dict[str, Any], rt: str, dom: Optional[Dict[str, Any]]) -> List[str]:
+    """MB10A-C1: la tongada `font: c1` (les posicions (x, y) les DECLARA `domini.c1.bases`). Cada regla és la d'un ⛔ de neudet i en porta la línia."""
+    e: List[str] = []
+    dom = dom if isinstance(dom, dict) else {}
+    if dom.get("c1") is None:
+        e.append(f"{rt}.posicions.font: `c1` demana `domini.c1` al formulari: font, nz, dz_cm, materials i bases ({GENERADORS_PY}:{C1_CTX_LINIA}, "
+                 f"{FITXA_PY}:{C1_FITXA_LINIA})")
+    if t.get("tipus") is None:
+        e.append(f"{rt}.tipus: el de les variants de `domini.tpe` que porten les bases ({FITXA_PY}:{C1_FITXA_LINIA})")
+    elif len(_llista_attr(t["tipus"]) or [None]) != 1:
+        e.append(f"{rt}.tipus: un sol tipus a la tongada ({GENERADORS_PY}:{C1_TIPUS_LINIA})")
+    eix = t.get("eix")
+    if eix is not None and (_llista_attr(eix) or ["?"]) != ["z"]:
+        e.append(f"{rt}.eix: només z (les columnes de peces van al llarg del bloc; {GENERADORS_PY}:{C1_EIX_LINIA})")
+    if t.get("inventari") is not None:
+        e.append(f"{rt}: una tongada «c1» no admet inventari (les posicions són `domini.c1.bases`)")
+    return e
+
+
 def _errors_tpe_lliure(t: Dict[str, Any], rt: str, dom: Optional[Dict[str, Any]]) -> List[str]:
     """MB10A-B: la tongada `font: tpe_lliure` (les posicions les posa `domini.col_locacio`; neudet jutja tpe i col_locacio, aquí només
     el que la tongada n'exigeix). Cada regla és la d'un ⛔ de neudet i en porta la línia."""
@@ -2412,6 +2506,8 @@ def _errors_tongades(ts: Any, ruta: str, dom: Optional[Dict[str, Any]] = None) -
         e += _errors_font(pos, f"{rt}.posicions", inventari=inv_t is not None, total=tot_inv or None)
         if isinstance(pos, dict) and pos.get("font") == "tpe_lliure":
             e += _errors_tpe_lliure(t, rt, dom)
+        if isinstance(pos, dict) and pos.get("font") == "c1":
+            e += _errors_c1_tongada(t, rt, dom)
         if isinstance(pos, dict) and pos.get("font") == "dat" and any(k in t for k in ("tipus", "cd", "eix")):
             e.append(f"{rt}: una tongada «dat» és un candidat fix: no porta tipus, cd ni eix")
         e += _errors_atributs(t, rt)

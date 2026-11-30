@@ -1178,7 +1178,7 @@ function cNouInv(t){
 const cEsVentall = v => cAtrVals(v).length > 1 || cLlig(v);
 function cAtrsTongada(font, t){
   if(font === 'dat') return false;
-  if(font === 'malla' || font === 'tpe_lliure') return true;       // tpe_lliure: sense anells ni punts, els atributs són els de la tongada
+  if(font === 'malla' || font === 'tpe_lliure' || font === 'c1') return true;       // tpe_lliure i c1: sense anells ni punts, els atributs són els de la tongada
   const cd = t.cd || {};
   return cEsVentall(t.tipus) || cEsVentall(t.eix) || ['fraction', 'arc', 'centre'].some(k => Array.isArray(cd[k]) ? cd[k].length > 1 : cEsRang(cd[k]));
 }
@@ -1212,6 +1212,7 @@ function cTongadaHtml(i, t){
     : font === 'anells' ? cAnellsHtml(`${tp}.posicions`, pos, inv)
     : font === 'dat' ? `<div class="row">${cLab('camí del .dat (relatiu a la campanya)', `<input data-p="${tp}.posicions.dat" data-t="str" value="${escD(pos.dat ?? '')}">`)}</div><div class="hint">Un candidat fix: sense atributs.</div>`
     : font === 'tpe_lliure' ? cTpeLliureHtml()
+    : font === 'c1' ? cC1TongadaHtml()
     : `<div class="panel bad">La font «${escD(font)}» no té formulari.</div>`;
   const cap = `<div class="tongada"><div class="anell-h"><b>Tongada ${i + 1}</b>
       <input data-p="${tp}.nom" data-t="str" value="${escD(t.nom ?? '')}" placeholder="nom de la tongada (únic dins de l'etapa)">
@@ -1222,7 +1223,7 @@ function cTongadaHtml(i, t){
       ${cLab('màx. candidats (0 = sense límit)', cNumIn(`${tp}.max_candidats`, t.max_candidats, {min: 0, ph: String(CP.schema.tongades.max_candidats)}))}</div></div>`;
   const fontSel = cLab('font de les posicions', cSel(`${tp}.posicions.font`, fonts, font, 'str', `data-tfont="${i}"`));
   if(!nou)                                                                  // un .dat, o una tongada d'abans que no s'ha pogut convertir (només lectura)
-    return `${cap}${font === 'dat' ? '' : '<div class="panel warn">Tongada en el format antic (un tipus per anell o punt): es mostra tal com és, en només lectura.</div>'}
+    return `${cap}${font === 'dat' || font === 'tpe_lliure' || font === 'c1' ? '' : '<div class="panel warn">Tongada en el format antic (un tipus per anell o punt): es mostra tal com és, en només lectura.</div>'}
       <h3>On són els tubs</h3>${fontSel}${ed}
       ${cAtrsTongada(font, t) ? `<h3>Què són els tubs <span class="hint">(valor o ventall)</span></h3>${cAtrsHtml(tp, t, false, false)}` : ''}${seleccio}`;
   const buit = !cInvList(inv).length;
@@ -1424,12 +1425,14 @@ function cTubsVista(){
           eix: ex.length > 1 ? cTria(rng, ex) : (ex[0] ?? eixT), drag: fixa ? `${tp}.punts.${k}` : undefined, n: k + 1, tong: ti});
       });
     }
+    else if(pos.font === 'c1'){ out.c1 = true; }                 // MB10A-C1: les posicions (x, y) són les de les bases i els patrons són llesques en z: es veuen a la fitxa del candidat
     else if(pos.font === 'tpe_lliure'){ out.tpe = true; }      // MB10A-B: posicions contínues de `col_locacio` (neudet les mostreja): aquí no se n'inventa cap, es veuen als candidats
   });
   out.punts.forEach(p => { if(p.tipus && !out.ordre.includes(p.tipus)) out.ordre.push(p.tipus); });
   const nTpe = out.tpe ? ' «tpe_lliure»: les posicions són contínues (les mostreja neudet amb `domini.col_locacio`); no es dibuixen aquí, es veuen a la fitxa de cada candidat.' : '';
+  const nC1 = out.c1 ? ' «c1»: la malla de peces (patrons per òrbita) no es dibuixa aquí; es veu a la fitxa de cada candidat (vista lateral de les llesques).' : '';
   out.nota = tongs.length ? (out.exemple ? 'Els tubs són un exemple a l\'atzar; els punts tènues són llocs possibles que no s\'ocupen. Arrossega un punt de «punts» (amb x, y fixos) per moure\'l.'
-    : 'Una combinació per tongada (la primera de cada ventall); els punts tènues són les posicions possibles d\'una malla. Arrossega un punt de «punts» per moure\'l: s\'escriu a x i y.') + nTpe : '';
+    : 'Una combinació per tongada (la primera de cada ventall); els punts tènues són les posicions possibles d\'una malla. Arrossega un punt de «punts» per moure\'l: s\'escriu a x i y.') + nTpe + nC1 : '';
   return out;
 }
 const cRedibuixa = () => { const w = Q('#c-bloc-wrap'); if(w) w.innerHTML = cBlocSvg(); const a = Q('#c-font-avis'); if(a && CP.f) a.innerHTML = cFontAvisHtml(CP.f.domini); };
@@ -2490,6 +2493,7 @@ function cFormHtml(){
   ${d.bloc.forma === 'cilindre' ? `<div class="panel${S.bloc.neudet && S.bloc.neudet.validat ? '' : ' warn'}" data-bloc-neudet><b>${escD(S.bloc.avis_neudet)}</b> — ${escD(S.bloc.nota)}</div>` : ''}
   ${cBlocRetiratsHtml(d.bloc)}
   ${cCossosHtml(d)}
+  ${c1Html(d)}
 
   <h2>Font</h2>
   ${cLab('tipus (neudet: iso o feix)', cSel('domini.font.tipus', S.font.tipus, d.font.tipus, 'str', 'data-s'))}
@@ -2720,6 +2724,9 @@ function cEdita(el, change){
       if(el.value === 'tpe_lliure'){                                // MB10A-B: contínua (cal mostres, que no s'inventen), sense inventari
         delete t.inventari; if(!(t.seleccio && typeof t.seleccio === 'object')) t.seleccio = {};
         for(const k of ['tipus', 'cd', 'eix']) if(t[k] === undefined) t[k] = nou[k];
+      }
+      else if(el.value === 'c1'){                                   // MB10A-C1: sense inventari (les posicions són `domini.c1.bases`); exhaustiu o mostres, un sol tipus, eix z
+        delete t.inventari; for(const k of ['tipus', 'cd', 'eix']) if(t[k] === undefined) t[k] = nou[k];
       }
       else if(el.value === 'dat'){ delete t.tipus; delete t.cd; delete t.eix; delete t.inventari; }
       else if(t.inventari !== undefined){ if(t.eix === undefined) t.eix = nou.eix; cNouInv(t); }      // INV: els llocs nous, sense tipus
@@ -2965,6 +2972,10 @@ function cAccio(act, ds){
     t.inventari.push({nom: cLletra(k), tipus: tub0, quantitat: 1, cd: {fraction: 0}}); cSyncInv(t);
   }
   if(act === 'fontfora'){ if(!cAplicaFontDefecte(CP.f.domini)) cErr('per posar la font a fora calen les mides del bloc: amb forma: cilindre, `radi_cm` i `alzada_cm` escrites (§22: no tenen valor per defecte).'); }   // §19 i §6 E
+  if(act === 'c1b+'){ const c = CP.f.domini.c1; (c.bases = Array.isArray(c.bases) ? c.bases : []).push({}); }       // MB10A-C1: la base nova és buida (cap valor per defecte): neudet diu què hi falta
+  if(act === 'c1b-'){ const c = CP.f.domini.c1; if(Array.isArray(c.bases)) c.bases.splice(+ds.i, 1); }
+  if(act === 'c1o+'){ const b = CP.f.domini.c1.bases[+ds.i]; (b.orbites = Array.isArray(b.orbites) ? b.orbites : []).push({}); }
+  if(act === 'c1o-'){ const b = CP.f.domini.c1.bases[+ds.i]; if(Array.isArray(b.orbites)) b.orbites.splice(+ds.j, 1); }
   if(act === 'cos+')(CP.f.domini.cossos = CP.f.domini.cossos || []).push({});   // §25: la fila nova és buida, cap valor per defecte
   if(act === 'cos-')(CP.f.domini.cossos || []).splice(+ds.i, 1);
   if(act === 'cos-up'){ const cs = CP.f.domini.cossos || [], i = +ds.i; if(i > 0){ [cs[i - 1], cs[i]] = [cs[i], cs[i - 1]]; } }
@@ -4297,6 +4308,73 @@ function kPareto(e, eix, destac){
 // ── CAND-POS (Albert, 30-11): a la pàgina d'un candidat, (1) la llista plegable de posicions numèriques del que es veu i
 // (2) ε(E) i Pareto de l'etapa amb els altres en gris i aquest destacat. Tot són dades de neudet: `geo` (candidat) i
 // `germans` (candidats.csv de l'etapa o del motor); aquí només es pinta. El tros pur es corre amb node al bessó.
+// C1-FORM-BEGIN
+// MB10A-C1 (neudet 55be2999): el formulari de `domini.c1` — la malla 3D de peces. Les posicions (x, y) i els tubs són els d'una base (un finalista de B);
+// C1 només decideix, per a cada òrbita D2, quin dels 16 patrons z-simètrics (7 llesques de 10 cm: 1 = peça PE, 0 = buit/aire) porta. Res no es calcula
+// aquí: les claus, `nz`, els materials i els 16 patrons vénen de `schema.c1` (llegit de neudet) i el que és vàlid ho diu neudet (`violacions_c1_yaml`).
+const c1Llesques = pat => String(pat).split('');
+// Els 16 patrons de referència, dibuixats de costat (k = 6 a dalt, la llesca central k = 3 marcada): només per mostrar què significa cada text.
+function c1PatronsHtml(C){
+  const pats = (C && C.patrons) || [], nz = (C && C.nz) || 7, mid = (nz - 1) / 2, w = 22, h = 12, gx = 18;
+  if(!pats.length) return '';
+  const W = pats.length * (w + gx) + 28, H = nz * h + 22;
+  const cols = pats.map((pt, i) => {
+    const x = 26 + i * (w + gx);
+    const cel = c1Llesques(pt).map((v, k) => `<rect x="${x}" y="${4 + (nz - 1 - k) * h}" width="${w}" height="${h - 1}" rx="1.5" data-c1-pat="${escD(pt)}" data-k="${k}" data-estat="${v === '1' ? 'PE' : 'buit'}"
+      fill="${v === '1' ? 'var(--dest)' : 'var(--bg)'}" stroke="var(--muted)" stroke-width="0.8"${v === '1' ? '' : ' stroke-dasharray="2 2"'}/>`).join('');
+    return cel + `<text x="${x + w / 2}" y="${H - 6}" font-size="8" text-anchor="middle" fill="currentColor">${escD(pt)}</text>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W * 1.5}px" role="img" aria-label="Els 16 patrons z-simètrics de la malla C1" data-c1-patrons>
+    <text x="2" y="${4 + (nz - 1 - mid) * h + h - 3}" font-size="8" fill="currentColor">k=${mid}</text>${cols}</svg>`;
+}
+// Quantes variants dona una base: 16 patrons per òrbita (neudet les enumera totes: «variants_c1»); és aritmètica de presentació, no un recompte.
+const c1NVariants = (b, C) => Array.isArray(b && b.orbites) && b.orbites.length && C ? `${(C.patrons || []).length}^${b.orbites.length}` : '?';
+function c1BaseHtml(i, b, C, d){
+  const p = `domini.c1.bases.${i}`, orbs = Array.isArray(b.orbites) ? b.orbites : [], vars = Object.keys(((d.tpe || {}).variants) || {}).map(v => ({valor: v, text: v}));
+  const tipus = (C.orbites_tipus || []).map(v => ({valor: v, text: v})), rots = [{valor: '', text: '—'}].concat((C.orbites_rot || []).map(v => ({valor: v, text: v + '°'})));
+  const filesO = orbs.map((o, j) => `<div class="row3" data-c1-orbita="${i}.${j}">
+      ${cLab(`òrbita ${j + 1} · tipus`, cSel(`${p}.orbites.${j}.tipus`, [{valor: '', text: '—'}].concat(tipus), o.tipus ?? '', 'ostr', 'data-s'))}
+      ${cLab('x (cm)', cNumIn(`${p}.orbites.${j}.x`, o.x))}${cLab('y (cm)', cNumIn(`${p}.orbites.${j}.y`, o.y))}
+      ${cLab('rotació', cSel(`${p}.orbites.${j}.rot`, rots, o.rot ?? '', 'num', 'data-s'))}
+      <button type="button" class="ghost del" data-act="c1o-" data-i="${i}" data-j="${j}" title="treu aquesta òrbita">× treu</button></div>`).join('');
+  return `<div class="tongada" data-c1-base="${i}"><div class="anell-h"><b>Base ${i + 1}</b>
+      <span class="hint">${orbs.length} òrbita(es) → ${escD(c1NVariants(b, C))} variants (tots els patrons, un per òrbita)</span>
+      <button type="button" class="ghost del" data-act="c1b-" data-i="${i}" title="treu aquesta base">× treu base</button></div>
+    ${cLab('font (d\'on surt la base)', cIn(`${p}.font`, b.font, 'ostr'))}
+    ${cLab('de (finalista de B: etapa, motor, nom, hash)', cIn(`${p}.de`, b.de, 'ostr'))}
+    <div class="row">${cLab('variant de tPE (de domini.tpe.variants)', cSel(`${p}.variant`, [{valor: '', text: '—'}].concat(vars), b.variant ?? '', 'ostr', 'data-s'))}
+      ${cLab('buit entre tubs de la parella (cm)', cNumIn(`${p}.buit_parella_cm`, b.buit_parella_cm, {min: 0}))}</div>
+    ${filesO}
+    <button type="button" class="ghost" data-act="c1o+" data-i="${i}">+ afegeix una òrbita</button></div>`;
+}
+function c1Html(d){
+  const C = (CP.schema || {}).c1, c = d.c1;
+  if(c === undefined || c === null) return '';
+  if(!C) return `<h2>Malla de peces (C1)</h2><div class="panel bad">Aquest yaml porta <code>domini.c1</code> però el neudet de NEUDET_ROOT encara no té la malla de peces (<code>malla_peces.py</code>): actualitza neudet (MB10A-C1, 55be2999 o posterior). El formulari conserva el bloc tal com és.</div>`;
+  const bases = Array.isArray(c.bases) ? c.bases : [];
+  return `<h2>Malla de peces (C1)</h2>
+  <div class="hint">${escD(C.ajuda)} Llegit de neudet <span class="src">${escD(C.fitxer)}:${C.linies.nz}</span> (${C.nz} llesques) i <span class="src">${escD(C.fitxer)}:${C.linies.claus}</span> (claus).</div>
+  ${cLab('font (la teva nota sobre d\'on surten les bases)', cIn('domini.c1.font', c.font, 'ostr'))}
+  <div class="row3">${cLab(`llesques per columna (neudet: ${C.nz})`, cNumIn('domini.c1.nz', c.nz, {min: 1}))}
+    ${cLab('gruix de cada llesca (cm)', cNumIn('domini.c1.dz_cm', c.dz_cm, {min: 0}))}
+    ${cLab('materials (peça | buit)', cRO(c.materials))}</div>
+  <h3>Patrons: una columna de ${C.nz} llesques, de baix (k=0) a dalt (k=${C.nz - 1}); la central és k=${(C.nz - 1) / 2}</h3>
+  <div class="hint">1 = peça (${escD(C.materials[0])}), 0 = buit (${escD(C.materials[1])}). El patró és simètric en z i és el MATEIX per a tots els tPE d'una òrbita D2. A la tongada, «exhaustiu» enumera tots els patrons de totes les òrbites; «mostres» en tria uns quants.</div>
+  ${c1PatronsHtml(C)}
+  <h3>Bases (finalistes de B) i òrbites</h3>
+  ${bases.map((b, i) => c1BaseHtml(i, b && typeof b === 'object' ? b : {}, C, d)).join('')}
+  <div class="row"><button type="button" class="ghost" data-act="c1b+">+ afegeix una base</button></div>`;
+}
+// La tongada `font: c1`: no té camps propis (les posicions són `domini.c1.bases`); mostra què hi ha i què en demana neudet.
+function cC1TongadaHtml(){
+  const d = CP.f.domini || {}, C = (CP.schema || {}).c1, c = d.c1;
+  if(!C) return `<div class="panel bad">La font <code>c1</code> demana un neudet amb la malla de peces (<code>malla_peces.py</code>, MB10A-C1): actualitza neudet.</div>`;
+  const ok = c && typeof c === 'object' && d.tpe !== undefined && d.col_locacio !== undefined, bs = ok && Array.isArray(c.bases) ? c.bases : [];
+  return ok ? `<div class="hint">Les posicions les declara <code>domini.c1.bases</code> (editor de la secció «Domini»): <b>${bs.length}</b> base(s), ${bs.map(b => escD(c1NVariants(b, C))).join(' + ')} variants si són <b>exhaustives</b>; amb «mostres» neudet n'agafa uniformement un nombre fix (cal la llavor). Un sol tipus de tub i eix z (<span class="src">${escD(C.linies.ctx)}</span>); sense inventari.</div>`
+    : `<div class="panel bad">La font <code>c1</code> demana <code>domini.c1</code>, <code>domini.tpe</code> i <code>domini.col_locacio</code> al yaml (neudet <span class="src">${escD(C.linies.ctx)}</span>, <span class="src">${escD(C.linies.fitxa)}</span>).</div>`;
+}
+// C1-FORM-END
+
 // CAND-POS-BEGIN
 // Només es mostra: arrodonit a 1e-4 (el soroll de coma flotant 3.7e-16 / 20.220000000000002 no ajuda a construir res); res no es recalcula.
 const cpNum = v => typeof v === 'number' ? (Math.abs(v) < 1e-9 ? '0' : String(Number(v.toFixed(4)))) : String(v);
@@ -4338,6 +4416,48 @@ function cpPosicions(geo){
     (cos.length ? '<h3>Cossos</h3>' + cpTaula(['#', 'nom', 'material', 'forma', 'posició i mides'], cosF) : '') +
     (tpe.length ? '<h3>tPE (petjada en planta)</h3>' + cpTaula(['#', 'centre x', 'centre y', 'rot (°)', 'amplada', 'alçada'], tpe.map((q, i) => [i + 1, f(q.centre[0]), f(q.centre[1]), f(q.rot), f(q.w), f(q.h)])) : '') +
     '</details>';
+}
+// MB10A-C1 (neudet 30-11): la vista lateral de les llesques d'un candidat de la malla C1 — una COLUMNA per tPE, 7 llesques en z creixent
+// (a dalt la k = 6; el centre és la k = 3), peça (PE) o buit (Air). Tot ve de neudet: `params.c1.patrons` (òrbita → text de 7 caràcters
+// «1101011», 1 = peça, 0 = buit), `params.c1.tpe_orbita` (`t00`… → òrbita; la posició és l'ordre de `params.tpe`) i les petjades `geo.tpe`.
+// Res no es calcula: si falta una dada, es diu quina (mai s'inventa un patró).
+function cpC1Llesques(geo){
+  const c1 = geo && geo.params && geo.params.c1;
+  if(!c1) return '';
+  const tpe = geo.tpe || [], pat = c1.patrons || {}, orb = c1.tpe_orbita || {};
+  const avisos = (c1.avisos || []).map(a => `<div class="panel warn">${escD(a)}</div>`).join('');
+  const cols = tpe.map((q, j) => {
+    const id = 't' + String(j).padStart(2, '0'), o = orb[id], p = o === undefined ? undefined : pat[String(o)];
+    return {j, id, o, p, q};
+  });
+  const falta = cols.filter(c => typeof c.p !== 'string' || !/^[01]+$/.test(c.p));
+  if(!cols.length || falta.length)
+    return `<details class="fold" open data-c1-lat><summary>Llesques de la malla C1</summary><div class="panel bad">El candidat porta <code>params.c1</code> però no se'n pot dibuixar la vista lateral: ${!cols.length ? 'no hi ha petjades tPE (<code>params.tpe</code>)' : 'falta l\'òrbita o el patró de ' + falta.map(c => 'tPE ' + (c.j + 1) + ' (' + c.id + ')').join(', ') + ' a <code>params.c1.tpe_orbita</code> / <code>patrons</code>'}.</div></details>`;
+  const nz = Math.max(...cols.map(c => c.p.length)), cw = 54, ch = 26, gap = 10, ml = 64, mt = 28, mb = 62;
+  const W = ml + cols.length * (cw + gap), H = mt + nz * ch + mb;
+  const PE = 'var(--dest)', BUIT = 'var(--bg)';
+  let sv = `<text x="${ml - 10}" y="14" text-anchor="end" class="ax2" style="font-size:12px;font-weight:600">z ↑</text>`;
+  for(let k = 0; k < nz; k++){
+    const y = mt + (nz - 1 - k) * ch;
+    sv += `<text x="${ml - 10}" y="${y + ch / 2 + 4}" text-anchor="end" class="ax" style="font-size:12px">k = ${k}${k === (nz - 1) / 2 ? ' · centre' : ''}</text>`;
+  }
+  cols.forEach((c, i) => {
+    const x = ml + i * (cw + gap);
+    for(let k = 0; k < nz; k++){
+      const peca = c.p[k] === '1', y = mt + (nz - 1 - k) * ch;
+      sv += `<rect data-c1-cel="${k}" data-c1-col="${c.j + 1}" data-estat="${peca ? 'PE' : 'buit'}" x="${x}" y="${y}" width="${cw}" height="${ch}" style="fill:${peca ? PE : BUIT};fill-opacity:${peca ? .55 : 1};stroke:var(--ink);stroke-width:1${peca ? '' : ';stroke-dasharray:3 3'}"><title>tPE ${c.j + 1} · llesca k = ${k} · ${peca ? 'peça (PE)' : 'buit (aire)'}</title></rect>`;
+    }
+    sv += `<text x="${x + cw / 2}" y="${mt + nz * ch + 16}" text-anchor="middle" class="ax" style="font-size:12px;font-weight:600">tPE ${c.j + 1}</text>` +
+      `<text x="${x + cw / 2}" y="${mt + nz * ch + 31}" text-anchor="middle" class="ax" style="font-size:11px">òrbita ${escD(c.o)}</text>` +
+      `<text x="${x + cw / 2}" y="${mt + nz * ch + 46}" text-anchor="middle" class="ax" style="font-size:11px;font-family:monospace">${escD(c.p)}</text>`;
+  });
+  const orbs = (c1.orbites || Object.keys(pat)).map(o => `òrbita ${escD(o)}: <code>${escD(pat[String(o)] ?? '?')}</code>`).join(' · ');
+  const buits = c1.n_buits !== undefined ? `${escD(c1.n_buits)} cel·les buides` : 'cel·les buides: neudet no ho diu';
+  return `<details class="fold" open data-c1-lat><summary>Llesques de la malla C1 <span class="hint">(${cols.length} tPE · ${nz} llesques per columna · ${buits})</span></summary>` +
+    avisos + `<div class="svgbox"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="vista lateral de les llesques presents i buides de cada tPE" data-c1-svg>${sv}</svg></div>` +
+    `<div class="legend" data-c1-llegenda><span class="leg"><i style="background:${PE};opacity:.55"></i>peça (PE)</span><span class="leg"><i style="background:var(--bg);border:1px dashed var(--ink)"></i>buit (aire)</span></div>` +
+    `<div class="hint">El mateix patró a tots els tPE d'una òrbita D2 (${orbs}). Text en z creixent: 1 = peça, 0 = buit; la llesca central és la k = ${(nz - 1) / 2}. ` +
+    `Candidat sobre la base <code>${escD(String(c1.base_hash || '?').slice(0, 12))}</code>. Els cossos d'aire que toquen un tub hi tenen el forat del tub fet (l'escenari de neudet).</div></details>`;
 }
 // ε(E) de l'etapa: tots els candidats en gris (la frontera de Pareto, més fosca) i el de la pàgina, gruixut i taronja amb la seva σ.
 // Els PUNTS són les energies realment calculades (les d'`energies_MeV` de neudet); les línies només les uneixen, no són una interpolació calculada.
@@ -4865,7 +4985,7 @@ async function dDibuixaGeometria(geo){
   Q('#d-xz').innerHTML = cBlocLateral('d-g-xz', 'xz', V, D, G, d);
   Q('#d-yz').innerHTML = cBlocLateral('d-g-yz', 'yz', V, D, G, d);
   Q('#d-3d').innerHTML = v3dHtml('d-3d-svg', cEscena(V, G, d));
-  Q('#d-pos').innerHTML = cpPosicions(geo);
+  Q('#d-pos').innerHTML = cpC1Llesques(geo) + cpPosicions(geo);
   const cosLeg = cCossosEscena(d, S).map((c, idx) => `<span class="leg"><i style="background:${c.color}"></i>#${idx + 1} ${escD(c.nom)} <span class="hint">${escD(c.material)} · ${escD(c.forma)}</span></span>`).join('');
   if(cosLeg) Q('#d-nota').innerHTML += `<div class="legend" data-cossos-llegenda>${cosLeg}</div>`;
   Q('#d-nota').innerHTML += (G ? `<div class="legend" data-g10-llegenda>${g10Llegenda(G)}</div>` : '') + g10Avis(G);

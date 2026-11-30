@@ -129,7 +129,7 @@ def test_composicio_amb_tongades_es_rebutjada_com_a_neudet():
 
 
 def test_de_ha_de_ser_una_etapa_de_xarxa_i_la_linia_de_neudet_es_la_real():
-    """`campanya.py:548` (neudet): `de` no pot ser una altra composició. La UI ho diu abans de desar."""
+    """`campanya.py` (neudet): `de` no pot ser una altra composició. La UI ho diu abans de desar."""
     f = _form()
     f["etapes"]["C2"] = {"composicio": dict(EXEMPLE["composicio"], de="C1")}
     ui = [x for x in CF._errors(f) if "composicio.de" in x]

@@ -255,3 +255,24 @@ aquesta és una **pestanya de dalt a part** per consultar l'inventari físic del
 - **Bessó**: `tests/test_inventari_tubs_ui.py`, amb el JSON real de neudet (files i textos `interpretat` idèntics, resum que quadra
   amb la llista, cada tub del catàleg amb la fitxa resolta o amb el motiu escrit, els 403, i els recomptes dels filtres i les marques calculats a Python i mirats
   amb node sobre les funcions de la pàgina, que és com es comprova també que cada tub amb fitxa enllaça i cada tub sense la té escrita).
+
+
+## Malla 3D de peces: `domini.c1` i la font `c1` (MB10A-C1, coordinador 2026-11-30; neudet 55be2999)
+
+La UI no calcula res: les claus, `nz`, els materials i els 16 patrons surten de `neudet.disseny.malla_peces` (`schema().c1`), i el que és
+vàlid ho diu `violacions_c1_yaml`. Sense un neudet amb `malla_peces.py`, `schema().c1` és `None`, el formulari ho diu (cal 55be2999 o
+posterior) i les campanyes sense `domini.c1` van com abans.
+
+- **Model**: una columna de tPE té 7 llesques de 10 cm (`nz`, `dz_cm`); cada cel·la és peça (`PE`) o buida (`Air`). El patró és de
+  **4 decisions** (centre, ±1, ±2, ±3) → **16 patrons z-simètrics** (`1101011`: 1 = peça, 0 = buit, centre k=3). **El mateix patró s'aplica a
+  tota una òrbita D2**, de manera que les variants són 16^òrbites.
+- **Formulari («Domini»)**: `domini.c1` editable: `font`, `nz`, `dz_cm`, `materials`, i per cada base `font`, `de`, `variant` (de
+  `domini.tpe.variants`), `buit_parella_cm` i les òrbites (`tipus` g|x|y, `x`, `y`, `rot` 0|90). Afegeix/treu bases i òrbites; es mostra la
+  graella dels 16 patrons (`data-c1-pat`) amb la llesca central marcada. Les claus que la UI no coneix es conserven i es marquen «clau no editable».
+- **Tongada `c1`**: `posicions: {font: c1}`, un sol `tipus`, eix z, sense inventari (les posicions són les `bases`); demana `domini.tpe`,
+  `domini.col_locacio`, `domini.c1` i `bloc.densitat_gcm3`. Cada missatge porta la línia de neudet (`generadors.py:1126/1136/1138`, `fitxa.py:528`).
+- **Recompte**: `campanya_check.compta` passa `cossos` (filtrats com a `campanya.py:683-684`) i `c1` al context; el recompte és el de neudet (mb10a_03: 600 de 8448).
+- **Fitxa del candidat**: a «Posicions» hi ha la **vista lateral** amb les 7 llesques de cada tPE (presents/buides, `data-estat="PE|buit"`) i el
+  nombre de buits (`params.c1.n_buits`), abans de la vista de dalt.
+- **Bessó**: `tests/test_c1_ui.py` amb `mb10a_03` (0 errors, desat idèntic, cada mutació rebutjada amb el missatge de neudet, línies reals,
+  `n_buits` = zeros dels patrons, JS amb node). Es salta sense `malla_peces.py`.

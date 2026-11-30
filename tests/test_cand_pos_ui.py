@@ -208,7 +208,7 @@ def test_cpGrafics_junta_els_dos_i_explica_el_que_falta():
 
 
 def test_el_markup_de_la_pagina_i_de_la_targeta():
-    assert '<div id="d-pos"></div>' in INDEX and "Q('#d-pos').innerHTML = cpPosicions(geo)" in INDEX
+    assert '<div id="d-pos"></div>' in INDEX and "Q('#d-pos').innerHTML = cpC1Llesques(geo) + cpPosicions(geo)" in INDEX
     assert "${ok ? rGrafics(e) : ''}" in INDEX and "KC.v && KC.v.id === de && KC.v.pareto" in INDEX
     assert "--dest:#d9480f" in INDEX
 
