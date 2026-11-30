@@ -416,6 +416,7 @@ background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:4px;
       <h3>Tubs</h3>
       <div class="tblwrap" id="d-taula"></div>
     </div>
+    <div id="d-espectro"></div>
 
     <div id="d-edit" hidden>
       <h2>Anells</h2>
@@ -4843,6 +4844,53 @@ async function nzSolt(){
   nzVeu();
   return rLoad();
 }
+// ESPECTRO-UI (neudet, contracte §30 `espectro`): l'apartat «Espectrometria» del full d'un candidat. Tot ve de neudet (`espectro.json`,
+// `informe.md` i un PNG per espectre, llistats al manifest); res no es recalcula: només es presenta amb 4 xifres significatives, com l'informe.
+// Sense la clau `espectro` (o cap entrada d'aquest hash) l'apartat no surt, sense error.
+// ESPECTRO-UI-BEGIN
+const esNum = v => v === null || v === undefined ? '—' : typeof v === 'number' ? String(Number(v.toPrecision(4))) : String(v);
+function esHtml(r){
+  const url = rel => `/api/campanya/fitxer?id=${kEnc(r.id)}&rel=${kEnc(rel)}`;
+  return (r.entrades || []).map(x => {
+    const d = x.dades || {}, g = d.grups || {}, M = d.metode || {}, R = d.R || {};
+    const defs = (g.definicio || []).map((q, i) => [`g${i + 1}`, `${esNum(q[0])} – ${esNum(q[1])}`]);
+    const fig = nom => (x.figures || []).find(p => p.split('/').pop().replace(/\.[^.]+$/, '') === nom);
+    const spec = Object.keys(d.espectres || {}).map(nom => {
+      const e = d.espectres[nom], cs = e.casos || {};
+      const files = Object.keys(cs).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))).flatMap(k => {
+        const c = cs[k], st = c.stats || {};
+        return defs.map(([gn, gi], i) => [esNum(Number(k.slice(1))), `${gn} (${gi})`, esNum((c.A || [])[i]), esNum((st.mitjana || [])[i]),
+          esNum((st.sigma_rep || [])[i]), esNum((st.sigma_fisher || [])[i]), st.biaix_pct && st.biaix_pct[i] !== null && st.biaix_pct[i] !== undefined ? esNum(st.biaix_pct[i]) : '—']);
+      });
+      const fr = (e.fraccions || []).map((v, i) => `g${i + 1} = ${esNum(v)}`).join(' · '), cu = e.cues || {};
+      return `<h3>${escD(nom)}</h3><div class="hint">fraccions: ${escD(fr)} · cues (fora del rang desplegat): baixa ${esNum(cu.baixa)}, alta ${esNum(cu.alta)}</div>` +
+        (fig(nom) ? `<a href="${url(fig(nom))}" target="_blank"><img data-espectro-figura="${escD(nom)}" src="${url(fig(nom))}" alt="${escD(nom)}" style="max-width:100%;height:auto;margin:6px 0"></a>` : '') +
+        cpTaula(['N font', 'grup (MeV)', 'A', 'mitjana', 'σ rèpliques', 'σ Fisher', 'biaix %'], files);
+    }).join('');
+    return `<details class="fold" data-espectro="${escD(x.hash)}"><summary>Espectrometria <span class="hint">(etapa ${escD(x.etapa)} · grups ${escD(g.clau)} · ${escD(M.metode)} · ${escD(d.n_rep)} rèpliques per cas)</span></summary>` +
+      `<div class="panel warn" data-espectro-estat><b>Estat del candidat (neudet):</b> ${escD(x.estat_candidat === undefined || x.estat_candidat === null ? 'neudet no en diu res' : x.estat_candidat)}` +
+      ` · <span class="tag ${x.citable ? 't-ok' : 't-nt'}">${x.citable ? 'citable' : 'no citable'}</span></div>` +
+      `<p class="hint">Informe: <a href="${url(x.informe)}" target="_blank">informe.md</a> · dades: <a href="${url(x.espectro_json)}" target="_blank">espectro.json</a> ${x.meta ? `· <a href="${url(x.meta)}" target="_blank">meta.json</a>` : ''}` +
+      ` · versió ${escD(d.versio)} · llavor base ${escD(d.llavor_base)}</p>` +
+      '<h3>Grups declarats</h3>' + cpTaula(['grup', 'MeV'], defs) + (g.declaracio ? `<p class="hint">${escD(g.declaracio)}</p>` : '') +
+      (d.unitats ? `<p class="hint"><b>Unitats:</b> ${escD(d.unitats)}</p>` : '') +
+      (M.pesos ? `<p class="hint"><b>Pesos del mètode:</b> ${escD(M.pesos)}</p>` : '') +
+      (R.cond !== undefined ? `<p class="hint">condició de R: ${esNum(R.cond)} (màxim ${esNum(R.cond_max)})</p>` : '') +
+      spec + '</details>';
+  }).join('');
+}
+async function dEspectro(c){
+  const box = Q('#d-espectro');
+  box.innerHTML = '';
+  if(!c.de || !c.hash) return;
+  try{
+    const r = await api(`/api/campanya/espectro?id=${kEnc(c.de)}&hash=${kEnc(c.hash)}`);
+    if(NZ.dis && NZ.dis.hash === c.hash) box.innerHTML = esHtml(r);
+  } catch(e){
+    if(NZ.dis && NZ.dis.hash === c.hash) box.innerHTML = `<div class="panel bad" data-espectro-error>Espectrometria: ${escD(e.message)}</div>`;
+  }
+}
+// ESPECTRO-UI-END
 // Nivell 2: el full d'un candidat. `c`: {hash, nom, de (campanya per a «Tanteja» i les energies), dat_text?, json_text?}.
 // Amb el .dat (el de la comprovació, o el de `export/` d'aquell hash) hi ha visor i inputs; sense ell, només resultats.
 async function nzObreCandidat(c){
@@ -4850,6 +4898,7 @@ async function nzObreCandidat(c){
   NZ.dis = {hash: c.hash, nom: c.nom, editat: false, de: c.de || null, volta};
   DS.cur = null; DS.orig = null;
   nzVeu();
+  dEspectro(c);                                                  // ESPECTRO-UI: en paral·lel, no bloqueja el visor
   await dInit();
   const vigent = () => NZ.dis && NZ.dis.hash === c.hash;
   if(c.dat_text) await dCarrega({dat_text: c.dat_text, json_text: c.json_text || null});
@@ -4990,7 +5039,7 @@ async function dCarrega(body){
 function dBuit(){
   DS.cur = null; DS.orig = null;
   Q('#d-status').innerHTML = '<span class="note">Tria un disseny per defecte, carrega’n un de fitxers o demana’n un en text.</span>';
-  ['#d-nota', '#d-viol', '#d-avisos', '#d-taula', '#d-xy', '#d-xz', '#d-yz', '#d-pos', '#c-o-xy', '#c-a-xy'].forEach(s => Q(s).innerHTML = '');
+  ['#d-nota', '#d-viol', '#d-avisos', '#d-taula', '#d-xy', '#d-xz', '#d-yz', '#d-pos', '#d-espectro', '#c-o-xy', '#c-a-xy'].forEach(s => Q(s).innerHTML = '');
   Q('#d-compare').hidden = true; Q('#d-fixnote').textContent = '';
   dVisibilitat();
 }

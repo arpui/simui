@@ -514,6 +514,13 @@ def campanya_candidat(id_: str, hash_: str, etapa: Optional[str] = None) -> Dict
     return CC.dat_de_candidat(CV.dir_de(id_), hash_, etapa)
 
 
+def campanya_espectro(id_: str, hash_: str) -> Dict[str, Any]:
+    """ESPECTRO-UI (contracte §30): l'espectrometria del candidat `hash_` de la campanya `id_` (`etapes/<E>/espectro/<hash>/`, de neudet).
+    Sense la clau `espectro` al manifest, `entrades` és buida i no hi ha error. Només lectura."""
+    from . import campanya_espectro as ESP
+    return ESP.de_candidat(CV.dir_de(id_), hash_)
+
+
 def campanya_fitxer(id_: str, rel: str) -> Path:
     """El fitxer `rel` de la campanya `id_` (o un report que llista el manifest). Un id que no és cap campanya és
     un 403: no hi ha res a servir fora de `disseny/campanyes/`."""
