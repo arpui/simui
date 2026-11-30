@@ -161,11 +161,11 @@ def test_kPortes_i_cPintaCert_mostren_coherencia_fum_cota_aire_i_material_no_tra
     escD = next(l for l in INDEX.splitlines() if l.startswith("const escD"))
     src_p = INDEX.split("// PORTES-DEF-BEGIN")[1].split("\n", 1)[1].split("// PORTES-DEF-END")[0]
 
-    # 1. Cas real mb10a_01 (no feta, cota_aire, coherencia_motors)
+    # 1. Cas real mb10a_01 (fum tal com la diu neudet —OK des del 29-11—, cota_aire, coherencia_motors)
     h1 = json.loads(subprocess.run(
         ["node", "-e", escD + "\n" + src_p + "\nconsole.log(JSON.stringify(kPortes(" + json.dumps(cert) + ")));"],
         capture_output=True, text=True, check=True).stdout)
-    assert 'data-fum="no feta"' in h1
+    assert f'data-fum="{cert["fum"]["estat"]}"' in h1 and cert["fum"]["estat"] != "feta"
     assert 'data-cota-aire' in h1 and "0.00120479" in h1
     assert 'data-coherencia-cossos' in h1 and "forat_quadrat: Air" in h1 and "barra_19: SST_PC" in h1
 

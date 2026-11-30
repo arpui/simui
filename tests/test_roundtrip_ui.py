@@ -407,6 +407,12 @@ def test_la_vista_passa_sentit_i_forat_tal_com_els_escriu_neudet():
     assert '("sentit", "forat", "eix")' in src
 
 
+def _amb_claus_retirades(y) -> bool:
+    """`domini.bloc.reflectors`/`barres`: claus retirades per UNIF-XARXA (tot va a `domini.cossos`)."""
+    b = ((y or {}).get("domini") or {}).get("bloc") if isinstance(y, dict) else None
+    return isinstance(b, dict) and any(k in b for k in ("reflectors", "barres"))
+
+
 def _campanyes_desables():
     """Les campanyes de neudet que `desa_proposta` pot tornar a escriure (estat proposta/interpretada/confirmada/aturada):
     la primera de cada estat, més `mb10a_01` (la que Albert edita) i `mb_01` (l'arrel). Certificar costa ~25 s cadascuna."""
@@ -418,6 +424,8 @@ def _campanyes_desables():
         except _y.YAMLError:
             continue
         e = y.get("estat") if isinstance(y, dict) else None
+        if _amb_claus_retirades(y):      # llegades de neudet: vegeu test_una_campanya_amb_claus_retirades_no_es_desa
+            continue
         if e in ("proposta", "interpretada", "confirmada", "aturada") and (
                 e not in vistos or f.parent.name in ("mb10a_01", "mb_01")):
             vistos.add(e)
@@ -440,6 +448,26 @@ def test_desa_proposta_sense_tocar_res_no_canvia_el_campanya_yaml(tmp_path, id_)
     r = CD.desa_proposta(form, root=tmp_path)
     assert (d / "campanya.yaml").read_bytes() == p.read_bytes()
     assert r["sense_canvis"] is True
+
+
+def test_una_campanya_amb_claus_retirades_no_es_desa_i_diu_per_que(tmp_path):
+    """Divergència escrita (30-11): neudet conserva campanyes antigues (p. ex. `mb10a_barres_amb`) amb `domini.bloc.reflectors`
+    i `barres`, retirades per UNIF-XARXA. La UI no les migra ni les desa en silenci: `desa_proposta` les rebutja amb el
+    missatge de neudet (declara-ho a `domini.cossos`). Si neudet les migra, aquest test no troba res a comprovar i es tanca."""
+    import yaml as _y
+    from simui import campanya_desa as CD
+    llegades = [f for f in sorted((_neudet() / "disseny" / "campanyes").glob("*/campanya.yaml"))
+                if _amb_claus_retirades(_y.safe_load(f.read_text(encoding="utf-8")))]
+    for f in llegades:
+        d = tmp_path / f.parent.name
+        d.mkdir()
+        (d / "campanya.yaml").write_bytes(f.read_bytes())
+        form = CF.de_fitxer(d / "campanya.yaml", marca=True)
+        form["id"] = f.parent.name
+        with pytest.raises(CD.DesaError) as e:
+            CD.desa_proposta(form, root=tmp_path)
+        assert "clau retirada" in str(e.value) and "domini.cossos" in str(e.value)
+        assert (d / "campanya.yaml").read_bytes() == f.read_bytes()
 
 
 def test_desa_amb_un_canvi_torna_la_interpretada_a_proposta_i_sense_canvis_no(tmp_path):

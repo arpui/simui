@@ -83,9 +83,10 @@ def test_kPortes_sobre_el_comprova_real(camp):
     d, doc = _real(camp)
     cert = V._certificacio(d, "comprova.json")
     h = _js("kPortes(C)", cert)
-    # la prova de fum, tal com la diu neudet (mai «feta» si no ho és)
-    assert f'data-fum="{doc["fum"]["estat"]}"' in h and doc["fum"]["estat"] != "feta" and "no feta" in h
-    assert "panel ok\" data-fum" not in h
+    # la prova de fum, tal com la diu neudet (30-11: feta i OK a mb10a_01/02; mai «feta» si neudet diu «no feta»)
+    fum = doc["fum"]
+    assert f'data-fum="{fum["estat"]}"' in h and fum["estat"] != "feta" and _esc(fum["text"]) in h
+    assert ("panel ok\" data-fum" in h) == (fum["estat"] == "OK")
     # UNIF-XARXA: coherència per llista de cossos + cota quantitativa de l'aire + avisos literals
     assert doc["coherencia_motors"]["no_declarades"] == [] and "data-no-declarades" not in h
     assert "data-coherencia-cossos" in h
@@ -93,7 +94,7 @@ def test_kPortes_sobre_el_comprova_real(camp):
         assert motor in h and _esc(f"({len(llista)} cossos)") in h
     assert "data-cota-aire" in h and _esc(doc["cota_aire"]["en_paraules"]) in h
     # avisos per motor i per tema, literals
-    for m in doc["motors"]:
+    for m in doc.get("motors") or []:      # un sol motor (mb10a_02): neudet no escriu `motors`
         assert _esc(m["text"]) in h
     assert "data-avisos-tema" in h
 

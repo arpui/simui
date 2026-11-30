@@ -1949,10 +1949,20 @@ function cBlocLateral(id, pla, V0, D0, G, d0){
   const cosos = cCossosEscena(d).map((c, i) => { const s = cCosPlan(c, h, sw, D.k); return s ? `<g data-cos="${i}" data-cos-nom="${escD(c.nom)}" data-cos-mat="${escD(c.material)}" style="cursor:grab">${s}</g>` : ''; }).join('');
   const cotes = cCota(-hh, hz + D.mc * 0.45, hh, hz + D.mc * 0.45, `${cG(2 * hh)} cm`, D, false) + cCota(hh + D.mc * 0.45, -hz, hh + D.mc * 0.45, hz, `${cG(2 * hz)} cm`, D, true);
   const g = g10Vista(G, pla, D, m);                                                                         // DIBUIX: reflectors i barres
+  // PARELLES: l'espai entre els dos tubs de cada parella (mateix x, y; sentit +1 / −1), acotat entre els extrems interiors amb les z de neudet;
+  // el número és el buit DECLARAT als params del candidat (V.buit, mai calculat de les z). Una cota per posició (h) de la lateral.
+  const cotaBuit = (() => { if(V.buit === undefined) return ''; const fets = [], usats = new Set(); let out = '';
+    V.punts.forEach((p, i) => { if(p.sentit === -1 || p.eix !== 'z' || usats.has(i)) return;
+      const j = V.punts.findIndex((u, jj) => u.sentit === -1 && u.eix === 'z' && !usats.has(jj) && Math.abs(u.x - p.x) < 1e-6 && Math.abs(u.y - p.y) < 1e-6);
+      if(j < 0) return; usats.add(i); usats.add(j);
+      const a = cTubsPunt(p)[0], b = cTubsPunt(V.punts[j])[0], c = p[h]; if(fets.includes(c)) return; fets.push(c);
+      const xc = c + a.R + D.mc * 0.12, zIn = b.z + b.zhi, zSu = a.z + a.zlo;
+      out += `<g data-cota-buit="${i + 1}-${j + 1}" stroke="#0f766e" fill="#0f766e" font-size="${D.fs}" pointer-events="none">${cCota(xc, -zIn, xc, -zSu, V.buit.length ? `buit ${escD(V.buit.join(', '))} cm` : '', D, true).replace('stroke="#555"', 'stroke="#0f766e"').replace('fill="#444"', 'fill="#0f766e"')}</g>`; });
+    return out; })();
   const sense = V.punts.some(p => !dim(p).real) ? ' Un tub sense mides al catàleg es dibuixa orientatiu.' : '';
   const cosNoms = cCossosEscena(d).filter(c => c.nom).map(c => `${escD(c.nom)} (${escD(c.material || 'sense material')}, ${escD(c.forma || 'sense forma')})`).join(' · ');
   return `<svg id="${id}" viewBox="${-W} ${-H} ${2 * W} ${2 * H}" class="blocl${CP.movFont ? ' mou' : ''}" style="width:${Math.round(2 * W * D.k)}px;max-width:100%;height:auto" aria-label="vista lateral ${pla}">
-    <rect x="${-hh}" y="${-hz}" width="${2 * hh}" height="${2 * hz}" fill="#f4f4f4" stroke="#4d4d4d" stroke-width="${sw}"/>${forat}${g.plaques}${g.barres}${cosos}${tubs}${font}${g.davant}${cotes}</svg>
+    <rect x="${-hh}" y="${-hz}" width="${2 * hh}" height="${2 * hz}" fill="#f4f4f4" stroke="#4d4d4d" stroke-width="${sw}"/>${forat}${g.plaques}${g.barres}${cosos}${tubs}${font}${g.davant}${cotes}${cotaBuit}</svg>
     <div class="hint">Lateral (${h}, z), a escala: cada tub sencer (clar: el que ha de cabre) i amb el gas actiu (fosc); font en vermell. Arrossega un tub o un cos: s'escriuen (${h}, z).${sense}${cosNoms ? ' Cossos en ordre de prioritat (' + cCossosEscena(d).length + '): ' + cosNoms + '.' : ''}</div>`;
 }
 function cBlocXY(id = 'c-bloc', V0, D0, G, d0){
@@ -3321,6 +3331,8 @@ async function kCarrega(id){
   document.getElementById('k-out').innerHTML = '<div class="hint">Llegint la campanya de neudet…</div>';
   const v = await api('/api/campanya/vista?id=' + kEnc(id));
   if(seq !== KC.seq) return;
+  if(!CP.schema) CP.schema = await api('/api/campanya/schema');      // la clau del buit de parella (buit_parella_cm) la diu neudet
+  if(seq !== KC.seq) return;
   KC.v = v;
   kPinta();
 }
@@ -3720,13 +3732,23 @@ function kG4Resum(v){
 // la dóna `schema.parella.clau`, llegida de neudet), sense repetits. Sense clau no es llegeix res.
 function kBuitParella(params, clau){
   const out = [];
-  if(clau && params && typeof params === 'object') Object.keys(params).forEach(k => {
-    const a = params[k];
-    if(a && typeof a === 'object' && a.parella && a[clau] !== undefined && a[clau] !== null){
-      const x = String(a[clau]); if(!out.includes(x)) out.push(x);
-    }
-  });
+  if(clau && params && typeof params === 'object'){
+    // mb10a_02: neudet declara el buit a nivell superior dels params (escalar), no a cada anell
+    const top = params[clau];
+    if(top !== undefined && top !== null && typeof top !== 'object'){ const x = String(top); if(!out.includes(x)) out.push(x); }
+    Object.keys(params).forEach(k => {
+      const a = params[k];
+      if(a && typeof a === 'object' && !Array.isArray(a) && a.parella && a[clau] !== undefined && a[clau] !== null){
+        const x = String(a[clau]); if(!out.includes(x)) out.push(x);
+      }
+    });
+  }
   return out;
+}
+// El buit declarat per neudet per al candidat de nom `nom`, llegit dels `per_candidat[].params` de la campanya oberta (mai calculat).
+function kBuitDeclarat(nom, hash){
+  return [].concat(...((KC.v && KC.v.etapes) || []).map(et => [].concat(...((et.motors || []).map(m => m.per_candidat || [])))))
+    .filter(c => c && (c.nom === nom || (hash && c.hash === hash))).flatMap(c => kBuitParella(c.params, cClauParella()));
 }
 function kParamsCandidats(v, clau){
   const pc = (v && Array.isArray(v.per_candidat)) ? v.per_candidat : [];
@@ -3736,8 +3758,11 @@ function kParamsCandidats(v, clau){
   files.forEach(c => Object.keys(c.params).forEach(k => { if(!claus.includes(k)) claus.push(k); }));
   // `params` pot ser escalar (`moderator_density: 0.95`) o geometria anidada (`a0: {r, n, phi, …}`):
   // el dict es pinta com `clau=valor` llegible, mai JSON cru.
-  const f = x => (x === null || x === undefined || x === '') ? '—'
-    : (typeof x === 'object') ? escD(Object.keys(x).map(k => k + '=' + String(x[k])).join(' ')) : escD(String(x));
+  // llistes de dicts (`orbites`, `tpe` de mb10a_02) i parells [x, y]: llegibles, mai «[object Object]»
+  const pl = x => (x === null || x === undefined) ? '—'
+    : Array.isArray(x) ? (x.every(y => typeof y !== 'object' || y === null) ? '(' + x.map(pl).join(', ') + ')' : x.map(y => (typeof y === 'object' && y !== null && !Array.isArray(y) ? '{' + pl(y) + '}' : pl(y))).join('; '))
+    : (typeof x === 'object') ? Object.keys(x).map(k => k + '=' + pl(x[k])).join(' ') : String(x);
+  const f = x => (x === null || x === undefined || x === '') ? '—' : escD(pl(x));
   // MB01-PARELLES: el buit de parella és a cada anell `a<k>` dels params de neudet (només el llegim; la UI no el calcula).
   const sepDe = c => kBuitParella(c.params, clau);
   const teSep = files.some(c => sepDe(c).length);
@@ -4402,7 +4427,8 @@ async function nzFull(camp, hash){
   if(!KC.lista.some(c => c.id === camp))
     throw new Error(`la campanya ${camp} no és a la llista de neudet (disseny/campanyes/)`);
   await nzCampanya(camp);
-  const cand = ((KC.v && KC.v.etapes) || []).flatMap(x => x.candidats || []).find(c => c.hash === hash);
+  // etapes multi-motor: els candidats són a cada `motors[]`, no a l'arrel de l'etapa
+  const cand = ((KC.v && KC.v.etapes) || []).flatMap(x => [...(x.candidats || []), ...(x.motors || []).flatMap(m => m.candidats || [])]).find(c => c.hash === hash);
   return nzObreCandidat({hash, nom: cand ? cand.nom : hash, de: camp});
 }
 // La llista es torna a llegir en cada visita: una proposta desada des del formulari hi ha d'aparèixer.
@@ -4685,6 +4711,7 @@ async function dDibuixaGeometria(geo){
   const d = {bloc: {forma: b.forma, mides_cm: b.mides_cm, radi_cm: b.radi_cm, alzada_cm: b.alzada_cm, forat: b.forat}, font: {tipus: 'feix'}, cossos: geo.cossos || []};
   const V = {punts: tubs.map((t, i) => ({x: t.x, y: t.y, z: t.z || 0, eix: t.eix || 'z', tipus: t.tipus, sentit: t.sentit, num: i + 1})),
              cercles: [], ordre: [...new Set(tubs.map(t => t.tipus))], exemple: false, nota: ''};
+  if(tubs.some(t => t.sentit === -1)) V.buit = kBuitDeclarat(NZ.dis && NZ.dis.nom, NZ.dis && NZ.dis.hash);      // parelles: la cota del buit a les laterals
   const G = g10Escena(geo, g10Ordre()), D = cVistaDims(V, G, d);
   Q('#d-xy').innerHTML = cBlocXY('d-g-xy', V, D, G, d);
   Q('#d-xz').innerHTML = cBlocLateral('d-g-xz', 'xz', V, D, G, d);
@@ -4949,8 +4976,7 @@ function rLateralZ(e){
   const z0 = Math.min(...zs) - 1, z1 = Math.max(...zs) + 1;
   // COTA del buit: entre els extrems interiors dels dos cossos d'una parella (mateix x, y; sentit +1 / −1), amb les z que neudet escriu.
   // El número és el buit DECLARAT als params del candidat (mai calculat de les z); sense valor declarat es dibuixa la cota sense número.
-  const decl = [].concat(...((KC.v && KC.v.etapes) || []).map(et => [].concat(...((et.motors || []).map(m => m.per_candidat || [])))))
-    .filter(c => c && c.nom === e.nom).flatMap(c => kBuitParella(c.params, cClauParella()));
+  const decl = kBuitDeclarat(e.nom, e.hash);
   const cotes = [];
   tubs.forEach((t, i) => { if(t.sentit === -1) return;
     const j = tubs.findIndex((u, jj) => u.sentit === -1 && Math.abs(u.x - t.x) < 1e-6 && Math.abs((u.y || 0) - (t.y || 0)) < 1e-6 && !cotes.some(c => c.j === jj));
@@ -4974,8 +5000,9 @@ function rTaula(){
   const en = e.energies_MeV, sel = Q('#r-energia').value;
   const hl = k => String(en[k]) === sel ? 'hl' : '';
   const teSf = e.tubs.some(t => t.sentit !== undefined || t.forat !== undefined);
-  const head = '<th>#</th><th>tipus</th><th>x, y, z (cm)</th>' + (teSf ? '<th>sentit</th><th>forat</th>' : '') + en.map((x, k) => `<th class="${hl(k)}">${x} MeV</th>`).join('');
-  const rows = e.tubs.map(t => `<tr><td>${t.i + 1}</td><td>${escD(t.tipus)}</td><td>${fmtPos(t)}</td>` + (teSf ? `<td>${t.sentit === -1 ? '−1' : '+1'}</td><td>${escD(t.forat ?? '—')}</td>` : '') +
+  const tePar = e.tubs.some(t => t.parella !== undefined);   // parella derivada de x,y,z per simui.campanya_vista (neudet no l'escriu)
+  const head = '<th>#</th><th>tipus</th><th>x, y, z (cm)</th>' + (tePar ? '<th title="derivat de x, y, z: mateix (x, y), z oposada">parella (forat)</th><th>costat</th>' : '') + (teSf ? '<th>sentit</th><th>forat</th>' : '') + en.map((x, k) => `<th class="${hl(k)}">${x} MeV</th>`).join('');
+  const rows = e.tubs.map(t => `<tr><td>${t.i + 1}</td><td>${escD(t.tipus)}</td><td>${fmtPos(t)}</td>` + (tePar ? `<td data-parella="${t.parella ?? ''}">forat ${t.parella ?? '—'}</td><td data-costat="${escD(t.costat ?? '')}">${escD(t.costat ?? '—')}</td>` : '') + (teSf ? `<td>${t.sentit === -1 ? '−1' : '+1'}</td><td>${escD(t.forat ?? '—')}</td>` : '') +
     en.map((_, k) => `<td class="${hl(k)}">${fmtNum(t.eps[k])} ± ${fmtNum(t.sig[k])}</td>`).join('') + '</tr>').join('');
   return `${rLateralZ(e)}${e.diagnostic ? '<div class="diag-av" data-diag-xifres>⚠ diagnòstic, no citable — les xifres d\'aquesta taula</div>' : ''}<table class="tbl"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
 }

@@ -10,7 +10,7 @@ Què fa
   mateixa estructura, construïda del directori seguint §6 literalment, amb `provisional: true` i el motiu.
 - `vista(dir)`: la campanya com a dades per a la pàgina. Per a cada etapa, el `candidats.csv` (totes
   les columnes) i el `resultats_tub.json` (via `results_tub.load`) units pel `hash`. Els eixos de
-  Pareto són `objectius.pareto` de `campanya.yaml`. El `pareto_rang` i la `robusta` són els del csv.
+  Pareto són `objectius.pareto` de `campanya.yaml` (llegat) o, al cicle nou, els de `objectius.normalitza` de neudet. El `pareto_rang` i la `robusta` són els del csv.
   Cada candidat de la xarxa diu en quines etapes `_g4` ha estat verificat (`g4`).
 - `fitxer(dir, rel)`: el fitxer que es pot servir de la campanya: dins del seu directori, o un report
   que el manifest llista. Qualsevol altra cosa és `Prohibit` (403).
@@ -596,9 +596,34 @@ def _fitxers_veure(d: Path, etapes: Sequence[Dict[str, Any]]) -> List[Dict[str, 
     return out
 
 
+def _objectiu_de_neudet(y: Dict[str, Any]) -> Optional[Tuple[List[List[str]], List[str]]]:
+    """Cicle nou (`objectius.finalitat`): els objectius i les mètriques que `objectius.normalitza` de neudet en treu
+    (`objectius.objectius` → `pareto`; objectius + informatives + restriccions → `metriques`). Sense `finalitat`, `None`
+    (cicle llegat: les claus `pareto` i `metriques` del yaml, tal qual). Un error de neudet es mostra tal com és."""
+    ob = (y.get("objectius") or {})
+    if not isinstance(ob, dict) or "finalitat" not in ob:
+        return None
+    try:
+        from simphy.mcgen import design as DES
+        DES._neudet()
+        from neudet.disseny import objectius as OBJ
+        cfg, _info = OBJ.normalitza(dict(ob))
+    except SystemExit as exc:
+        raise CampanyaError(f"campanya.yaml: {exc}") from None
+    return [list(p) for p in cfg["pareto"]], [str(m) for m in cfg["metriques"]]
+
+
 def _eixos(y: Dict[str, Any], columnes: Sequence[str]) -> Tuple[Optional[List[Dict[str, str]]], Optional[str]]:
-    """Els dos eixos de Pareto de `objectius.pareto` (`[[metrica, max|min], …]`), o el motiu que no n'hi ha."""
-    par = (y.get("objectius") or {}).get("pareto")
+    """Els dos eixos de Pareto: `objectius.pareto` (`[[metrica, max|min], …]`) al cicle llegat; al nou, el primer i l'últim
+    objectiu de `objectius.objectius` (com fa neudet als gràfics: `ob.pareto[0]` i `[-1]`). Si no, el motiu que no n'hi ha."""
+    nou = _objectiu_de_neudet(y)
+    if nou is not None:
+        objs = nou[0]
+        if len(objs) < 2:
+            return None, "objectius.objectius té un sol objectiu: no hi ha pla de Pareto"
+        par = [objs[0], objs[-1]]
+    else:
+        par = (y.get("objectius") or {}).get("pareto")
     if par is None:
         return None, "campanya.yaml no té objectius.pareto"
     if not (isinstance(par, list) and len(par) == 2 and all(isinstance(p, list) and len(p) == 2 for p in par)):
@@ -932,6 +957,8 @@ def vista(dir_: PathLike) -> Dict[str, Any]:
         _motors(d, ev, avisos, e)                   # MOTORS-UI (§26): comparació i variants, si neudet les ha escrites; `e` porta la riquesa per motor
         etapes.append(ev)
         columnes.extend(c for c in header if c not in columnes)
+        for mv in ev.get("motors") or []:           # etapa per motor: les columnes són les del candidats.csv de cada motor
+            columnes.extend(c for c in (mv.get("columnes") or []) if c not in columnes)
     #: El cens de no declarades (v1.27) es tracta com una etapa —les dades són les mateixes—; el que diu la
     #: pàgina és que no són l'execució de res declarat al yaml. No entren a les columnes de Pareto.
     no_decl: List[Dict[str, Any]] = []
@@ -942,7 +969,9 @@ def vista(dir_: PathLike) -> Dict[str, Any]:
     _verificacio_g4(d, etapes + no_decl, avisos)    # VERIF-UI: qui verifica cada etapa i per què (seleccio.csv de neudet)
     composicions = _composicions(d, y, etapes, avisos)
     eixos, motiu_p = _eixos(y, columnes)
-    metriques = [x for x in ((y.get("objectius") or {}).get("metriques") or []) if isinstance(x, str)]
+    nou = _objectiu_de_neudet(y)
+    metriques = nou[1] if nou is not None else \
+        [x for x in ((y.get("objectius") or {}).get("metriques") or []) if isinstance(x, str)]
     return {
         "id": d.name,
         "diagnostic": _diagnostic(d, m, y),                           # DIAG-UI (§18)
@@ -1120,10 +1149,37 @@ def _entrada_un_motor(d: Path, etapa: str, m: Dict[str, Any], hash_: str, *,
             "tubs": [{"i": t["i"], "x": t["x"], "y": t["y"], "z": t["z"], "tipus": t["tipus"],
                       "comptes": list(t["comptes"]), "eps": list(t["eps"]), "sig": list(t["sig"]),
                       # MB01-PARELLES: neudet escriu `sentit` (si no és +1), `forat` (nom compartit) i `eix` només quan hi són; es passen tal com són
-                      **{k: t[k] for k in ("sentit", "forat", "eix") if k in t}}
-                     for t in c["tubs"]],
+                      **{k: t[k] for k in ("sentit", "forat", "eix") if k in t},
+                      **pa}
+                     for t, pa in zip(c["tubs"], _parella_de_tubs(c["tubs"]))],
             "deteccio": doc.get("deteccio"), "sig_tipus": doc.get("sig_tipus"),
             "eps_totals": totals, "g4_comparacio": g4files}
+
+
+
+def _parella_de_tubs(tubs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Per a cada tub, `{"parella": k, "costat": "+z"|"−z"}` DERIVAT de les posicions de neudet, o `{}`.
+
+    neudet no escriu (encara) quin tub és de quin forat als resultats per tub de les parelles; la UI no l'inventa:
+    només el dedueix quan les posicions ho diuen sense ambigüitat. Un forat és el parell de tubs amb el mateix
+    (x, y) (a 1e-4 cm) i z oposada; el costat és el signe de z. Si algun tub no encaixa (un sol tub en aquell
+    (x, y), tres, z no oposades, z=0), no s'hi posa res per a cap tub: millor sense etiqueta que amb una de falsa.
+    Si neudet ja escriu `forat`, no es deriva res."""
+    if not tubs or any("forat" in t for t in tubs):
+        return [{} for _ in tubs]
+    grups: Dict[Tuple[float, float], List[int]] = {}
+    for j, t in enumerate(tubs):
+        grups.setdefault((round(float(t["x"]), 4) + 0.0, round(float(t["y"]), 4) + 0.0), []).append(j)
+    if any(len(g) != 2 for g in grups.values()):
+        return [{} for _ in tubs]
+    out: List[Dict[str, Any]] = [{} for _ in tubs]
+    for k, g in enumerate(grups.values(), start=1):
+        za, zb = float(tubs[g[0]]["z"]), float(tubs[g[1]]["z"])
+        if abs(za + zb) > 1e-6 or abs(za) < 1e-6:
+            return [{} for _ in tubs]
+        for j in g:
+            out[j] = {"parella": k, "costat": "+z" if float(tubs[j]["z"]) > 0 else "−z"}
+    return out
 
 
 def resultats_per_motor(id_: str, hash_: str) -> List[Dict[str, Any]]:

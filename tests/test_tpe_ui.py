@@ -98,7 +98,7 @@ def test_el_recompte_per_etapa_de_mb10a_02_es_el_de_neudet_i_sense_tpe_es_un_err
     p = _mb10a_02()
     text = p.read_text(encoding="utf-8")
     r = CK.compta(text)
-    assert r["n"] == sum(t["recompte"] for t in r["tongades"]) == 4000
+    assert r["n"] == sum(t["recompte"] for t in r["tongades"]) == 200   # neudet `05e3e9fa` (30-11): S1 de 200 candidats
     sense = yaml.safe_load(text)
     sense["domini"].pop("tpe")
     sense["domini"].pop("col_locacio")
