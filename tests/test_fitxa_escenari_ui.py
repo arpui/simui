@@ -54,6 +54,30 @@ def test_besso_escenari_de_candidat_amb_peces(camp, cand):
     assert bool(g["tpe"]) == (camp != "mb10a_01")                                  # A (anells) no té petjades tPE; B i C sí
 
 
+@pytest.mark.parametrize("camp,cand,n,origen", [("mb10a_03p", "p8P_00225", 8, "peces"), ("mb10a_02", "tpe2P_0001", 2, "tpe_lliure"), ("mb10a_01", "3b3e28308a0e", 0, None)])
+def test_besso_peces_dibuix_de_neudet_arriben_a_la_geometria(camp, cand, n, origen):
+    """neudet c433934f: `peces_dibuix` (centre, eix, mides girades) és la font de les petjades i de l'extensió en z; la UI no la calcula."""
+    d = _CAMP / camp
+    if not (d / "campanya.yaml").is_file():
+        pytest.skip(f"{d} no existeix")
+    r = CC.escenari_de_candidat(d, cand)
+    if "peces_dibuix" not in r:
+        pytest.skip("aquest neudet no té peces_dibuix")
+    pd = r["peces_dibuix"]
+    assert len(pd) == n and r["geometria"]["peces_dibuix"] == pd
+    assert {q["origen"] for q in pd} <= {origen}
+    for q in pd:
+        assert q["eix"] == "z" and len(q["centre"]) == 3 and len(q["mides"]) == 3
+    if origen == "tpe_lliure":
+        assert all(q["llarg_de"] == "alçada del bloc" for q in pd)             # la llargada és l'alçada del bloc, no una peça pròpia
+
+
+def test_la_ui_dibuixa_les_peces_de_neudet_amb_llargada():
+    g = INDEX[INDEX.index("function g10Escena"):INDEX.index("function g10Vista")]
+    assert "peces_dibuix" in g and "llargDe" in g
+    assert "G10_TPE" in INDEX[INDEX.index("function v3dSvg"):INDEX.index("function v3dSvg") + 6000]
+
+
 def test_candidat_inexistent_diu_on_buscar_ho():
     d = _CAMP / "mb10a_03p"
     if not (d / "campanya.yaml").is_file():

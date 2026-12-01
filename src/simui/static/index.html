@@ -1446,7 +1446,8 @@ function g10Escena(r, ordre){
   const v3 = a => [0, 1, 2].map(k => Number((a || [])[k]) || 0);
   return {plaques: (r.reflectors || []).map(c => ({nom: c.nom, material: c.material, pos: v3(c.pos_cm), mides: v3(c.mides_cm)})),
     barres: (r.barres || []).map(c => ({nom: c.nom, material: c.material, col: g10Col(c.material, ordre), pos: v3(c.pos_cm), radi: Number(c.radi_cm) || 0, alzada: Number(c.alzada_cm) || 0})),
-    tpe: (r.tpe || []).map((c, i) => ({centre: [Number((c.centre || [])[0]) || 0, Number((c.centre || [])[1]) || 0], rot: c.rot, w: Number(c.w) || 0, h: Number(c.h) || 0, ...g10TpeZ(r, i)})),   // MB10A-B: petjades dels tPE (neudet `_empremta`)
+    tpe: Array.isArray(r.peces_dibuix) ? r.peces_dibuix.filter(c => c.eix === 'z').map(c => ({centre: [Number(c.centre[0]) || 0, Number(c.centre[1]) || 0], rot: c.gir, w: Number(c.mides[0]) || 0, h: Number(c.mides[1]) || 0, zc: Number(c.centre[2]) || 0, lz: Number(c.mides[2]) || 0, llargDe: c.llarg_de || ''}))
+      : (r.tpe || []).map((c, i) => ({centre: [Number((c.centre || [])[0]) || 0, Number((c.centre || [])[1]) || 0], rot: c.rot, w: Number(c.w) || 0, h: Number(c.h) || 0, ...g10TpeZ(r, i)})),   // neudet antic sense `peces_dibuix`   // MB10A-B: petjades dels tPE (neudet `_empremta`)
     rinfo: r.reflectors_info || null, binfo: r.barres_info || null, bcol: r.barres_info ? g10Col(r.barres_info.material, ordre) : null, errors: r.errors || []};
 }
 // Les semiextensions (cm) en x, y, z que el dibuix ha de cobrir: les plaques sobresurten del bloc i les barres també (alzada > llarg del bloc).
@@ -1491,7 +1492,7 @@ function g10Llegenda(G){
   const r = G.rinfo, b = G.binfo, f = x => +(+x).toFixed(3);
   const ri = r ? `<span class="leg" data-g10-leg="reflectors"><i style="background:${cColMat(r.material)}"></i>reflectors ${g10Esc(r.material)} <span class="hint">${G.plaques.length} plaques · cares ${r.cares.map(g10Esc).join(' ')} · gruix ${f(r.gruix_cm)} cm × llarg ${f(r.llarg_cm)} cm · descobert per davant ${f(r.descobert_davant_cm)} cm (davant ${g10Esc(r.davant)}) · ${f(r.densitat_gcm3)} g/cm³ · font: ${g10Esc(r.font)}</span></span>` : '';
   const bi = b ? `<span class="leg" data-g10-leg="barres"><i style="background:${G.bcol}"></i>barres ${g10Esc(b.material)} <span class="hint">${G.barres.length} barres · ⌀ ${f(2 * b.radi_cm)} cm × ${f(b.alzada_cm)} cm · ${f(b.densitat_gcm3)} g/cm³ · font: ${g10Esc(b.font)}</span></span>` : '';
-  const tp = G.tpe.length ? `<span class="leg" data-g10-leg="tpe"><i style="background:${G10_TPE}"></i>tPE <span class="hint">${G.tpe.length} peces · ${[...new Set(G.tpe.map(c => `${f(c.w)} × ${f(c.h)} cm (rot ${g10Esc(c.rot)})`))].join(' / ')} en planta · ${G.tpe.some(c => c.lz > 0) ? 'a laterals i 3D, amb l\'extensió en z de neudet' : 'l\'extensió en z no la dona neudet: no es dibuixa als laterals ni al 3D'}</span></span>` : '';
+  const tp = G.tpe.length ? `<span class="leg" data-g10-leg="tpe"><i style="background:${G10_TPE}"></i>tPE <span class="hint">${G.tpe.length} peces · ${[...new Set(G.tpe.map(c => `${f(c.w)} × ${f(c.h)} cm (rot ${g10Esc(c.rot)})`))].join(' / ')} en planta · ${G.tpe.some(c => c.lz > 0) ? 'a laterals i 3D, amb l\'extensió en z de neudet' + (G.tpe.some(c => c.llargDe) ? ` (llarg = ${[...new Set(G.tpe.map(c => c.llargDe).filter(Boolean))].map(g10Esc).join(', ')})` : '') : 'l\'extensió en z no la dona neudet: no es dibuixa als laterals ni al 3D'}</span></span>` : '';
   return ri + tp + bi;
 }
 const g10Avis = G => G && G.errors.length ? `<div class="panel bad" data-g10-errors><b>Part del dibuix no es pot fer (motiu de neudet):</b><ul class="msgs">${G.errors.map(e => `<li>${g10Esc(e)}</li>`).join('')}</ul></div>` : '';

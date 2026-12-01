@@ -510,7 +510,7 @@ def escenari(yaml_text: str, etapa: Optional[str] = None, candidat: Any = None, 
             r = C.escenari_expandit(etapa, valors=valors, patrons=patrons, tongada=tongada or None,
                                     candidat=(None if candidat in (None, "") else candidat))
             cand = r.pop("candidat_obj")
-            r["geometria"] = GEO.geometria_de_candidat(cand, C.tpe)
+            r["geometria"] = GEO.geometria_de_candidat(cand, C.tpe, r.get("peces_dibuix"))
             return r
         except ValueError:
             raise
@@ -547,7 +547,7 @@ def escenari_de_candidat(dir_: Path, hash_: str, etapa: Optional[str] = None) ->
                     continue
                 raise
             cand = r.pop("candidat_obj")
-            r["geometria"] = GEO.geometria_de_candidat(cand, C.tpe)
+            r["geometria"] = GEO.geometria_de_candidat(cand, C.tpe, r.get("peces_dibuix"))
             return r
         raise ValueError(f"cap etapa de xarxa de la campanya no té el candidat {hash_} ({'; '.join(errs) or 'cap etapa de xarxa'})")
     except ValueError:
