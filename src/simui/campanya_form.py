@@ -2,7 +2,7 @@
 
 Què és i què no
 ---------------
-- `defaults()` és el `campanya.yaml` de **c04_draft**, llegit de neudet (no es copia).
+- `defaults()` és el `campanya.yaml` de **c04_draft**, llegit de neudet (no es copia), amb les energies de `validacions.json` (no les de c04).
 - `schema()` és el que el formulari necessita saber, i ve de neudet:
     · els tipus de generador: el registre `GENERADORS` de `neudet.disseny.generadors`, i la seva
       ajuda: el paràgraf del docstring del mòdul (`generadors.py`), llegit en temps d'execució;
@@ -623,8 +623,18 @@ def _a_tongades(data: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def defaults() -> Dict[str, Any]:
-    """El `campanya.yaml` de c04_draft tal com és a neudet (dict, dates com a text ISO)."""
-    return de_fitxer(DES.neudet_root() / C04_YAML)
+    """El `campanya.yaml` de c04_draft de neudet (dict, dates com a text ISO) **amb les energies del domini de neudet**.
+
+    c04_draft és una campanya antiga i no es toca: `domini.energies_MeV` d'una campanya nova NO surt d'allà sinó de la font única,
+    `validacions.json` (`domini.energies_MeV.per_defecte`; = `objectius.GRAELLA_PAPER_MEV`, les 24 E del paper fins a 10 MeV).
+    Si neudet no la publica, error amb on buscar-ho (mai s'inventen energies)."""
+    d = de_fitxer(DES.neudet_root() / C04_YAML)
+    dom = energies_domini()
+    if dom is None:
+        raise DES.DesignError("energies per defecte: neudet no publica `domini.energies_MeV.per_defecte` a validacions.json "
+                              f"({DC.config_dir() / 'validacions.json'}; = objectius.py GRAELLA_PAPER_MEV): actualitza neudet")
+    d.setdefault("domini", {})["energies_MeV"] = list(dom["per_defecte"])
+    return d
 
 
 # Contracte UI §19 (font per defecte d'una campanya nova): font isòtropa sobre l'eix, a 5 cm de la cara z− del bloc, entre = buit.

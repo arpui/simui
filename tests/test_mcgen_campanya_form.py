@@ -49,7 +49,13 @@ def _c04_text() -> str:
 
 
 def _c04_dict() -> dict:
-    return yaml.safe_load(_c04_text())
+    """El c04_draft de neudet **amb les energies de validacions.json**: l'única diferència de `defaults()` (coordinador 1-12: c04 és
+    una campanya antiga i no es toca; les energies d'una campanya nova són de `domini.energies_MeV.per_defecte`)."""
+    d = yaml.safe_load(_c04_text())
+    dom = CF.energies_domini()
+    if dom is not None:
+        d["domini"]["energies_MeV"] = list(dom["per_defecte"])
+    return d
 
 
 def _sense_dates(x):
