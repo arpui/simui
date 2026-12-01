@@ -2066,7 +2066,31 @@ def _errors_entre(dom: Dict[str, Any]) -> List[str]:
     return e
 
 
-def _errors_domini(dom: Dict[str, Any], tub_sol: bool = False) -> List[str]:
+#: generadors.py: `def _k` (`k = t["posicions"].get("k", ctx.get("n_tubs"))`: «malla sense `k`» si tampoc n'hi ha). Només pista (`_troba`).
+N_TUBS_PISTA = 1098
+
+
+def _n_tubs_cal(etapes: Any) -> bool:
+    """Neudet només llegeix `domini.restriccions.n_tubs` quan una malla no porta `k` ni `inventari` (`generadors.py:_k`) o amb el
+    `generador` antic; una campanya d'anells/punts/peces (B01, B01b) no el porta ni el necessita. Sense etapes, o amb una
+    estructura que no es reconeix, es manté l'exigència (no es dedueix res)."""
+    if not isinstance(etapes, dict) or not etapes:
+        return True
+    for et in etapes.values():
+        if not isinstance(et, dict):
+            return True
+        if "generador" in et:
+            return True
+        for t in et.get("tongades") or []:
+            pos = t.get("posicions") if isinstance(t, dict) else None
+            if not isinstance(pos, dict):
+                return True
+            if pos.get("font") == "malla" and "k" not in pos and not (isinstance(t, dict) and t.get("inventari")):
+                return True
+    return False
+
+
+def _errors_domini(dom: Dict[str, Any], tub_sol: bool = False, n_tubs_cal: bool = True) -> List[str]:
     e: List[str] = []
     bloc = dom.get("bloc") if isinstance(dom.get("bloc"), dict) else {}
     if not isinstance(dom.get("bloc"), dict):
@@ -2127,7 +2151,8 @@ def _errors_domini(dom: Dict[str, Any], tub_sol: bool = False) -> List[str]:
     # MB10A-B: en mode massís (`domini.col_locacio`) el nombre de tPE el dona `col_locacio.n_tpe`: neudet no llegeix `n_tubs`
     # (campanya.py:661 el passa a un `ctx` que `tpe_lliure` no consulta) i `mb10a_02` no el porta.
     massis = dom.get("col_locacio") is not None
-    if not (isinstance(nt, int) and not isinstance(nt, bool) and nt >= 1) and not (massis and nt is None):
+    # `n_tubs` és opcional: absent només és error si alguna tongada el necessita (`_n_tubs_cal`); si hi és, ha de ser vàlid.
+    if not (isinstance(nt, int) and not isinstance(nt, bool) and nt >= 1) and not (nt is None and (massis or not n_tubs_cal)):
         e.append("domini.restriccions.n_tubs: un enter ≥ 1")
     for k in ("marge_bloc_cm", "sep_min_cm", "r_min_font_cm"):
         if k in r and r[k] is not None and not (_num(r[k]) and r[k] >= 0):
@@ -3116,7 +3141,8 @@ def _errors(f: Any) -> List[str]:
         e.append("falta el bloc domini")
     else:
         av = f.get("avaluacio")
-        e += _errors_domini(f["domini"], tub_sol=isinstance(av, dict) and av.get("geometria") == "tub_sol")
+        e += _errors_domini(f["domini"], tub_sol=isinstance(av, dict) and av.get("geometria") == "tub_sol",
+                           n_tubs_cal=_n_tubs_cal(f.get("etapes")))
     et = f.get("etapes")
     if not isinstance(et, dict) or not et:
         e.append("etapes: cal almenys una etapa")
