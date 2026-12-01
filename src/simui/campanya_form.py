@@ -84,7 +84,7 @@ C1_TIPUS_LINIA = 1136                        # generadors.py: ⛔ «c1: un sol `
 C1_EIX_LINIA = 1138                          # generadors.py: ⛔ «c1: només eix z»
 C1_FITXA_LINIA = 528                         # fitxa.py: `elif font == "c1"` (tipus obligatori; domini.c1)
 PARELLA_FALTA_LINIA = 512                    # fitxa.py: parella sense buit_parella_cm (falten)
-PARETO_ARRELS_LINIA = 1161                   # campanya.py: ob.pareto[-1], ob.pareto[0]
+PARETO_ARRELS_LINIA = 1189                   # campanya.py: ob.pareto[-1], ob.pareto[0]
 GRAELLA_PAPER_LINIA = 33                     # objectius.py: GRAELLA_PAPER_MEV (24 energies del paper)
 PAPER_LINIA = 35                             # objectius.py: PAPER {mètrica: (tipus, E_max)}
 MAI_AUTO_LINIA = 117                          # objectius.py: MAI_AUTO (no surten soles a `informatives: auto`)
