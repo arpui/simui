@@ -556,8 +556,9 @@ def test_divergencia_motor_fora_del_contracte_tancada_24_11_amb_simphy_9bd0559()
     arts = Counter(json.loads(p.read_text(encoding="utf-8")).get("motor")
                    for p in (V.neudet_root() / "disseny" / "campanyes").glob(
                        "*/etapes/*/motors/*/resultats_tub.json"))
-    # els mateixos 12 artefactes + el `salts` de mb10a_01 (neudet `05e3e9fa`, 30-11: S1 executada); els B1 d'A i B són `xarxa B1`
-    assert arts["openmc_gpu"] == 5 and arts["xarxa B1 + salts"] == 8
+    # els mateixos 12 artefactes + el `salts` de mb10a_01 (neudet `05e3e9fa`, 30-11: S1 executada) + 2 més de mb10a_01/mb10a_02
+    # (neudet `a8b25e2b`, 1-12: judicis amb comprova.json regenerats); els B1 d'A i B són `xarxa B1`
+    assert arts["openmc_gpu"] == 5 and arts["xarxa B1 + salts"] == 10
     assert sum(c for m, c in arts.items() if m not in RES.MOTORS) == 0     # ara, cap fora del vocabulari
     _, es = _per_motor("mb10b_cd")
     for retol in ("S1 · salts", "S1 · openmc_gpu", "S1 · Geant4 (salts)", "S1_anterior_2026-11-21_3 · salts"):

@@ -84,7 +84,7 @@ C1_TIPUS_LINIA = 1136                        # generadors.py: ⛔ «c1: un sol `
 C1_EIX_LINIA = 1138                          # generadors.py: ⛔ «c1: només eix z»
 C1_FITXA_LINIA = 528                         # fitxa.py: `elif font == "c1"` (tipus obligatori; domini.c1)
 PARELLA_FALTA_LINIA = 512                    # fitxa.py: parella sense buit_parella_cm (falten)
-PARETO_ARRELS_LINIA = 1189                   # campanya.py: ob.pareto[-1], ob.pareto[0]
+PARETO_ARRELS_LINIA = 1196                   # campanya.py: ob.pareto[-1], ob.pareto[0]
 GRAELLA_PAPER_LINIA = 33                     # objectius.py: GRAELLA_PAPER_MEV (24 energies del paper)
 PAPER_LINIA = 35                             # objectius.py: PAPER {mètrica: (tipus, E_max)}
 MAI_AUTO_LINIA = 117                          # objectius.py: MAI_AUTO (no surten soles a `informatives: auto`)
@@ -771,7 +771,7 @@ ESTAT_PIOM = (
 
 
 COMPOSICIO_PY = "composicio.py"
-COMPOSICIO_DE_LINIA = 592                    # campanya.py: composicio.de ha de ser una etapa de xarxa (no composició)
+COMPOSICIO_DE_LINIA = 598                    # campanya.py: composicio.de ha de ser una etapa de xarxa (no composició)
 
 
 def _mod_composicio():
@@ -801,7 +801,7 @@ def _errors_composicio(f: Dict[str, Any]) -> List[str]:
     return e
 
 
-TUB_SOL_LINIA = 375                          # campanya.py: `if self.geometria == "tub_sol":` (E12-BANC)
+TUB_SOL_LINIA = 381                          # campanya.py: `if self.geometria == "tub_sol":` (E12-BANC)
 
 
 def _errors_bloc_tub_sol(bloc: Dict[str, Any], ruta: str) -> List[str]:
