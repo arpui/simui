@@ -88,7 +88,7 @@ def _certifica(script: Path, dir_: Path) -> Dict[str, Any]:
         return base
     inf = json.loads(out.read_text(encoding="utf-8"))
     portes = {k: inf[k] for k in ("fum", "coherencia_motors", "diferencies_declarades", "motors",
-                                  "cota_aire", "a_punt", "avisos_en_paraules") if k in inf}
+                                  "cota_aire", "a_punt", "avisos_en_paraules", "peces") if k in inf}
     portes["avisos_tema"] = {k: v for k, v in inf.items() if k.startswith("avisos_") and k != "avisos_en_paraules"}
     base.update(**portes, disponible=True, motiu="", atura=bool(inf.get("atura")), draft=inf.get("draft"),
                 camps_falten=inf.get("camps_falten"), etapes=inf.get("etapes") or {},
@@ -478,5 +478,41 @@ def bases_c1(yaml_text: str, etapa: Optional[str] = None) -> Dict[str, Any]:
                      "font": (b.params.get("c1_base") or {}).get("font"), "n_tpe": len(b.params.get("tpe") or []),
                      "n_tubs": len(b.tubs), "geometria": GEO.geometria_de_candidat(b, tpe)} for k, (b, _m) in enumerate(bases)]}
             return {"etapa": etapa, "bases": [], "motiu": "l'etapa %s no té cap tongada amb posicions.font: c1 (el tipus de tub i el Cd d'una base són els de la tongada)" % etapa}
+        except (SystemExit, Exception) as exc:              # noqa: BLE001 — el missatge de neudet, verbatim
+            raise ValueError(_motiu_de(exc)) from None
+
+
+def escenari(yaml_text: str, etapa: Optional[str] = None, candidat: Any = None, tongada: Optional[str] = None,
+             valors: Any = None, patrons: Any = None) -> Dict[str, Any]:
+    """DOMINI-PECES UI: l'ESCENARI EXPANDIT d'un candidat de QUALSEVOL font (A, B, C), sense córrer res: és `Campanya.escenari_expandit` de
+    neudet (contracte v1.35 §31 i v1.36 §32). La UI no calcula res: el nom, el hash FINAL, `valid`/`violacions`/`avisos`, els recomptes
+    «N posicions → M peces → K tubs» i la llista `cossos` (amb `camp_yaml` i `editable` de cada un) són de neudet; la geometria que es dibuixa
+    és la del MATEIX candidat (`GEO.geometria_de_candidat`, el que dibuixa qualsevol candidat). `candidat` tria d'entre els de l'etapa (índex,
+    nom, hash o prefix ≥ 6; fonts que no són `peces`); `valors`/`patrons` només tenen sentit a les peces (un objecte i un codi per posició).
+    Un error de neudet (inclòs «la xarxa no fa caixes girades (DOMINI-PECES F2)») arriba tal com és, en un `ValueError`."""
+    if not isinstance(yaml_text, str) or not yaml_text.strip():
+        raise ValueError("el campanya.yaml és buit")
+    try:
+        DES._neudet()
+    except DES.DesignError as exc:
+        raise ValueError(str(exc)) from None
+    with tempfile.TemporaryDirectory(prefix="simphy_campanya_") as tmp:
+        dir_ = Path(tmp) / "campanya"
+        dir_.mkdir()
+        (dir_ / "campanya.yaml").write_text(yaml_text)
+        try:
+            if etapa is None:
+                etapa = _primera_etapa_de_xarxa(yaml_text)
+            from neudet.disseny.campanya import Campanya
+            C = Campanya(dir_)
+            if not hasattr(C, "escenari_expandit"):
+                raise ValueError("aquest neudet no té Campanya.escenari_expandit (ESCENARI-GEN, neudet e0854c5c, contracte v1.36 §32)")
+            r = C.escenari_expandit(etapa, valors=valors, patrons=patrons, tongada=tongada or None,
+                                    candidat=(None if candidat in (None, "") else candidat))
+            cand = r.pop("candidat_obj")
+            r["geometria"] = GEO.geometria_de_candidat(cand, C.tpe)
+            return r
+        except ValueError:
+            raise
         except (SystemExit, Exception) as exc:              # noqa: BLE001 — el missatge de neudet, verbatim
             raise ValueError(_motiu_de(exc)) from None

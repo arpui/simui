@@ -424,6 +424,30 @@ def campanya_compta(body: Dict[str, Any]) -> Dict[str, Any]:
     return CC.compta(text, body.get("etapa") or None)
 
 
+def campanya_escenari(body: Dict[str, Any]) -> Dict[str, Any]:
+    """DOMINI-PECES UI: l'escenari expandit (`Campanya.escenari_expandit` de neudet) del candidat triat, amb la geometria per dibuixar."""
+    return CC.escenari(CF.to_yaml(body.get("form")), body.get("etapa") or None, body.get("candidat"), body.get("tongada") or None,
+                       body.get("valors"), body.get("patrons"))
+
+
+def campanya_yaml_bloc(body: Dict[str, Any]) -> Dict[str, Any]:
+    """DOMINI-PECES UI: l'edició directa del yaml d'un bloc (`domini.peces`). Només serialitza: `objecte` → `text`, o `text` → `objecte`
+    (un yaml que no és un diccionari, o que no es pot llegir, arriba en paraules). Cap validació: la fa neudet quan el formulari es comprova."""
+    import yaml as _y
+    if "text" in body:
+        try:
+            o = _y.safe_load(body["text"]) if str(body["text"]).strip() else {}
+        except _y.YAMLError as exc:
+            raise ValueError(f"yaml il·legible: {exc}") from None
+        if not isinstance(o, dict):
+            raise ValueError("el bloc ha de ser un diccionari (claus: valor)")
+        return {"objecte": o}
+    o = body.get("objecte")
+    if not isinstance(o, dict):
+        raise ValueError("falta `objecte` (un diccionari) o `text`")
+    return {"text": _y.safe_dump(o, allow_unicode=True, sort_keys=False, default_flow_style=None)}
+
+
 def campanya_bases_c1(body: Dict[str, Any]) -> Dict[str, Any]:
     """MB10A-C1 (D): el detector de cada base de `domini.c1.bases` (`form`, `etapa`), de neudet, per dibuixar-lo com un candidat."""
     return CC.bases_c1(CF.to_yaml(body.get("form")), body.get("etapa") or None)

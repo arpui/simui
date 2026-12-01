@@ -332,6 +332,26 @@ Al formulari, a «Malla de peces (C1)» → **«Les bases dibuixades»**: cada b
   La geometria continua sortint de `generadors._c1_bases` (privada; `bases_c1` no la porta): una entrada pública amb la geometria seria més neta.
 - **Bessó**: `tests/test_bases_c1_ui.py` (mb10a_03: 3 bases × 8 tPE × 16 tubs, error verbatim, sense c1, JS amb node).
 
+## DOMINI-PECES: un sol component d'escenari per a A, B i C (coordinador 2026-12-01; neudet `d9b34187` + ESCENARI-GEN `e0854c5c`, contracte v1.35 §31 / v1.36 §32)
+
+Al formulari de campanya, secció **«Escenari»**: el mateix component dibuixa un candidat de qualsevol font (A: punts, B: malla/tpe_lliure, C: `peces`) i
+la font `c1` (les bases de `domini.c1`, amb el selector base/candidat). **La UI no calcula res**: `POST /api/campanya/escenari` crida
+`Campanya.escenari_expandit` de neudet (`campanya_check.escenari`) i dibuixa la geometria del mateix candidat amb `geometria_de_candidat`.
+Un error de neudet (incloent «la xarxa no fa caixes girades (DOMINI-PECES F2)») arriba tal com és.
+
+- **Fitxa**: nom, hash final i, a C, «N posicions → M peces → K tubs» (de neudet; passar de `limit_tubs_avis` només avisa, mai bloqueja); `avisos` i
+  `violacions` de neudet. **Taula de cossos**: cada cos diu on s'edita (`camp_yaml`) o que és derivat (mirall, tub dins d'una peça) amb un títol que
+  ho explica. L'edició per ratolí NO hi és (no prioritària); quan es faci serà la mateixa per a tots, neudet revalidarà i el hover dirà què no és editable.
+- **Bloc `domini.peces`** (secció «Peces»): simetria/simetria_z/patrons_per_defecte, taula de posicions editable (x, y, z, `var_*`, eix, gir, patrons,
+  espai_parella_cm, llarg_cm) amb l'ajuda de cada camp (`schema()["peces"]["ajuda"]`, de neudet), edició directa del yaml del bloc
+  (`/api/campanya/yaml_bloc`: només serialitza) i `comprova.json` `peces`/`avisos_peces` a «portes».
+- **Candidat de prova** (només C): un valor per camp i un patró per posició → geometria, nom i hash que torna neudet; no s'escriu res al yaml.
+  **Divergència fixada**: neudet NO rebutja un patró inexistent (`zz` és vàlid i canvia el hash); la UI ho diu (`data-esc-patro-mal`) i no el corregeix.
+- **Tongada `font: peces`**: un sol tipus, sense inventari; les posicions són `domini.peces`. PARELLA-ESPAI-C queda substituïda per això.
+- **Línies de neudet**: àncores `PECES_*_LINIA` (vegeu LINIES-ANCORA).
+- **Bessó**: `tests/test_peces_form.py` (plantilla `mb10a_03p` de `HEAD` de neudet: 2 posicions → 8 peces → 16 tubs, hash `e44e51cb4216` = el de B; A `mb10a_01`
+  i B `mb10a_02` pel mateix endpoint; JS amb node). El `campanya.yaml` de treball de `mb10a_03p` a neudet té marcadors de conflicte: els tests el llegeixen de `HEAD`.
+
 ## Referències `fitxer:línia` a neudet: àncores, zero manteniment (LINIES-ANCORA, 2026-12-01)
 
 Cap número de línia de neudet no s'escriu ja a mà com a veritat. Cada `*_LINIA` de `campanya_form.py` (i el `linia` de `CERCA_CAMPS` /

@@ -327,7 +327,7 @@ def test_pagina_mostra_resposta_d_etapa_i_formulari_congelat():
         assert tros in html, tros
     # el Markdown de la resposta porta figures i taules; el congelat no deixa desar ni editar
     assert "<img loading=\"lazy\" style=\"max-width:100%\"" in html
-    assert "if(!CP.congelat) cEdita" in html
+    assert "if(!CP.congelat || e.target.closest('#c-escenari')) cEdita" in html   # congelat: només els controls de l'escenari (previsualització, no escriuen res)
 
 
 def test_desa_mostra_en_vermell_errors_i_descartats():

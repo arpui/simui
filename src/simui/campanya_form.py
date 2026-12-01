@@ -84,6 +84,11 @@ C1_VALIDA_LINIA = 336                        # malla_peces.py: def violacions_c1
 C1_CTX_LINIA = 1126                          # generadors.py: ⛔ «demana `domini.c1`»
 C1_TIPUS_LINIA = 1136                        # generadors.py: ⛔ «c1: un sol `tipus` a la tongada»
 C1_EIX_LINIA = 1138                          # generadors.py: ⛔ «c1: només eix z»
+PECES_PY = "peces.py"                        # DOMINI-PECES (neudet 1-12, contracte v1.35 §31)
+PECES_CLAUS_LINIA = 44                       # peces.py: CLAUS_PECES (simetria, simetria_z, patrons_per_defecte, llarg_cm, posicions)
+PECES_VALIDA_LINIA = 107                     # peces.py: def violacions_peces_yaml (el jutge de `domini.peces`)
+PECES_CTX_LINIA = 1180                       # generadors.py: ⛔ «`posicions.font: peces` demana `domini.peces`»
+PECES_FITXA_LINIA = 540                      # fitxa.py: `elif font == "peces"` (tipus obligatori; domini.peces)
 C1_FITXA_LINIA = 528                         # fitxa.py: `elif font == "c1"` (tipus obligatori; domini.c1)
 PARELLA_FALTA_LINIA = 512                    # fitxa.py: parella sense buit_parella_cm (falten)
 PARETO_ARRELS_LINIA = 1196                   # campanya.py: ob.pareto[-1], ob.pareto[0]
@@ -242,6 +247,7 @@ FONTS_TEXT = {
     "dat": "un candidat fix d'un fitxer .dat",
     "tpe_lliure": "tPE en òrbites D2 dins del nucli massís (posicions contínues, a l'atzar): demana domini.tpe i domini.col_locacio",
     "c1": "malla 3D de peces sobre candidats de B ja triats (patró PE|aire per òrbita D2): demana domini.tpe, domini.col_locacio i domini.c1",
+    "peces": "llista lliure de peces tPE (posicions i orientació; la simetria només en fa les còpies): demana domini.tpe, domini.col_locacio i domini.peces",
 }
 LLIGAMS_TEXT = {
     "global": "tots els tubs de la tongada iguals (un valor per candidat)",
@@ -308,6 +314,10 @@ _EDITABLE: Dict[str, Any] = {
         "font": {"tipus": _L, "pos_cm": _L},
         "restriccions": {"n_tubs": _L, "marge_bloc_cm": _L, "sep_min_cm": _L, "r_min_font_cm": _L},
         # MB10A-C1: les claus són les de `malla_peces.CLAUS_C1` / `CLAUS_BASE` (el test bessó les compara amb neudet)
+        # DOMINI-PECES: les claus són les de `peces.CLAUS_PECES` / `CLAUS_POSICIO` (el test bessó les compara amb neudet)
+        "peces": {"simetria": _L, "simetria_z": _L, "patrons_per_defecte": _L, "llarg_cm": _L, "a_partir_de": _L,
+                  "posicions": [{"peca": _L, "x": _L, "y": _L, "z": _L, "eix": _L, "gir": _L, "var_x": _L, "var_y": _L, "var_z": _L,
+                                 "patrons": _L, "espai_parella_cm": _L, "llarg_cm": _L}]},
         "c1": {"font": _L, "nz": _L, "dz_cm": _L, "materials": _L,
                "bases": [{"font": _L, "de": _L, "variant": _L, "buit_parella_cm": _L,
                           "orbites": [{"tipus": _L, "x": _L, "y": _L, "rot": _L}]}]},
@@ -534,7 +544,7 @@ def a_inventari(form: Dict[str, Any]) -> Dict[str, Any]:
                 continue
             font = (t.get("posicions") or {}).get("font")
             on = "etapa %s, tongada «%s»" % (nom, t.get("nom", i))
-            if font in ("dat", "tpe_lliure", "c1"):          # MB10A-C1: `c1` tampoc no té inventari (les posicions són les `bases`). MB10A-B: `tpe_lliure` no té inventari (neudet: n_tpe surt de `col_locacio`)
+            if font in ("dat", "tpe_lliure", "c1", "peces"):          # DOMINI-PECES: `peces` tampoc no té inventari. MB10A-C1: `c1` tampoc no té inventari (les posicions són les `bases`). MB10A-B: `tpe_lliure` no té inventari (neudet: n_tpe surt de `col_locacio`)
                 continue
             inv = t.get("inventari")
             if isinstance(inv, list):
@@ -1784,6 +1794,8 @@ def _schema_plantilles() -> Dict[str, Any]:
         "tpe_lliure": {"nom": "tongada", "posicions": {"font": "tpe_lliure"}, "seleccio": {}, **{k: copy.deepcopy(v) for k, v in base.items() if k != "seleccio"}},
         # MB10A-C1: les posicions són `domini.c1.bases`; exhaustiu = totes les variants (16^òrbites per base), o {mostres, llavor}
         "c1": {"nom": "tongada", "posicions": {"font": "c1"}, **copy.deepcopy(base)},
+        # DOMINI-PECES: les posicions són `domini.peces.posicions`; l'`eix` és de cada posició (el de la tongada s'ignora)
+        "peces": {"nom": "tongada", "posicions": {"font": "peces"}, **{k: copy.deepcopy(v) for k, v in base.items() if k != "eix"}},
     }
 
 
@@ -1954,6 +1966,7 @@ def schema() -> Dict[str, Any]:
         "avaluacio": _schema_avaluacio(),
         "verificacio": _schema_verificacio(),
         "c1": c1,
+        "peces": _schema_peces(),
     }
 
 
@@ -2006,6 +2019,7 @@ def _errors_domini(dom: Dict[str, Any], tub_sol: bool = False) -> List[str]:
     e += _errors_bloc(bloc, tub_sol=tub_sol)    # §22: forma del bloc (absent = cub), mides i claus retirades (UNIF-XARXA)
     e += _errors_cossos(dom.get("cossos"))      # §25 + UNIF-XARXA v2: llista explícita ordenada de cossos (absent = cap cos)
     e += _errors_domini_c1(dom)                 # MB10A-C1: `domini.c1` (absent = campanya sense C1, com abans)
+    e += _errors_domini_peces(dom)              # DOMINI-PECES: `domini.peces` (absent = campanya sense peces)
     mon = dom.get("mon")
     if mon is not None:
         if not isinstance(mon, dict):
@@ -2417,6 +2431,89 @@ def _schema_c1() -> Optional[Dict[str, Any]]:
                      "de l'òrbita. Les posicions (x, y) i els tubs són els de la base (un finalista de B); no hi ha límits radials."}
 
 
+def _peces_mod():
+    """El mòdul `neudet.disseny.peces` (DOMINI-PECES, contracte v1.35 §31) de NEUDET_ROOT, o `None` si aquest neudet no el té."""
+    if not _neudet_path_existeix(PECES_PY):
+        return None
+    DES._neudet()
+    import importlib
+    return importlib.import_module("neudet.disseny.peces")
+
+
+#: Ajuda curta de cada camp de `domini.peces` (encàrrec DOMINI-PECES §6): és el text del formulari, no una dada de neudet
+PECES_AJUDA = {
+    "simetria": "cap = llista lliure (cada fila és una peça); x, y o xy = dones el semiplà/quadrant i neudet en fa les còpies",
+    "simetria_z": "true: els patrons són palíndroms (4 xifres: centre + 3); false: 7 xifres lliures al llarg de l'eix de la peça",
+    "patrons_per_defecte": "tots, o una llista de codis (entre cometes) per a les posicions sense `patrons`; 1 = PE, 0 = buit",
+    "llarg_cm": "llargada de la peça al llarg del seu eix (7 llesques)",
+    "x": "x, y: centre del tPE (cm, des del centre de la caixa)",
+    "y": "x, y: centre del tPE (cm, des del centre de la caixa)",
+    "z": "centre de la peça al llarg de z (cm); en mode lliure pot ser qualsevol",
+    "var": "var_x|var_y|var_z: rang ± de cerca (cm); 0 o absent = fix",
+    "eix": "eix llarg de la peça: x | y | z (un vector [a,b,c] és fase 2: neudet ho diu en expandir)",
+    "gir": "gir al voltant del seu eix (graus): 0 | 90 | llista [0, 90] (cerca) | {de, a}",
+    "patrons": "patrons d'aquesta posició (tots o llista de codis); si no, `patrons_per_defecte`",
+    "espai_parella_cm": "només si és parella de tubs: espai entre els fons (cm); nombre, llista o {de, a}; 0 = es toquen",
+}
+
+
+def _schema_peces() -> Optional[Dict[str, Any]]:
+    """DOMINI-PECES: el que el formulari sap de `domini.peces`, TOT llegit de neudet (claus, simetries, tipus de peça, patrons) amb la línia on
+    neudet ho diu. `None` si el neudet de NEUDET_ROOT encara no té DOMINI-PECES (llavors el formulari no n'ofereix l'edició)."""
+    P = _peces_mod()
+    if P is None:
+        return None
+    _linia(PECES_PY, PECES_CLAUS_LINIA, "CLAUS_PECES = ")
+    _linia(PECES_PY, PECES_VALIDA_LINIA, "def violacions_peces_yaml")
+    _linia(GENERADORS_PY, PECES_CTX_LINIA, "demana `domini.peces`")
+    _linia(FITXA_PY, PECES_FITXA_LINIA, 'font == "peces"')
+    return {"fitxer": PECES_PY, "claus": list(P.CLAUS_PECES), "claus_opc": list(P.CLAUS_PECES_OPC),
+            "claus_posicio": list(P.CLAUS_POSICIO), "claus_posicio_opc": list(P.CLAUS_POSICIO_OPC),
+            "simetries": list(P.SIMETRIES), "tipus_peca": list(P.TIPUS_PECA), "npat": P.NPAT,
+            "patrons_tots": {"7": list(P.patrons_tots(False)), "4": list(P.patrons_tots(True))},
+            "limit_tubs_avis": P.LIMIT_TUBS_AVIS, "inventari_tipus": P.INVENTARI_TIPUS,
+            "linies": {"claus": PECES_CLAUS_LINIA, "valida": PECES_VALIDA_LINIA,
+                       "ctx": f"{GENERADORS_PY}:{PECES_CTX_LINIA}", "fitxa": f"{FITXA_PY}:{PECES_FITXA_LINIA}"},
+            "ajuda": PECES_AJUDA}
+
+
+def _errors_domini_peces(dom: Dict[str, Any]) -> List[str]:
+    """DOMINI-PECES: `domini.peces` el jutja NEUDET (`peces.violacions_peces_yaml`, la mateixa funció que `fitxa.falten`); es mostren tal com
+    les diu neudet. La comprovació contra `domini.tpe.variants` (parelles) la fa `comprova` de neudet, no el formulari."""
+    pe = dom.get("peces")
+    if pe is None:
+        return []
+    P = _peces_mod()
+    if P is None:
+        return [f"domini.peces: aquest neudet no té DOMINI-PECES ({PECES_PY}); cal un neudet amb el contracte v1.35 §31 (d9b34187 o posterior)"]
+    e = list(P.violacions_peces_yaml(pe))
+    if dom.get("tpe") is None or dom.get("col_locacio") is None:
+        e.append(f"domini.peces: demana `domini.tpe` i `domini.col_locacio` (les peces tPE, les barres i els tubs són els de B; "
+                 f"{CAMPANYA_PY}: `_peces_del_yaml`)")
+    bl = dom.get("bloc") if isinstance(dom.get("bloc"), dict) else {}
+    if bl.get("densitat_gcm3") is None:
+        e.append("domini.peces: demana `domini.bloc.densitat_gcm3` (les peces en porten una ρ: cap valor implícit)")
+    if dom.get("c1") is not None:
+        e.append("domini.peces i domini.c1 alhora: les posicions són a un sol lloc (`domini.peces`; «òrbita» ara és «posició»)")
+    return e
+
+
+def _errors_peces_tongada(t: Dict[str, Any], rt: str, dom: Optional[Dict[str, Any]]) -> List[str]:
+    """DOMINI-PECES: la tongada `font: peces` (les posicions les DECLARA `domini.peces`). Cada regla és la d'un ⛔ de neudet i en porta la línia."""
+    e: List[str] = []
+    dom = dom if isinstance(dom, dict) else {}
+    if dom.get("peces") is None:
+        e.append(f"{rt}.posicions.font: `peces` demana `domini.peces` al formulari: simetria, posicions, patrons… ({GENERADORS_PY}:{PECES_CTX_LINIA}, "
+                 f"{FITXA_PY}:{PECES_FITXA_LINIA})")
+    if t.get("tipus") is None:
+        e.append(f"{rt}.tipus: el de les variants de `domini.tpe` ({FITXA_PY}:{PECES_FITXA_LINIA})")
+    elif len(_llista_attr(t["tipus"]) or [None]) != 1:
+        e.append(f"{rt}.tipus: un sol tipus a la tongada ({PECES_PY}: `entorn_de`)")
+    if t.get("inventari") is not None:
+        e.append(f"{rt}: una tongada «peces» no admet inventari (les posicions són `domini.peces.posicions`)")
+    return e
+
+
 def _errors_domini_c1(dom: Dict[str, Any]) -> List[str]:
     """MB10A-C1: `domini.c1` el jutja NEUDET (`malla_peces.violacions_c1_yaml`, la mateixa funció que `fitxa.falten`): claus desconegudes,
     `nz` ≠ 7, materials ≠ PE|Air, òrbites mal formades, variant fora de `domini.tpe.variants`… Es mostren tal com les diu neudet."""
@@ -2510,6 +2607,8 @@ def _errors_tongades(ts: Any, ruta: str, dom: Optional[Dict[str, Any]] = None) -
             e += _errors_tpe_lliure(t, rt, dom)
         if isinstance(pos, dict) and pos.get("font") == "c1":
             e += _errors_c1_tongada(t, rt, dom)
+        if isinstance(pos, dict) and pos.get("font") == "peces":
+            e += _errors_peces_tongada(t, rt, dom)
         if isinstance(pos, dict) and pos.get("font") == "dat" and any(k in t for k in ("tipus", "cd", "eix")):
             e.append(f"{rt}: una tongada «dat» és un candidat fix: no porta tipus, cd ni eix")
         e += _errors_atributs(t, rt)
