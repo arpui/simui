@@ -40,6 +40,8 @@ from simphy.mcgen import design as DES
 from simphy.mcgen import mc_sources as MS
 from simphy.mcgen import detector_config as DC
 
+from . import ancores_neudet as ANC
+
 #: el campanya.yaml de referència, relatiu a l'arrel de neudet
 C04_YAML = "disseny/campanyes/c04_draft/campanya.yaml"
 #: fitxers de neudet d'on es llegeixen les llistes: només el nom; el directori és `_DIS` (el paquet)
@@ -3367,3 +3369,55 @@ def to_yaml_i_avisos(form: Dict[str, Any], original: Optional[Path] = None) -> T
             return patched, retirats
     return (CAPSALERA + yaml.dump(form, Dumper=_Dumper, sort_keys=False,
                                   allow_unicode=True, default_flow_style=None, width=110), retirats)
+
+
+# ── LINIES-ANCORA (coordinador 1-12): cada `*_LINIA` se'n va a neudet a buscar la seva línia ─────────────────────
+def _claus_ancores() -> Dict[str, List[str]]:
+    return {n: list(globals()[n]) for n in ANC.ANCORES_CLAU}
+
+
+def ancores_resoltes(root: Optional[Any] = None) -> Dict[str, Optional[int]]:
+    """Les àncores de `ancores_neudet` resoltes contra neudet (`root`, o el `NEUDET_ROOT` actual): {id: línia | None}."""
+    DES._neudet()
+    return ANC.resol(root if root is not None else DES.neudet_root(), CERCA_CAMPS, AVALUACIO_CAMPS, _claus_ancores())
+
+
+def ancores_valors() -> Dict[str, Any]:
+    """Els valors que la UI cita ara mateix, amb els mateixos identificadors que `ancores_resoltes`."""
+    out: Dict[str, Any] = {n: globals()[n] for n in ANC.ANCORES}
+    for n in ANC.ANCORES_CLAU:
+        for k, v in globals()[n].items():
+            out[f"{n}[{k}]"] = v
+    for t, camps in CERCA_CAMPS.items():
+        for c in camps:
+            out[f"CERCA_CAMPS[{t}.{c['clau']}]"] = c["linia"]
+    for k, c in AVALUACIO_CAMPS.items():
+        out[f"AVALUACIO_CAMPS[{k}]"] = c["linia"]
+    return out
+
+
+def aplica_ancores(root: Optional[Any] = None) -> Dict[str, Optional[int]]:
+    """Posa a cada constant `*_LINIA` la línia que neudet té ara. El número escrit a mà és només el valor de reserva (sense neudet,
+    o si l'àncora ja no hi és: llavors `schema()` peta dient on buscar). Retorna les àncores resoltes."""
+    res = ancores_resoltes(root)
+    for ident, linia in res.items():
+        if linia is None:
+            continue
+        m = re.fullmatch(r"([A-Z_0-9]+)(?:\[(.*)\])?", ident)
+        nom, k = m.group(1), m.group(2)
+        if k is None:
+            globals()[nom] = linia
+        elif nom == "CERCA_CAMPS":
+            t, clau = k.split(".", 1)
+            next(c for c in CERCA_CAMPS[t] if c["clau"] == clau)["linia"] = linia
+        elif nom == "AVALUACIO_CAMPS":
+            AVALUACIO_CAMPS[k]["linia"] = linia
+        else:
+            globals()[nom][k] = linia
+    return res
+
+
+try:
+    aplica_ancores()
+except Exception:                                                          # noqa: BLE001 — sense neudet, queden els valors de reserva
+    pass

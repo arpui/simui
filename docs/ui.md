@@ -331,3 +331,13 @@ Al formulari, a «Malla de peces (C1)» → **«Les bases dibuixades»**: cada b
   El `base_hash` (la base sense els cossos del bloc: forat i reflectors) és diagnosi interna de neudet i no es mostra mai. Un neudet sense `Campanya.bases_c1` peta dient on buscar-ho.
   La geometria continua sortint de `generadors._c1_bases` (privada; `bases_c1` no la porta): una entrada pública amb la geometria seria més neta.
 - **Bessó**: `tests/test_bases_c1_ui.py` (mb10a_03: 3 bases × 8 tPE × 16 tubs, error verbatim, sense c1, JS amb node).
+
+## Referències `fitxer:línia` a neudet: àncores, zero manteniment (LINIES-ANCORA, 2026-12-01)
+
+Cap número de línia de neudet no s'escriu ja a mà com a veritat. Cada `*_LINIA` de `campanya_form.py` (i el `linia` de `CERCA_CAMPS` /
+`AVALUACIO_CAMPS`) té una **àncora** a `src/simui/ancores_neudet.py`: el fitxer de neudet i una cadena de regexs (la primera des del
+principi, cada següent des de la línia següent a la trobada). En importar `campanya_form`, `aplica_ancores()` llegeix neudet i posa a
+cada constant la línia on el text és ara; el número escrit a mà només és el valor de reserva sense neudet. Si el text ja no hi és,
+`schema()` peta amb «neudet ha canviat» (mai s'inventa una línia). `tests/test_linies_ancora.py` busca cada àncora pel seu compte,
+exigeix que la UI citi aquella línia, que no quedi cap `*_LINIA` sense àncora i que, desplaçant neudet N línies, totes les
+referències es desplacin N.
