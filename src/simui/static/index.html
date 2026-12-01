@@ -400,14 +400,14 @@ background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:4px;
     <h2>Disseny</h2>
     <div id="d-nota"></div>
     <div id="d-viol"></div>
+    <div id="d-esc"></div>
     <div id="d-visor">
-      <div class="dgrid">
+      <div class="dgrid" id="d-dib">
         <div class="svgbox" id="d-xy"></div>
         <div class="svgbox" id="d-xz"></div>
         <div class="svgbox" id="d-yz"></div>
       </div>
       <div class="svgbox" id="d-3d" style="margin-top:14px"></div>
-      <div id="d-pos"></div>
       <div id="d-avisos"></div>
       <h3>Tubs</h3>
       <div class="tblwrap" id="d-taula"></div>
@@ -4258,13 +4258,13 @@ function escValorsHtml(r){
     <tbody>${ps.map((p, i) => `<tr data-esc-val-fila="${i}"><td>${i + 1}</td>${ks.map(k => `<td><input data-esc-val="${i}.${k}" size="${k === 'patro' ? 9 : 6}" value="${escD(p[k] === null || p[k] === undefined ? '' : p[k])}"></td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
 }
 const E_nominal = () => !escEst().valors;
-function escResHtml(r, font){
+function escResHtml(r, font, ro){
   const cnt = r.n_posicions !== null && r.n_posicions !== undefined ? `${r.n_posicions} posicions → ${r.n_peces} peces → ${r.n_tubs} tubs` : `${r.n_tubs ?? ((r.geometria || {}).tubs || []).length} tubs`;
   const fra = x => typeof x === 'string' ? x : JSON.stringify(x);
   const avisos = (r.avisos || []).length ? `<div class="panel warn" data-esc-avisos><b>Avisos de neudet:</b><ul class="msgs">${r.avisos.map(a => `<li>${escD(fra(a))}</li>`).join('')}</ul></div>` : '';
   const viol = (r.violacions || []).length ? `<div class="panel bad" data-esc-violacions><b>Aquest candidat és invàlid (neudet):</b><ul class="msgs">${r.violacions.map(a => `<li>${escD(fra(a))}</li>`).join('')}</ul></div>` : '';
   return `<div class="hint" data-esc-fitxa>Escenari <code>${escD(r.nom)}</code> · hash <code>${escD(String(r.hash || '').slice(0, 12))}</code> · <b data-esc-compte>${escD(cnt)}</b> · font <code>${escD(r.font || font)}</code>${r.tongada ? ' · tongada <code>' + escD(r.tongada) + '</code>' : ''}${r.etapa ? ' · etapa <code>' + escD(r.etapa) + '</code>' : ''}${r.candidat_triat ? ' · candidat <code>' + escD(typeof r.candidat_triat === 'object' ? JSON.stringify(r.candidat_triat) : r.candidat_triat) + '</code>' : ''}</div>
-    ${viol}${avisos}<div data-esc-dib></div>${font === 'peces' ? escValorsHtml(r) : ''}${escCossosHtml(r.cossos)}`;
+    ${viol}${avisos}<div data-esc-dib></div>${font === 'peces' && !ro ? escValorsHtml(r) : ''}${escCossosHtml(r.cossos)}`;
 }
 function escVistaHtml(){
   const E = escEst(), font = escFont();
@@ -4284,13 +4284,55 @@ function escPinta(){
     ? `<b>${r.n_posicions}</b> posicions → <b>${r.n_peces}</b> peces → <b>${r.n_tubs}</b> tubs <span class="hint">(neudet; ${r.n_tubs > ((((CP.schema || {}).peces) || {}).limit_tubs_avis || 16) ? 'passa del límit d\'avís: només avís, mai bloqueja' : 'dins del límit d\'avís'})</span>`
     : '<span class="hint">El recompte surt de l\'escenari de neudet: tria la tongada de font <code>peces</code> a «Escenari».</span>';
   if(E.error || !r || !r.geometria) return;
+  escDibuixa(w, r, 'esc');
+}
+// Planta, alçat, perfil, 3D i llesques d'un escenari de neudet (`r.geometria`) dins `w` (a `[data-esc-dib]`). És el dibuix ÚNIC: el formulari i la
+// fitxa d'un candidat de resultats el fan servir tal com és; res no es calcula aquí (les llesques es llegeixen dels cossos de neudet).
+function escDibuixa(w, r, pref){
   const d = w.querySelector('[data-esc-dib]');
-  if(!d) return;
+  if(!d || !r || !r.geometria) return;
   const geo = r.geometria, tubs = geo.tubs || [];
-  const H = geoVistes(geo, 'esc', tubs.some(t => t.sentit === -1) ? kBuitParella(geo.params, cClauParella()) : null);
+  const H = geoVistes(geo, pref, tubs.some(t => t.sentit === -1) ? kBuitParella(geo.params, cClauParella()) : null);
   d.innerHTML = `<div class="dgrid"><div class="svgbox">${H.xy}</div><div class="svgbox">${H.xz}</div><div class="svgbox">${H.yz}</div></div>
+    ${escLlesques(geo)}
     <details class="fold" data-esc-3d ${CP.esc3dObert ? 'open' : ''}><summary><b>Vista 3D</b> <span class="hint">plegada per defecte (és molt gran); es recorda què has triat</span></summary>
       <div class="svgbox" style="margin-top:6px">${H.d3}</div></details>${H.cosLeg ? `<div class="legend" data-cossos-llegenda>${H.cosLeg}</div>` : ''}${H.g10Leg}`;
+}
+// ESCENARI-LLESQUES: la vista lateral (z creixent) de cada petjada tPE, DERIVADA DELS COSSOS de l'escenari de neudet: dins de cada petjada, els
+// cossos d'Air són el buit i la resta de la columna és el material del bloc (sense cossos d'aire, «tota peça»). Cap patró ni òrbita no es llegeix
+// de `params`: sense petjades tPE a l'escenari (A, anells) no hi ha vista de llesques i no se'n dibuixa res.
+function escLlesques(geo){
+  const tpe = geo.tpe || [], b = geo.bloc || {}, cos = (geo.cossos || []).filter(c => c.material === 'Air' && c.forma === 'caixa' && c.pos_cm && c.mides_cm);
+  const Hz = b.mides_cm ? +b.mides_cm[2] : (b.alzada_cm !== null && b.alzada_cm !== undefined ? +b.alzada_cm : NaN);
+  if(!tpe.length || !Number.isFinite(Hz)) return '';
+  const dins = (q, c) => {
+    const a = (q.rot || 0) * Math.PI / 180, dx = c.pos_cm[0] - q.centre[0], dy = c.pos_cm[1] - q.centre[1];
+    const u = dx * Math.cos(a) + dy * Math.sin(a), v = -dx * Math.sin(a) + dy * Math.cos(a);
+    return Math.abs(u) <= q.w / 2 + 1e-6 && Math.abs(v) <= q.h / 2 + 1e-6;
+  };
+  const cols = tpe.map((q, j) => {
+    const iv = cos.filter(c => dins(q, c)).map(c => [c.pos_cm[2] - c.mides_cm[2] / 2, c.pos_cm[2] + c.mides_cm[2] / 2, c.nom]).sort((x, y) => x[0] - y[0]);
+    const m = [];
+    iv.forEach(x => { const l = m[m.length - 1]; if(l && x[0] <= l[1] + 1e-6){ l[1] = Math.max(l[1], x[1]); l[2].push(x[2]); } else m.push([x[0], x[1], [x[2]]]); });
+    return {j, m};
+  });
+  const z0 = -Hz / 2, k = 2.6, cw = 54, gap = 12, ml = 64, mt = 24, mb = 34, W = ml + cols.length * (cw + gap), Ht = mt + Hz * k + mb;
+  const yz = z => mt + (Hz / 2 - z) * k, f = v => String(Math.round(v * 100) / 100);
+  let sv = `<text x="${ml - 10}" y="14" text-anchor="end" class="ax2" style="font-size:12px;font-weight:600">z (cm) ↑</text>`;
+  [z0, 0, -z0].forEach(z => { sv += `<text x="${ml - 10}" y="${yz(z) + 4}" text-anchor="end" class="ax" style="font-size:11px">${f(z)}</text>`; });
+  cols.forEach((c, i) => {
+    const x = ml + i * (cw + gap);
+    sv += `<rect data-llesca="peça" data-col="${c.j + 1}" x="${x}" y="${yz(-z0)}" width="${cw}" height="${Hz * k}" style="fill:var(--dest);fill-opacity:.55;stroke:var(--ink);stroke-width:1"><title>tPE ${c.j + 1} · ${escD(b.material || 'bloc')} (el bloc, fora dels forats d'aire)</title></rect>`;
+    c.m.forEach(([a, e, noms]) => {
+      sv += `<rect data-llesca="buit" data-col="${c.j + 1}" data-z0="${f(a)}" data-z1="${f(e)}" x="${x}" y="${yz(e)}" width="${cw}" height="${(e - a) * k}" style="fill:var(--bg);stroke:var(--ink);stroke-width:1;stroke-dasharray:3 3"><title>tPE ${c.j + 1} · buit (aire) de z = ${f(a)} a ${f(e)} cm · ${escD(noms.join(', '))}</title></rect>`;
+    });
+    sv += `<text x="${x + cw / 2}" y="${mt + Hz * k + 16}" text-anchor="middle" class="ax" style="font-size:12px;font-weight:600">tPE ${c.j + 1}</text>`;
+  });
+  const res = cols.map(c => `tPE ${c.j + 1}: ${c.m.length ? c.m.map(([a, e]) => `buit z ∈ [${f(a)}, ${f(e)}]`).join(' · ') : 'tota peça'}`);
+  return `<details class="fold" open data-esc-llesques><summary><b>Llesques dels tPE</b> <span class="hint">(${cols.length} petjades · derivades dels cossos d'aire de neudet)</span></summary>
+    <div class="svgbox"><svg viewBox="0 0 ${W} ${Ht}" role="img" aria-label="vista lateral de les llesques amb peça i buides de cada tPE" data-esc-llesques-svg>${sv}</svg></div>
+    <div class="legend"><span class="leg"><i style="background:var(--dest);opacity:.55"></i>${escD(b.material || 'bloc')} (peça)</span><span class="leg"><i style="background:var(--bg);border:1px dashed var(--ink)"></i>buit (aire)</span></div>
+    <div class="hint" data-esc-llesques-resum>${res.map(escD).join('<br>')}</div></details>`;
 }
 // El component demana l'escenari a neudet (debounce 500 ms; només l'últim compta). `forca`: encara que la vista en viu estigui desactivada.
 function cEscenari(forca){
@@ -4415,89 +4457,12 @@ document.addEventListener('toggle', ev => {
 }, true);
 
 // CAND-POS-BEGIN
-// Només es mostra: arrodonit a 1e-4 (el soroll de coma flotant 3.7e-16 / 20.220000000000002 no ajuda a construir res); res no es recalcula.
-const cpNum = v => typeof v === 'number' ? (Math.abs(v) < 1e-9 ? '0' : String(Number(v.toFixed(4)))) : String(v);
-// Aplana params anidats a parells [clau, valor]: `a0.r`, `tpe[1].centre`… (mai JSON cru ni «[object Object]»).
-function cpPlana(x, pre = '', out = []){
-  if(x === null || x === undefined) out.push([pre, '—']);
-  else if(Array.isArray(x)){
-    if(x.every(y => typeof y !== 'object' || y === null)) out.push([pre, '(' + x.map(y => y === null ? '—' : cpNum(y)).join(', ') + ')']);
-    else x.forEach((y, i) => cpPlana(y, `${pre}[${i + 1}]`, out));
-  } else if(typeof x === 'object') Object.keys(x).forEach(k => cpPlana(x[k], pre ? pre + '.' + k : k, out));
-  else out.push([pre, cpNum(x)]);
-  return out;
-}
 function cpTaula(cap, files){
   if(!files.length) return '';
   return `<div class="tblw"><table class="tbl"><thead><tr>${cap.map(c => `<th>${escD(c)}</th>`).join('')}</tr></thead><tbody>` +
     files.map(r => `<tr>${r.map(x => `<td>${escD(x)}</td>`).join('')}</tr>`).join('') + '</tbody></table></div>';
 }
-// La llista de posicions de `geo` (la mateixa que es dibuixa): params, bloc, tubs, cossos, petjades tPE. Unitats: cm i graus, com neudet.
-function cpPosicions(geo){
-  if(!geo) return '';
-  const tubs = geo.tubs || [], cos = [...(geo.cossos || []), ...(geo.reflectors || []), ...(geo.barres || [])], tpe = geo.tpe || [];
-  const b = geo.bloc || {}, par = cpPlana(geo.params || {}).filter(([k]) => k);
-  const f = v => v === null || v === undefined ? '—' : cpNum(v);
-  const blocF = [['forma', b.forma], ['material', b.material],
-    b.mides_cm ? ['mides_cm (x, y, z)', '(' + b.mides_cm.map(cpNum).join(', ') + ')'] : null,
-    b.radi_cm !== undefined && b.radi_cm !== null ? ['radi_cm', b.radi_cm] : null,
-    b.alzada_cm !== undefined && b.alzada_cm !== null ? ['alzada_cm', b.alzada_cm] : null,
-    b.forat ? ['forat', b.forat.forma === 'quadrat' ? `quadrat, costat ${b.forat.costat_cm} cm` : `cilindre, radi ${b.forat.radi_cm} cm`] : ['forat', 'cap']]
-    .filter(Boolean).map(([k, v]) => [k, f(v)]);
-  const cosF = cos.map((c, i) => [i + 1, f(c.nom), f(c.material), f(c.forma),
-    cpPlana(Object.fromEntries(Object.entries(c).filter(([k]) => !['nom', 'material', 'forma'].includes(k)))).map(([k, v]) => `${k} = ${v}`).join(' · ')]);
-  const resum = [`${tubs.length} tubs`, cos.length ? `${cos.length} cossos` : null, tpe.length ? `${tpe.length} tPE` : null,
-    par.length ? `${par.length} paràmetres` : null].filter(Boolean).join(' · ');
-  return `<details class="fold" data-posicions><summary>Posicions numèriques <span class="hint">(${escD(resum)} — cm i graus, tal com els porta neudet)</span></summary>` +
-    (par.length ? '<h3>Paràmetres del candidat</h3>' + cpTaula(['paràmetre', 'valor'], par) : '') +
-    '<h3>Bloc</h3>' + cpTaula(['camp', 'valor'], blocF) +
-    (tubs.length ? '<h3>Tubs</h3>' + cpTaula(['#', 'tipus', 'x', 'y', 'z', 'eix', 'sentit'], tubs.map((t, i) => [i + 1, f(t.tipus), f(t.x), f(t.y), f(t.z === undefined ? 0 : t.z), f(t.eix || 'z'), f(t.sentit === undefined ? 1 : t.sentit)])) : '') +
-    (cos.length ? '<h3>Cossos</h3>' + cpTaula(['#', 'nom', 'material', 'forma', 'posició i mides'], cosF) : '') +
-    (tpe.length ? '<h3>tPE (petjada en planta)</h3>' + cpTaula(['#', 'centre x', 'centre y', 'rot (°)', 'amplada', 'alçada'], tpe.map((q, i) => [i + 1, f(q.centre[0]), f(q.centre[1]), f(q.rot), f(q.w), f(q.h)])) : '') +
-    '</details>';
-}
-// MB10A-C1 (neudet 30-11): la vista lateral de les llesques d'un candidat de la malla C1 — una COLUMNA per tPE, 7 llesques en z creixent
-// (a dalt la k = 6; el centre és la k = 3), peça (PE) o buit (Air). Tot ve de neudet: `params.c1.patrons` (òrbita → text de 7 caràcters
-// «1101011», 1 = peça, 0 = buit), `params.c1.tpe_orbita` (`t00`… → òrbita; la posició és l'ordre de `params.tpe`) i les petjades `geo.tpe`.
-// Res no es calcula: si falta una dada, es diu quina (mai s'inventa un patró).
-function cpC1Llesques(geo){
-  const c1 = geo && geo.params && geo.params.c1;
-  if(!c1) return '';
-  const tpe = geo.tpe || [], pat = c1.patrons || {}, orb = c1.tpe_orbita || {};
-  const avisos = (c1.avisos || []).map(a => `<div class="panel warn">${escD(a)}</div>`).join('');
-  const cols = tpe.map((q, j) => {
-    const id = 't' + String(j).padStart(2, '0'), o = orb[id], p = o === undefined ? undefined : pat[String(o)];
-    return {j, id, o, p, q};
-  });
-  const falta = cols.filter(c => typeof c.p !== 'string' || !/^[01]+$/.test(c.p));
-  if(!cols.length || falta.length)
-    return `<details class="fold" open data-c1-lat><summary>Llesques de la malla C1</summary><div class="panel bad">El candidat porta <code>params.c1</code> però no se'n pot dibuixar la vista lateral: ${!cols.length ? 'no hi ha petjades tPE (<code>params.tpe</code>)' : 'falta l\'òrbita o el patró de ' + falta.map(c => 'tPE ' + (c.j + 1) + ' (' + c.id + ')').join(', ') + ' a <code>params.c1.tpe_orbita</code> / <code>patrons</code>'}.</div></details>`;
-  const nz = Math.max(...cols.map(c => c.p.length)), cw = 54, ch = 26, gap = 10, ml = 64, mt = 28, mb = 62;
-  const W = ml + cols.length * (cw + gap), H = mt + nz * ch + mb;
-  const PE = 'var(--dest)', BUIT = 'var(--bg)';
-  let sv = `<text x="${ml - 10}" y="14" text-anchor="end" class="ax2" style="font-size:12px;font-weight:600">z ↑</text>`;
-  for(let k = 0; k < nz; k++){
-    const y = mt + (nz - 1 - k) * ch;
-    sv += `<text x="${ml - 10}" y="${y + ch / 2 + 4}" text-anchor="end" class="ax" style="font-size:12px">k = ${k}${k === (nz - 1) / 2 ? ' · centre' : ''}</text>`;
-  }
-  cols.forEach((c, i) => {
-    const x = ml + i * (cw + gap);
-    for(let k = 0; k < nz; k++){
-      const peca = c.p[k] === '1', y = mt + (nz - 1 - k) * ch;
-      sv += `<rect data-c1-cel="${k}" data-c1-col="${c.j + 1}" data-estat="${peca ? 'PE' : 'buit'}" x="${x}" y="${y}" width="${cw}" height="${ch}" style="fill:${peca ? PE : BUIT};fill-opacity:${peca ? .55 : 1};stroke:var(--ink);stroke-width:1${peca ? '' : ';stroke-dasharray:3 3'}"><title>tPE ${c.j + 1} · llesca k = ${k} · ${peca ? 'peça (PE)' : 'buit (aire)'}</title></rect>`;
-    }
-    sv += `<text x="${x + cw / 2}" y="${mt + nz * ch + 16}" text-anchor="middle" class="ax" style="font-size:12px;font-weight:600">tPE ${c.j + 1}</text>` +
-      `<text x="${x + cw / 2}" y="${mt + nz * ch + 31}" text-anchor="middle" class="ax" style="font-size:11px">òrbita ${escD(c.o)}</text>` +
-      `<text x="${x + cw / 2}" y="${mt + nz * ch + 46}" text-anchor="middle" class="ax" style="font-size:11px;font-family:monospace">${escD(c.p)}</text>`;
-  });
-  const orbs = (c1.orbites || Object.keys(pat)).map(o => `òrbita ${escD(o)}: <code>${escD(pat[String(o)] ?? '?')}</code>`).join(' · ');
-  const buits = c1.n_buits !== undefined ? `${escD(c1.n_buits)} cel·les buides` : 'cel·les buides: neudet no ho diu';
-  return `<details class="fold" open data-c1-lat><summary>Llesques de la malla C1 <span class="hint">(${cols.length} tPE · ${nz} llesques per columna · ${buits})</span></summary>` +
-    avisos + `<div class="svgbox"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="vista lateral de les llesques presents i buides de cada tPE" data-c1-svg>${sv}</svg></div>` +
-    `<div class="legend" data-c1-llegenda><span class="leg"><i style="background:${PE};opacity:.55"></i>peça (PE)</span><span class="leg"><i style="background:var(--bg);border:1px dashed var(--ink)"></i>buit (aire)</span></div>` +
-    `<div class="hint">El mateix patró a tots els tPE d'una òrbita D2 (${orbs}). Text en z creixent: 1 = peça, 0 = buit; la llesca central és la k = ${(nz - 1) / 2}. ` +
-    `Candidat sobre la base <code>${escD(String(c1.base_hash || '?').slice(0, 12))}</code>. Els cossos d'aire que toquen un tub hi tenen el forat del tub fet (l'escenari de neudet).</div></details>`;
-}
+// FITXA-ESCENARI: sense dibuix ni llista de posicions propis aquí; la fitxa fa servir el component de l'escenari (escDibuixa).
 // ε(E) de l'etapa: tots els candidats en gris (la frontera de Pareto, més fosca) i el de la pàgina, gruixut i taronja amb la seva σ.
 // Els PUNTS són les energies realment calculades (les d'`energies_MeV` de neudet); les línies només les uneixen, no són una interpolació calculada.
 function cpEpsGraf(g, hash, ll){
@@ -4549,7 +4514,7 @@ function cpEpsGraf(g, hash, ll){
     `<span>${sw('var(--muted)', 1, '<circle cx="15" cy="5" r="1.8" style="fill:var(--muted)"/>')} la resta de l'etapa (${resta.length})</span>` +
     `<span><svg width="12" height="12" style="vertical-align:middle"><line x1="6" x2="6" y1="0" y2="12" style="stroke:var(--dest);stroke-width:2"/></svg> energia calculada</span></div>`;
   const nota = `Els <b>punts</b> són les ${es.length} energies realment calculades (${es.map(fmtNum).join(', ')} MeV); les línies només els uneixen.` +
-    (ll ? ` <span data-llindar>ε · ${escD(ll)}.</span>` : '') +
+    (ll ? ` <span data-llindar>ε_capt · ${escD(ll)}.</span>` : '') +
     (vist ? '' : ` <b>Aquest candidat no és al <code>candidats.csv</code> d'aquesta etapa</b> (o no hi té ε(E)): només es veuen els altres.`);
   return `<div class="svgbox"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="ε(E) de l'etapa amb el candidat destacat" data-cp-eps>${ax}${gris}${fr}${dest}</svg></div>${leg}<div class="hint">${nota}</div>`;
 }
@@ -4960,6 +4925,7 @@ async function nzObreCandidat(c){
   nzVeu();
   dEspectro(c);                                                  // ESPECTRO-UI: en paral·lel, no bloqueja el visor
   dDieaway(c);                                                   // DIEAWAY: ídem (sense la clau de neudet, no surt res)
+  dEscenari(c);                                                  // FITXA-ESCENARI: el component únic del formulari, amb l'escenari de neudet
   await dInit();
   const vigent = () => NZ.dis && NZ.dis.hash === c.hash;
   if(c.dat_text) await dCarrega({dat_text: c.dat_text, json_text: c.json_text || null});
@@ -4979,6 +4945,24 @@ async function nzObreCandidat(c){
   dCampSet(c.de);
   dTantejaEstat();
   return rLoad();
+}
+// FITXA-ESCENARI: la fitxa d'un candidat de campanya NO dibuixa res pròpiament: demana a neudet `escenari_expandit` del candidat (hash + etapa)
+// i el pinta amb el MATEIX component del formulari (`escResHtml` + `escDibuixa`: planta, alçat, perfil, 3D i llesques dels cossos de neudet).
+let DESC_SEQ = 0;
+function dEsCandidat(){ return !!(NZ.dis && NZ.dis.de && NZ.dis.hash && !NZ.dis.editat); }
+async function dEscenari(c){
+  const w = Q('#d-esc'), seq = ++DESC_SEQ;
+  if(!c || !c.de || !c.hash){ w.innerHTML = ''; return; }
+  w.innerHTML = `<div class="panel">neudet està muntant l'escenari de <code>${escD(c.nom || c.hash)}</code>…</div>`;
+  try{
+    if(!CP.schema) CP.schema = await api('/api/campanya/schema');
+    const r = await api(`/api/campanya/candidat_escenari?id=${encodeURIComponent(c.de)}&hash=${encodeURIComponent(c.hash)}`);
+    if(seq !== DESC_SEQ) return;
+    w.innerHTML = `<h3>Escenari <span class="hint">(neudet · escenari_expandit)</span></h3><div data-fitxa-esc>${escResHtml(r, r.font || '', true)}</div>`;
+    escDibuixa(w, r, 'fx');
+  } catch(e){
+    if(seq === DESC_SEQ) w.innerHTML = `<div class="panel bad" data-fitxa-esc-error>${escD(e.message)}</div>`;
+  }
 }
 async function nzTorna(){
   const v = NZ.dis ? NZ.dis.volta : null;
@@ -5100,7 +5084,7 @@ async function dCarrega(body){
 function dBuit(){
   DS.cur = null; DS.orig = null;
   Q('#d-status').innerHTML = '<span class="note">Tria un disseny per defecte, carrega’n un de fitxers o demana’n un en text.</span>';
-  ['#d-nota', '#d-viol', '#d-avisos', '#d-taula', '#d-xy', '#d-xz', '#d-yz', '#d-pos', '#d-espectro', '#d-dieaway', '#c-o-xy', '#c-a-xy'].forEach(s => Q(s).innerHTML = '');
+  ['#d-nota', '#d-viol', '#d-avisos', '#d-taula', '#d-xy', '#d-xz', '#d-yz', '#d-3d', '#d-esc', '#d-espectro', '#d-dieaway', '#c-o-xy', '#c-a-xy'].forEach(s => Q(s).innerHTML = '');
   Q('#d-compare').hidden = true; Q('#d-fixnote').textContent = '';
   dVisibilitat();
 }
@@ -5108,7 +5092,7 @@ function dBuit(){
 async function dSenseDisseny(g){
   const c = NZ.dis;
   Q('#d-status').innerHTML = `<b>${escD(c.nom || '—')}</b> · hash <code>${escD(c.hash || '—')}</code> · <span class="tag t-nt">sense .dat a neudet</span>`;
-  ['#d-viol', '#d-avisos', '#d-taula', '#d-xy', '#d-xz', '#d-yz', '#d-3d', '#d-pos'].forEach(s => Q(s).innerHTML = '');
+  ['#d-viol', '#d-avisos', '#d-taula', '#d-xy', '#d-xz', '#d-yz', '#d-3d'].forEach(s => Q(s).innerHTML = '');
   Q('#d-nota').innerHTML = '<div class="panel">Aquest candidat no té <code>.dat</code> a neudet: el visor i els inputs dels quatre codis ' +
     'només es generen d\'un disseny amb <code>.dat</code> (els de <code>export/</code>, o el de la comprovació). Els resultats per tub sí es mostren.' +
     (g && g.sense_dat ? ` <br><span class="hint">neudet: ${escD(g.sense_dat)}</span>` : '') + '</div>';
@@ -5119,13 +5103,13 @@ async function dSenseDisseny(g){
 // usant tots els cossos de `geo.cossos` (en ordre de prioritat) + les petjades `tpe` + els tubs. No es calcula res.
 async function dDibuixaGeometria(geo){
   if(!CP.schema) CP.schema = await api('/api/campanya/schema');            // les mides dels tubs i materials de neudet
+  if(dEsCandidat()) return;                    // la fitxa d'un candidat es dibuixa amb el component de l'escenari (#d-esc), no aquí
   const tubs = geo.tubs || [];
   const H = geoVistes(geo, 'd', tubs.some(t => t.sentit === -1) ? kBuitDeclarat(NZ.dis && NZ.dis.nom, NZ.dis && NZ.dis.hash) : null);   // parelles: la cota de l'espai a les laterals
   Q('#d-xy').innerHTML = H.xy;
   Q('#d-xz').innerHTML = H.xz;
   Q('#d-yz').innerHTML = H.yz;
   Q('#d-3d').innerHTML = H.d3;
-  Q('#d-pos').innerHTML = cpC1Llesques(geo) + cpPosicions(geo);
   if(H.cosLeg) Q('#d-nota').innerHTML += `<div class="legend" data-cossos-llegenda>${H.cosLeg}</div>`;
   Q('#d-nota').innerHTML += H.g10Leg;
 }
@@ -5148,6 +5132,9 @@ function dVisibilitat(){
   const s = NZ.sel || {}, solt = !NZ.dis && s.k === 'solt', amb = !!(DS.cur && DS.cur.design);
   Q('#d-font').hidden = !solt;
   Q('#d-edit').hidden = !(solt && amb);
+  if(!dEsCandidat()){ DESC_SEQ++; Q('#d-esc').innerHTML = ''; }
+  Q('#d-dib').hidden = dEsCandidat();
+  Q('#d-3d').hidden = dEsCandidat();
   Q('#d-visor').hidden = !(amb || !!(NZ.dis && NZ.dis.geo));       // sense .dat, amb la geometria de neudet (DIBUIX), el visor es dibuixa igualment
   Q('#d-baixa').disabled = !amb;
   Q('#d-inputsnota').textContent = amb ? '' : (NZ.dis ? 'Sense .dat no hi ha inputs: vegeu el que diu el full.' : 'Carrega un disseny per generar-ne els inputs.');
@@ -5183,7 +5170,9 @@ function dEscalaComuna(){
 }
 window.addEventListener('resize', () => { try{ dEscalaComuna(); }catch(e){} });
 function dPintaVista(v){
-  if(DS.cur && DS.cur.geometria && (DS.cur.geometria.cossos || []).length){
+  if(dEsCandidat()){
+    ['#d-xy', '#d-xz', '#d-yz', '#d-3d'].forEach(q => Q(q).innerHTML = '');
+  } else if(DS.cur && DS.cur.geometria && (DS.cur.geometria.cossos || []).length){
     dDibuixaGeometria(DS.cur.geometria);
   } else {
     Q('#d-xy').innerHTML = v.xy_svg;
@@ -5380,25 +5369,26 @@ function rGrafics(e){
 // «llindar no declarat») i els valors per llindar els dona l'API (`entries[].llindar`, de `resultats_tub.json`); aquí només es llegeix i es pinta.
 // Només Geant4 té diversos llindars (`llindars`): el selector és al seu bloc, de lectura. La comparativa i la porta §6 es queden al llindar principal.
 const llEtq = e => (e && e.llindar && e.llindar.etiqueta) || '';
-const llHint = e => { const t = llEtq(e); return t ? `<div class="hint" data-llindar>ε · ${escD(t)}${e.llindar.llindar_aplicat === false ? ' (aquest motor no aplica cap llindar)' : ''}</div>` : ''; };
+const llHint = e => { const t = llEtq(e); return t ? `<div class="hint" data-llindar>${escD(e.llindar.nom || 'ε')} · ${escD(t)}${e.llindar.llindar_aplicat === false ? ' (aquest motor no aplica cap llindar)' : ''}</div>` : ''; };
 const LLSEL = {};                                   // path de l'entrada → índex de l'opció triada (només aquest full; res no es desa)
 function llOpcions(e){
   const l = e.llindar;
   if(!l) return [];
-  const o = [{keV: l.llindar_keV, tubs: e.tubs, etiqueta: l.etiqueta, principal: true}];
-  for(const b of (l.llindars || [])) if(!o.some(x => x.keV === b.llindar_keV)) o.push({keV: b.llindar_keV, tubs: b.tubs, etiqueta: b.etiqueta, principal: false});
-  return o.sort((a, b) => (a.keV === null ? -1 : a.keV) - (b.keV === null ? -1 : b.keV));
+  // ε_capt (principal, sense llindar) i, a part, cada ε_det(L) de `llindars` (el 0 inclòs: no és la mateixa ε)
+  const o = [{keV: l.llindar_keV, tubs: e.tubs, etiqueta: l.etiqueta, nom: l.nom || 'ε_capt', principal: true}];
+  for(const b of (l.llindars || [])) o.push({keV: b.llindar_keV, tubs: b.tubs, etiqueta: b.etiqueta, nom: b.nom || `ε_det(${b.llindar_keV} keV)`, definicio: b.definicio, principal: false});
+  return [o[0]].concat(o.slice(1).sort((a, b) => a.keV - b.keV));
 }
 function llSelG4(e){
   if(!e.es_g4 || !e.llindar || !(e.llindar.llindars || []).length) return '';
   const op = llOpcions(e);
   const i = LLSEL[e.path] !== undefined && op[LLSEL[e.path]] ? LLSEL[e.path] : op.findIndex(x => x.principal);
   const o = op[i], en = e.energies_MeV || [];
-  const sel = `<select data-ll-sel="${escD(e.path)}">${op.map((x, j) => `<option value="${j}"${j === i ? ' selected' : ''}>${x.keV === null ? 'no declarat' : fmtNum(x.keV) + ' keV'}${x.principal ? ' (principal)' : ''}</option>`).join('')}</select>`;
+  const sel = `<select data-ll-sel="${escD(e.path)}">${op.map((x, j) => `<option value="${j}"${j === i ? ' selected' : ''}>${escD(x.nom)}${x.principal ? ' (principal)' : ''}</option>`).join('')}</select>`;
   const pos = Object.fromEntries((e.tubs || []).map(t => [t.i, t]));
   const rows = (o.tubs || []).map(t => `<tr><td>${t.i + 1}</td><td>${escD((pos[t.i] || {}).tipus ?? '—')}</td>` +
     en.map((_, k) => `<td>${fmtNum(t.eps[k])} ± ${fmtNum(t.sig[k])}</td>`).join('') + '</tr>').join('');
-  return `<div class="panel" data-ll-g4 style="margin:8px 14px 0"><label>Llindar d'edep del Geant4 ${sel}</label> <span class="hint">ε · ${escD(o.etiqueta)}</span>` +
+  return `<div class="panel" data-ll-g4 style="margin:8px 14px 0"><label>Llindar d'edep del Geant4 ${sel}</label> <span class="hint">${escD(o.nom)} · ${escD(o.etiqueta)}</span>${o.definicio ? `<div class="hint" data-ll-def>${escD(o.definicio)}</div>` : ''}` +
     `<div class="tblwrap"><table class="tbl"><thead><tr><th>#</th><th>tipus</th>${en.map(x => `<th>${x} MeV</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 const llCard = e => `${llHint(e)}${e.llindar && e.llindar.error ? `<div class="panel warn" style="margin:8px 0 0">${escD(e.llindar.error)}</div>` : ''}${llSelG4(e)}`;

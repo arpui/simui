@@ -516,3 +516,42 @@ def escenari(yaml_text: str, etapa: Optional[str] = None, candidat: Any = None, 
             raise
         except (SystemExit, Exception) as exc:              # noqa: BLE001 — el missatge de neudet, verbatim
             raise ValueError(_motiu_de(exc)) from None
+
+
+def escenari_de_candidat(dir_: Path, hash_: str, etapa: Optional[str] = None) -> Dict[str, Any]:
+    """RESULTATS-ESCENARI: l'escenari expandit (`Campanya.escenari_expandit`) del candidat de la campanya `dir_` amb aquest `hash_` (o prefix
+    de ≥ 6, o nom), el MATEIX que dibuixa el formulari (`escenari`): la fitxa de resultats d'un candidat no dibuixa res amb codi propi des de
+    `params`. Sense `etapa`, es busca a les etapes de xarxa (en ordre) la primera que el té (de generador, de tongades o de composició); una etapa que no el té es salta, qualsevol altre
+    error de neudet arriba tal com és. Llegeix la campanya; no n'escriu res."""
+    if not hash_:
+        raise ValueError("escenari: falta el hash del candidat")
+    try:
+        DES._neudet()
+    except DES.DesignError as exc:
+        raise ValueError(str(exc)) from None
+    try:
+        from neudet.disseny.campanya import Campanya
+        C = Campanya(Path(dir_))
+        if not hasattr(C, "escenari_expandit"):
+            raise ValueError("aquest neudet no té Campanya.escenari_expandit (ESCENARI-GEN, neudet e0854c5c, contracte v1.36 §32)")
+        etapes = [etapa] if etapa else [n for n, e in (C.cfg.get("etapes") or {}).items()
+                                        if isinstance(e, dict) and ("generador" in e or "tongades" in e or "composicio" in e)]
+        errs = []
+        for nom in etapes:
+            try:
+                r = C.escenari_expandit(nom, candidat=hash_)
+            except SystemExit as exc:
+                m = _motiu_de(exc)
+                if not etapa and "no existeix" in m:       # el candidat no és d'aquesta etapa: la següent
+                    errs.append(f"{nom}: {m}")
+                    continue
+                raise
+            cand = r.pop("candidat_obj")
+            r["geometria"] = GEO.geometria_de_candidat(cand, C.tpe)
+            return r
+        raise ValueError(f"cap etapa de xarxa de la campanya no té el candidat {hash_} ({'; '.join(errs) or 'cap etapa de xarxa'})")
+    except ValueError:
+        raise
+    except (SystemExit, Exception) as exc:              # noqa: BLE001 — el missatge de neudet, verbatim
+        raise ValueError(_motiu_de(exc)) from None
+

@@ -46,12 +46,12 @@ def _sense_buits(o, cami=""):
 def test_besso_b01_sense_n_tubs_valida_i_no_escriu_buits(nom):
     p = _camp(nom)
     orig = yaml.safe_load(p.read_text(encoding="utf-8"))
-    assert "n_tubs" not in orig["domini"]["restriccions"]                  # la plantilla real no el porta
+    nt = orig["domini"]["restriccions"].get("n_tubs")                      # neudet 421cb988: B01 el porta (16), B01b no
     form = CF.de_fitxer(p, marca=True)
-    assert "n_tubs" not in form["domini"]["restriccions"]                  # el formulari no l'inventa
+    assert form["domini"]["restriccions"].get("n_tubs") == nt              # el formulari ni l'inventa ni l'esborra
     assert CF._errors(form) == []
     out = yaml.safe_load(CF.to_yaml(form))                                 # és el que fa `campanya_escenari` (gràfics)
-    assert "n_tubs" not in out["domini"]["restriccions"]
+    assert out["domini"]["restriccions"].get("n_tubs") == nt
     nous = set(_sense_buits(out)) - set(_sense_buits(orig))
     assert not nous, nous
 

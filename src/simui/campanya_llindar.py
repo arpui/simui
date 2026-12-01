@@ -74,9 +74,22 @@ def _llegeix(path: PathLike, hash_: str) -> Dict[str, Any]:
                     out["error"] = (f"{f}: llindars.{clau}.candidats.{hash_}.tubs[{t.get('i')}].{k} no s'alinea amb energies_MeV "
                                     f"({len(en) if isinstance(en, list) else '?'} energies): neudet ho ha d'escriure alineat")
                     return out
-        out["llindars"].append({"llindar_keV": float(bloc["llindar_keV"]), "tubs": tubs})
+        d = bloc.get("definicio")
+        if d is not None and not isinstance(d, str):
+            out["error"] = f"{f}: llindars.{clau}.definicio ha de ser un text (neudet llindar_edep.md)"
+            return out
+        out["llindars"].append({"llindar_keV": float(bloc["llindar_keV"]), "tubs": tubs, "definicio": d})   # `definicio`: la de neudet, mai inventada
     out["llindars"].sort(key=lambda b: b["llindar_keV"])
     return out
+
+
+#: Dues ε, cadascuna amb el seu nom (coordinador 1-12; contracte additiu): ε_capt = captures sense llindar (fitxa principal, porta §6);
+#: ε_det(L) = esdeveniments amb edep al gas actiu > L, a la clau `llindars` (cada entrada porta la seva `definicio`).
+NOM_CAPT = "ε_capt"
+
+
+def nom_det(keV: float) -> str:
+    return f"ε_det({keV:g} keV)"
 
 
 def etiqueta(keV: Optional[float]) -> str:
@@ -88,8 +101,10 @@ def de_entrada(path: PathLike, hash_: str) -> Dict[str, Any]:
     """Com `_llegeix`, amb l'`etiqueta` de la pàgina al resultat principal i a cada llindar de `llindars`."""
     out = _llegeix(path, hash_)
     out["etiqueta"] = etiqueta(out["llindar_keV"])
+    out["nom"] = NOM_CAPT                                   # la fitxa principal són les captures, sense llindar (coordinador 1-12)
     for b in out["llindars"]:
         b["etiqueta"] = etiqueta(b["llindar_keV"])
+        b["nom"] = nom_det(b["llindar_keV"])                # a `llindars` (0 inclòs): esdeveniments amb edep al gas actiu > L
     return out
 
 

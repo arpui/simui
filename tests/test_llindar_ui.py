@@ -58,6 +58,8 @@ def test_besso_el_json_de_neudet_es_llegeix_tal_com_es(tmp_path):
     assert (r["llindar_keV"], r["llindar_aplicat"], r["llindar_nominal_keV"]) == (0.0, True, 150.0) and "error" not in r
     assert [b["llindar_keV"] for b in r["llindars"]] == [150.0, 200.0]
     assert r["etiqueta"] == "llindar 0 keV" and r["llindars"][0]["etiqueta"] == "llindar 150 keV"
+    assert r["nom"] == "ε_capt" and [b["nom"] for b in r["llindars"]] == ["ε_det(150 keV)", "ε_det(200 keV)"]
+    assert [b["definicio"] for b in r["llindars"]] == [None, None]           # neudet encara no l'escriu: no s'inventa
     assert LL.de_entrada(tmp_path, "altre")["llindars"] == []
 
 
@@ -93,19 +95,24 @@ def _js(expr: str, dades):
 
 
 def _e(es_g4=True, llindars=True):
-    ll = {"llindar_keV": 0.0, "llindar_aplicat": es_g4, "etiqueta": "llindar 0 keV",
-          "llindars": [{"llindar_keV": 150.0, "etiqueta": "llindar 150 keV", "tubs": [{"i": 0, "eps": [0.5, 0.6], "sig": [0.01, 0.02]}]}] if llindars else []}
+    ll = {"nom": "ε_capt", "llindar_keV": 0.0, "llindar_aplicat": es_g4, "etiqueta": "llindar 0 keV",
+          "llindars": [{"llindar_keV": 0.0, "nom": "ε_det(0 keV)", "etiqueta": "llindar 0 keV", "definicio": "edep al gas actiu > 0", "tubs": [{"i": 0, "eps": [0.3, 0.4], "sig": [0.01, 0.02]}]},
+                 {"llindar_keV": 150.0, "nom": "ε_det(150 keV)", "definicio": "edep al gas actiu > 150 keV", "etiqueta": "llindar 150 keV", "tubs": [{"i": 0, "eps": [0.5, 0.6], "sig": [0.01, 0.02]}]}] if llindars else []}
     return {"path": "p", "es_g4": es_g4, "energies_MeV": [0.1, 1.0], "tubs": [{"i": 0, "tipus": "t", "eps": [0.1, 0.2], "sig": [0.01, 0.01]}], "llindar": ll}
 
 
 @node
 def test_cada_eps_porta_el_llindar_i_el_selector_nomes_es_a_geant4():
-    assert "ε · llindar 0 keV" in _js("llHint(D)", _e())
+    assert "ε_capt · llindar 0 keV" in _js("llHint(D)", _e())
     assert "data-ll-sel" in _js("llSelG4(D)", _e()) and "150 keV" in _js("llSelG4(D)", _e())
     assert _js("llSelG4(D)", _e(es_g4=False)) == "" and _js("llSelG4(D)", _e(llindars=False)) == ""
     sense = _e(); sense["llindar"] = {"llindar_keV": None, "etiqueta": "llindar no declarat", "llindars": []}
     assert "llindar no declarat" in _js("llHint(D)", sense)
-    assert "0.5 ± 0.01" in _js("(LLSEL.p = 1, llSelG4(D))", _e())          # triat el llindar 150: els seus valors, no els principals
+    assert "0.5 ± 0.01" in _js("(LLSEL.p = 2, llSelG4(D))", _e())          # triat el llindar 150: els seus valors, no els principals
+    h = _js("llSelG4(D)", _e())
+    assert "ε_capt (principal)" in h and "ε_det(0 keV)" in h and "ε_det(150 keV)" in h   # el 0 és ε_det(0), no la principal
+    d = _js("(LLSEL.p = 2, llSelG4(D))", _e())
+    assert "edep al gas actiu &gt; 150 keV" in d and "ε_det(150 keV) · llindar 150 keV" in d
 
 
 # ---- traçabilitat (coordinador 1-12): eps_mitja de la taula de campanya i «ε dins W» de DIEAWAY també porten llindar ----

@@ -1,5 +1,5 @@
 """test_cand_pos_ui.py — CAND-POS (Albert, 2026-11-30): a la pàgina d'un candidat,
-(1) llista plegable de les posicions numèriques del que es veu, (2) ε(E) i Pareto de l'etapa amb els altres en gris
+(1) [retirada: el dibuix i les posicions són l'escenari de neudet, vegeu test_fitxa_escenari_ui.py], (2) ε(E) i Pareto de l'etapa amb els altres en gris
 i el candidat destacat en un gruix i color propis.
 
 Què es fixa
@@ -7,7 +7,7 @@ Què es fixa
 - `germans_de_etapa` només llegeix el `candidats.csv` (res no es recalcula); sense csv, None; columnes que falten → avís.
 - `geometria_de_candidat` porta `params` (els del candidat de neudet) perquè la llista els pugui mostrar.
 - `/api/results` porta `germans` a les entrades OK (la UI no calcula res).
-- JS pur (node): `cpPlana`, `cpPosicions`, `cpEpsGraf`, `kPareto(…, destac)`, `cpGrafics`.
+- JS pur (node): `cpEpsGraf`, `kPareto(…, destac)`, `cpGrafics`.
 Sense neudet, els tests amb dades reals es salten.
 """
 from __future__ import annotations
@@ -118,29 +118,6 @@ GEO = {"params": {"gap": 1.5, "a0": {"r": 4.0, "n": 2}, "tpe": [{"centre": [1, 2
        "reflectors": [], "barres": [], "tpe": [{"centre": [1, 2], "rot": 90, "w": 7, "h": 10}]}
 
 
-@node
-def test_cpPlana_aplana_sense_object_object():
-    r = _js("cpPlana(D.p)", {"p": GEO["params"]})
-    d = dict((k, v) for k, v in r)
-    assert d == {"gap": "1.5", "a0.r": "4", "a0.n": "2", "tpe[1].centre": "(1, 2)", "tpe[1].rot": "90", "llista": "(1, 2, 3)", "res": "—"}
-    assert not any("[object" in v for v in d.values())
-
-
-@node
-def test_cpPosicions_llista_tot_el_que_es_dibuixa_i_es_plegable():
-    h = _js("cpPosicions(D.g)", {"g": GEO})
-    assert h.startswith("<details") and "data-posicions" in h and "<summary>Posicions numèriques" in h and " open" not in h.split(">")[0]
-    for t in ("Paràmetres del candidat", "a0.r", ">Bloc<", "quadrat, costat 5 cm", ">Tubs<", ">10.2<", ">-18.5<", ">He3<",
-              ">Cossos<", "cos&lt;1&gt;", "x = 1", ">tPE (petjada en planta)<", ">7<", ">10<", "2 tubs", "1 cossos", "1 tPE"):
-        assert t in h, t
-    assert "[object" not in h and "undefined" not in h and "NaN" not in h
-
-
-@node
-def test_cpPosicions_sense_geometria_no_pinta_res():
-    assert _js("cpPosicions(null)", {}) == ""
-
-
 # ── UI: gràfics ─────────────────────────────────────────────────────────────────────────
 
 def _g(n=4):
@@ -208,7 +185,7 @@ def test_cpGrafics_junta_els_dos_i_explica_el_que_falta():
 
 
 def test_el_markup_de_la_pagina_i_de_la_targeta():
-    assert '<div id="d-pos"></div>' in INDEX and "Q('#d-pos').innerHTML = cpC1Llesques(geo) + cpPosicions(geo)" in INDEX
+    assert "d-pos" not in INDEX and "cpPosicions" not in INDEX and "cpPlana" not in INDEX      # el dibuix propi és fora (FITXA-ESCENARI)
     assert "${ok ? rGrafics(e) : ''}" in INDEX and "KC.v && KC.v.id === de && KC.v.pareto" in INDEX
     assert "--dest:#d9480f" in INDEX
 
@@ -219,11 +196,3 @@ def test_rComp_llegeix_la_comparativa_de_l_api_abans_d_usar_c_files():
     i = INDEX.index("function rComp(caps){")
     cos = INDEX[i:INDEX.index("\nfunction ", i + 10)]
     assert "const c = RS.comp;" in cos and cos.index("const c = RS.comp;") < cos.index("c.files")
-
-
-@node
-def test_cpPosicions_arrodoneix_el_soroll_de_coma_flotant_nomes_per_mostrar():
-    g = {"params": {}, "bloc": {"forma": "cub", "material": "PE", "mides_cm": [50, 35.00000000001, 70]},
-         "tubs": [{"x": 3.67e-16, "y": 6, "z": 20.220000000000002, "tipus": "t"}], "cossos": [], "tpe": []}
-    h = _js("cpPosicions(D.g)", {"g": g})
-    assert ">0<" in h and ">20.22<" in h and "e-16" not in h and "(50, 35, 70)" in h

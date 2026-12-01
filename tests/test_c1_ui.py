@@ -13,7 +13,7 @@ Què es fixa
 - `mb10a_03` obre sense errors, i el desat conserva `domini.c1` i les tongades tal com són.
 - Cada mutació (nz, materials, variant, rotació, sense `domini.c1`, dos tipus, eix x, inventari…) la rebutja amb el missatge de neudet.
 - Un candidat de `mb10a_03`: `n_buits` = nombre de 0 dels patrons de les columnes; la geometria porta els patrons per a la fitxa.
-- JS pur (node): `c1PatronsHtml`, `c1Html`, `cC1TongadaHtml`, `cpC1Llesques`.
+- JS pur (node): `c1PatronsHtml`, `c1Html`, `cC1TongadaHtml`.
 """
 from __future__ import annotations
 
@@ -181,17 +181,6 @@ def test_n_buits_es_el_nombre_de_zeros_dels_patrons_de_les_columnes(candidat_c1)
     assert zeros == c1["n_buits"]
     g = GEO.geometria_de_candidat(c, C.tpe)
     assert g["params"]["c1"] == c1 and len(g["tpe"]) == len(c.params["tpe"])
-
-
-@node
-def test_el_js_dibuixa_la_vista_lateral_amb_les_llesques_presents_i_buides(candidat_c1):
-    C, c = candidat_c1
-    g = GEO.geometria_de_candidat(c, C.tpe)
-    c1 = g["params"]["c1"]
-    r = _js("(() => { const h = cpC1Llesques(G); const m = h.match(/data-estat=\"buit\"/g); return {n: (h.match(/data-c1-cel/g) || []).length, buits: m ? m.length : 0, svg: h.includes('data-c1-svg'), llegenda: h.includes('data-c1-llegenda')}; })()",
-            "const G = " + json.dumps({"params": g["params"], "tpe": g["tpe"]}) + ";")
-    assert r["n"] == 7 * len(g["tpe"]) and r["svg"] and r["llegenda"]
-    assert r["buits"] >= c1["n_buits"]                                  # les cel·les buides del SVG + la llegenda
 
 
 # ── JS (node) ───────────────────────────────────────────────────────────────────────────────────

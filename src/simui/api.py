@@ -546,6 +546,12 @@ def campanya_candidat(id_: str, hash_: str, etapa: Optional[str] = None) -> Dict
     return CC.dat_de_candidat(CV.dir_de(id_), hash_, etapa)
 
 
+def campanya_candidat_escenari(id_: str, hash_: str, etapa: Optional[str] = None) -> Dict[str, Any]:
+    """RESULTATS-ESCENARI: l'escenari expandit de neudet del candidat `hash_` de la campanya `id_` (el mateix component que el formulari),
+    perquè la fitxa de resultats el dibuixi sense codi propi des de `params`. No escriu res."""
+    return CC.escenari_de_candidat(CV.dir_de(id_), hash_, etapa)
+
+
 def campanya_espectro(id_: str, hash_: str) -> Dict[str, Any]:
     """ESPECTRO-UI (contracte §30): l'espectrometria del candidat `hash_` de la campanya `id_` (`etapes/<E>/espectro/<hash>/`, de neudet).
     Sense la clau `espectro` al manifest, `entrades` és buida i no hi ha error. Només lectura."""

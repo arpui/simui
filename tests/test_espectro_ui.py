@@ -99,7 +99,7 @@ def _js(expr: str, r: dict):
     a, b = INDEX.index("// ESPECTRO-UI-BEGIN"), INDEX.index("// ESPECTRO-UI-END")
     js = ("const escD = s => String(s ?? '').replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));"
           "const kEnc = encodeURIComponent;"
-          + INDEX[INDEX.index("function cpTaula"):INDEX.index("// La llista de posicions de `geo`")]
+          + INDEX[INDEX.index("function cpTaula"):INDEX.index("// FITXA-ESCENARI: sense dibuix")]
           + INDEX[a:b] + "const R = " + json.dumps(r) + "; console.log(JSON.stringify(" + expr + "));")
     p = subprocess.run(["node", "-e", js], capture_output=True, text=True)
     assert p.returncode == 0, p.stderr[-800:]
