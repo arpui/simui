@@ -1431,15 +1431,22 @@ const g10Esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<':
 const g10Hi = b => !!b && ((b.reflectors !== undefined && b.reflectors !== null) || (b.barres !== undefined && b.barres !== null));
 const g10Sig = b => JSON.stringify([(b || {}).forma ?? null, (b || {}).mides_cm ?? null, (b || {}).reflectors ?? null, (b || {}).barres ?? null]);
 // El color d'una barra surt de l'ORDRE del material a la llista de neudet (`materials_barres`), mai del nom (cap material de neudet s'escriu aquí).
-const G10_TPE = '#4a7fb0';
+const G10_TPE = '#8793a0';                                    // peces tPE: gris-blau molt clar (farciment gairebé transparent, contorn present: són peces separades encara que el bloc sigui del mateix material)
 const G10_PAL = ['#5a6672', '#c0752b', '#4f8a5b', '#a0526b'];
 const g10Col = (m, ordre) => { const i = (ordre || []).indexOf(m); return i < 0 ? '#8a8a8a' : G10_PAL[i % G10_PAL.length]; };
+// L'extensió en z d'una petjada tPE: només si neudet la dona (`params.peces.peces[j]`: centre z i llarg, eix z, mateix (x, y) que la petjada); si no, res (mai s'inventa).
+function g10TpeZ(r, i){
+  const c = ((r.tpe || [])[i]) || {}, P = (((r.params || {}).peces || {}).peces || [])[i];
+  if(!P || P.eix !== 'z' || !Array.isArray(P.centre) || !Array.isArray(P.mides) || !(P.mides[2] > 0)) return {};
+  if(Math.abs(P.centre[0] - (c.centre || [])[0]) > 1e-3 || Math.abs(P.centre[1] - (c.centre || [])[1]) > 1e-3) return {};
+  return {zc: Number(P.centre[2]) || 0, lz: Number(P.mides[2])};
+}
 function g10Escena(r, ordre){
   if(!r) return null;
   const v3 = a => [0, 1, 2].map(k => Number((a || [])[k]) || 0);
   return {plaques: (r.reflectors || []).map(c => ({nom: c.nom, material: c.material, pos: v3(c.pos_cm), mides: v3(c.mides_cm)})),
     barres: (r.barres || []).map(c => ({nom: c.nom, material: c.material, col: g10Col(c.material, ordre), pos: v3(c.pos_cm), radi: Number(c.radi_cm) || 0, alzada: Number(c.alzada_cm) || 0})),
-    tpe: (r.tpe || []).map(c => ({centre: [Number((c.centre || [])[0]) || 0, Number((c.centre || [])[1]) || 0], rot: c.rot, w: Number(c.w) || 0, h: Number(c.h) || 0})),   // MB10A-B: petjades dels tPE (neudet `_empremta`)
+    tpe: (r.tpe || []).map((c, i) => ({centre: [Number((c.centre || [])[0]) || 0, Number((c.centre || [])[1]) || 0], rot: c.rot, w: Number(c.w) || 0, h: Number(c.h) || 0, ...g10TpeZ(r, i)})),   // MB10A-B: petjades dels tPE (neudet `_empremta`)
     rinfo: r.reflectors_info || null, binfo: r.barres_info || null, bcol: r.barres_info ? g10Col(r.barres_info.material, ordre) : null, errors: r.errors || []};
 }
 // Les semiextensions (cm) en x, y, z que el dibuix ha de cobrir: les plaques sobresurten del bloc i les barres també (alzada > llarg del bloc).
@@ -1473,7 +1480,9 @@ function g10Vista(G, vista, D, m){
     davant = `<text x="${-(m[h] / 2) + D.fs * 0.3}" y="${-s * hz + (s > 0 ? D.fs * 1.1 : -D.fs * 0.4)}" font-size="${D.fs}" fill="#1a3d6d" pointer-events="none" data-g10="davant">davant ${g10Esc(ri.davant)} · descobert ${+(+ri.descobert_davant_cm).toFixed(2)} cm</text>`;
   }
   // MB10A-B: la petjada en planta de cada tPE (w × h de neudet, ja girada); només a la vista de dalt: neudet no en dóna l'extensió en z.
-  const tp = !xy ? '' : G.tpe.map((c, i) => `<rect data-g10="tpe" data-nom="tPE ${i}" data-rot="${g10Esc(c.rot)}" x="${c.centre[0] - c.w / 2}" y="${-(c.centre[1] + c.h / 2)}" width="${c.w}" height="${c.h}" fill="${G10_TPE}" fill-opacity="0.35" stroke="${G10_TPE}" stroke-width="${sw}"/>`).join('');
+  // Farciment gairebé transparent i contorn present (cada tPE és una peça separada). Als laterals i al 3D, només les que tenen extensió en z de neudet.
+  const tp = xy ? G.tpe.map((c, i) => `<rect data-g10="tpe" data-nom="tPE ${i}" data-rot="${g10Esc(c.rot)}" x="${c.centre[0] - c.w / 2}" y="${-(c.centre[1] + c.h / 2)}" width="${c.w}" height="${c.h}" fill="${G10_TPE}" fill-opacity="0.07" stroke="${G10_TPE}" stroke-opacity="0.8" stroke-width="${sw}"/>`).join('')
+    : G.tpe.filter(c => c.lz > 0).map((c, i) => { const e = h ? c.h : c.w; return `<rect data-g10="tpe" data-nom="tPE ${i}" x="${c.centre[h] - e / 2}" y="${-(c.zc + c.lz / 2)}" width="${e}" height="${c.lz}" fill="${G10_TPE}" fill-opacity="0.07" stroke="${G10_TPE}" stroke-opacity="0.8" stroke-width="${sw}"/>`; }).join('');
   return {plaques: pl, barres: ba, davant, tpe: tp};
 }
 // La llegenda (material, nombre, mides reals i font) i els avisos: neudet diu el motiu de tot el que no es pot dibuixar.
@@ -1482,7 +1491,7 @@ function g10Llegenda(G){
   const r = G.rinfo, b = G.binfo, f = x => +(+x).toFixed(3);
   const ri = r ? `<span class="leg" data-g10-leg="reflectors"><i style="background:${cColMat(r.material)}"></i>reflectors ${g10Esc(r.material)} <span class="hint">${G.plaques.length} plaques · cares ${r.cares.map(g10Esc).join(' ')} · gruix ${f(r.gruix_cm)} cm × llarg ${f(r.llarg_cm)} cm · descobert per davant ${f(r.descobert_davant_cm)} cm (davant ${g10Esc(r.davant)}) · ${f(r.densitat_gcm3)} g/cm³ · font: ${g10Esc(r.font)}</span></span>` : '';
   const bi = b ? `<span class="leg" data-g10-leg="barres"><i style="background:${G.bcol}"></i>barres ${g10Esc(b.material)} <span class="hint">${G.barres.length} barres · ⌀ ${f(2 * b.radi_cm)} cm × ${f(b.alzada_cm)} cm · ${f(b.densitat_gcm3)} g/cm³ · font: ${g10Esc(b.font)}</span></span>` : '';
-  const tp = G.tpe.length ? `<span class="leg" data-g10-leg="tpe"><i style="background:${G10_TPE}"></i>tPE <span class="hint">${G.tpe.length} peces · ${[...new Set(G.tpe.map(c => `${f(c.w)} × ${f(c.h)} cm (rot ${g10Esc(c.rot)})`))].join(' / ')} en planta · l'extensió en z no la dona neudet: no es dibuixa als laterals</span></span>` : '';
+  const tp = G.tpe.length ? `<span class="leg" data-g10-leg="tpe"><i style="background:${G10_TPE}"></i>tPE <span class="hint">${G.tpe.length} peces · ${[...new Set(G.tpe.map(c => `${f(c.w)} × ${f(c.h)} cm (rot ${g10Esc(c.rot)})`))].join(' / ')} en planta · ${G.tpe.some(c => c.lz > 0) ? 'a laterals i 3D, amb l\'extensió en z de neudet' : 'l\'extensió en z no la dona neudet: no es dibuixa als laterals ni al 3D'}</span></span>` : '';
   return ri + tp + bi;
 }
 const g10Avis = G => G && G.errors.length ? `<div class="panel bad" data-g10-errors><b>Part del dibuix no es pot fer (motiu de neudet):</b><ul class="msgs">${G.errors.map(e => `<li>${g10Esc(e)}</li>`).join('')}</ul></div>` : '';
@@ -1561,6 +1570,7 @@ function v3dSvg(esc, st){
   });
   if(esc.g10){                                                       // DIBUIX: reflectors (plaques, gruix real) i barres (cilindres de ⌀ real, de punta a punta), amb el color del material
     esc.g10.plaques.forEach(c => caixaCos(c.pos, c.mides[0] / 2, c.mides[1] / 2, c.mides[2] / 2, cColMat(c.material), 0.3, cColMat(c.material), 0.8));
+    esc.g10.tpe.forEach(c => { if(c.lz > 0) caixaCos([c.centre[0], c.centre[1], c.zc], c.w / 2, c.h / 2, c.lz / 2, G10_TPE, 0.05, G10_TPE, 0.9); });   // peces tPE: gairebé transparents, amb contorn
     esc.g10.barres.forEach((c, i) => { tag = 'barra:' + i; cilindre(c.pos, 'z', -c.alzada / 2, c.alzada / 2, c.radi, c.col, 0.9, '#222', 0.3); }); tag = null;
   }
   // UNIF-XARXA v2: `pos_cm` és el CENTRE per a totes les formes; `eix` (`x|y|z`) per a `cilindre|tub`.
@@ -1778,7 +1788,7 @@ function cBlocLateral(id, pla, V0, D0, G, d0){
   const sense = V.punts.some(p => !dim(p).real) ? ' Un tub sense mides al catàleg es dibuixa orientatiu.' : '';
   const cosNoms = cCossosEscena(d).filter(c => c.nom).map(c => `${escD(c.nom)} (${escD(c.material || 'sense material')}, ${escD(c.forma || 'sense forma')})`).join(' · ');
   return `<svg id="${id}" viewBox="${-W} ${-H} ${2 * W} ${2 * H}" class="blocl" style="width:${Math.round(2 * W * D.k)}px;max-width:100%;height:auto" aria-label="vista lateral ${pla}">
-    <rect x="${-hh}" y="${-hz}" width="${2 * hh}" height="${2 * hz}" fill="#f4f4f4" stroke="#4d4d4d" stroke-width="${sw}"/>${forat}${g.plaques}${g.barres}${cosos}${tubs}${font}${g.davant}${cotes}${cotaBuit}</svg>
+    <rect x="${-hh}" y="${-hz}" width="${2 * hh}" height="${2 * hz}" fill="#f4f4f4" stroke="#4d4d4d" stroke-width="${sw}"/>${forat}${g.plaques}${g.tpe}${g.barres}${cosos}${tubs}${font}${g.davant}${cotes}${cotaBuit}</svg>
     <div class="hint">Lateral (${h}, z), a escala: cada tub sencer (clar: el que ha de cabre) i amb el gas actiu (fosc); font en vermell. Arrossega un tub o un cos: s'escriuen (${h}, z).${sense}${cosNoms ? ' Cossos en ordre de prioritat (' + cCossosEscena(d).length + '): ' + cosNoms + '.' : ''}</div>`;
 }
 function cBlocXY(id = 'c-bloc', V0, D0, G, d0){
