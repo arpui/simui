@@ -11,8 +11,7 @@ Què es fixa
 - `mb10a_03`: 3 bases, cadascuna amb la geometria completa (bloc, tubs, tpe, cossos) i el nombre de tPE/tubs de la fitxa.
 - Un error de neudet (variant que no existeix) arriba tal com és, sense reinterpretar-lo.
 - Una campanya sense `domini.c1` no inventa res: `bases` buit i el motiu en paraules, o l'error de neudet.
-- L'endpoint `/api/campanya/bases_c1` existeix.
-- JS pur (node): el selector de base (només si n'hi ha més d'una), la fitxa de la base triada, l'error i el «cap base» en paraules.
+- L'endpoint `/api/campanya/bases_c1` existeix, però el full ja no el fa servir (gràfic únic).
 - **El hash és el del candidat «tot peça» (HASH-C1, neudet 946ac3e0):** `Campanya.bases_c1(etapa)["tot_peca_hash"]` = el finalista de B
   (els tres de mb10a_02 S1 que el yaml cita: e44e51cb4216…). El `base_hash` (la base sense els cossos del bloc) és diagnosi interna de neudet i no es mostra.
 Sense neudet amb C1, els tests amb dades reals es salten.
@@ -110,42 +109,12 @@ def test_una_campanya_sense_c1_no_inventa_cap_base():
     assert r["bases"] == [] and r["motiu"]
 
 
-def test_l_endpoint_existeix_i_el_full_l_usa():
+def test_l_endpoint_existeix_pero_el_full_ja_no_el_fa_servir():
+    """Gràfic únic (Albert 1-12): l'escenari de neudet és l'únic dibuix; la vista antiga de bases (`bases_c1`, selector `c1sel`) ja no hi és.
+    L'endpoint es manté (és la ordre de neudet tal com és) però el full no el crida."""
     srv = (Path(__file__).resolve().parents[1] / "src" / "simui" / "server.py").read_text()
     assert "/api/campanya/bases_c1" in srv and "campanya_bases_c1" in (Path(__file__).resolve().parents[1] / "src" / "simui" / "api.py").read_text()
-    assert "api('/api/campanya/bases_c1'" in INDEX and "act === 'c1sel'" in INDEX
-    assert "function geoVistes(" in INDEX and "geoVistes(" in INDEX[INDEX.index("function dDibuixaGeometria"):]
+    assert "api('/api/campanya/bases_c1'" not in INDEX and "CP.c1sel" not in INDEX and "c1BasesVistaHtml" not in INDEX
+    assert "function geoVistes(" in INDEX and "geoVistes(" in INDEX[INDEX.index("function escPinta"):]
 
 
-# ── JS (node) ───────────────────────────────────────────────────────────────────────────────────
-
-def _js(expr: str, abans: str = ""):
-    a = INDEX.index("const cTxt"), INDEX.index("// Dimensions aproximades d'un tub")
-    c1 = INDEX.index("// C1-FORM-BEGIN"), INDEX.index("// C1-FORM-END")
-    js = ("const escD = s => String(s ?? '').replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));"
-          + INDEX[INDEX.index("function fmtNum"):INDEX.index("// ── Neudet: els tres nivells")]
-          + INDEX[a[0]:a[1]] + abans + INDEX[c1[0]:c1[1]] + "console.log(JSON.stringify(" + expr + "));")
-    r = subprocess.run(["node", "-e", js], capture_output=True, text=True)
-    assert r.returncode == 0, r.stderr[-800:]
-    return json.loads(r.stdout)
-
-
-def _base(k):
-    return {"i": k, "nom": f"b{k}P8", "hash": f"{k}" * 12 + "abcd", "de": f"B{k}", "n_tpe": 8, "n_tubs": 16, "geometria": {}}
-
-
-@node
-def test_js_el_selector_de_base_surt_nomes_si_n_hi_ha_mes_d_una():
-    tres = _js("c1BasesVistaHtml()", "var CP = {c1sel: 1, c1b: {res: " + json.dumps({"etapa": "S1", "tongada": "c1", "bases": [_base(0), _base(1), _base(2)]}) + "}};")
-    assert tres.count('data-act="c1sel"') == 3 and "Base 2 de 3" in tres and "8 tPE · 16 tubs" in tres and "b1P8" in tres
-    una = _js("c1BasesVistaHtml()", "var CP = {c1b: {res: " + json.dumps({"etapa": "S1", "tongada": "c1", "bases": [_base(0)]}) + "}};")
-    assert "data-c1-bases-sel" not in una and "Base 1 de 1" in una
-
-
-@node
-def test_js_l_error_i_el_cap_base_es_diuen_en_paraules():
-    err = _js("c1BasesVistaHtml()", "var CP = {c1b: {error: '⛔ neudet diu <això>'}};")
-    assert "data-c1-bases-error" in err and "neudet diu" in err and "&lt;això&gt;" in err
-    buit = _js("c1BasesVistaHtml()", "var CP = {c1b: {res: {etapa: 'S1', bases: [], motiu: 'el yaml no porta domini.c1'}}};")
-    assert "data-c1-bases-buit" in buit and "el yaml no porta domini.c1" in buit
-    assert "muntant" in _js("c1BasesVistaHtml()", "var CP = {};")

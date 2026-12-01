@@ -29,12 +29,8 @@ INDEX = (ROOT / "src" / "simui" / "static" / "index.html").read_text(encoding="u
 CAMPANYA = (ROOT / "src" / "simui" / "campanya_form.py").read_text(encoding="utf-8")
 
 
-# ── el punt és un FORAT, mai un tub ─────────────────────────────────────────────
+# (L'editor de punts i el dibuix antic hi eren aquí: amb el gràfic únic de neudet, 1-12, ja no existeixen.)
 
-def test_els_punts_es_creen_per_forat_amb_parella():
-    """Als dos branches d'anells (inventari i una combinació), un anell amb `parella` crea un punt per FORAT."""
-    assert INDEX.count("if(a.parella){ punt.parella = true;") >= 2  # inv + no-inv
-    assert "punt.buit = sp.length ? Number(sp[0]) : undefined;" in INDEX
 
 
 def test_cTubsPunt_expandeix_el_parell_en_dos_tubs():
@@ -53,17 +49,10 @@ def test_les_vistes_consumixen_cTubsPunt():
     assert "tubs: V.punts.flatMap(p => cTubsPunt(p).map(t =>" in INDEX
     assert "const ts = cTubsPunt(p), q = cDimTub(p.tipus);" in INDEX                      # cVistaDims
     assert "return cTubsPunt(p).map(t => {" in INDEX                                     # cBlocLateral
-    assert "const perTub = tubs.flatMap(p => cTubsPunt(p).map(t =>" in INDEX              # cBlocSvg
 
 
-def test_lexSig_es_valida_per_tub_i_el_rebutjat_per_forat():
-    """L'exemple s'envia per TUB (2 per forat); els rebutjats es comproven per FORAT (qualsevol tub rebutjat)."""
-    assert "const perTub = tubs.flatMap(" in INDEX
-    assert "ixs.includes(x)" in INDEX and "res.rebutjats.some(x =>" in INDEX
 
 
-def test_la_llegenda_diu_el_forat_i_la_separacio():
-    assert "forat ${p.num} · parella · espai ${p.buit} cm" in INDEX
 
 
 # ── els comptadors compten FORATS ────────────────────────────────────────────────
@@ -121,14 +110,8 @@ def test_mides_tub_llega_la_longitud_fisica_total_del_cataleg():
     assert m["radi_gas_cm"] is not None and m["radi_gas_cm"] > 0
 
 
-# ── sentit a /api/campanya/exemple i cBlocSvg ───────────────────────────────────
+# ── sentit a /api/campanya/exemple ──────────────────────────────────────────────
 
-def test_cBlocSvg_passa_sentit_a_perTub_exSig_i_cExempleValida():
-    """cBlocSvg envia `sentit` (per defecte 1) a perTub, V.exSig i cExempleValida."""
-    bloc_svg = INDEX.split("function cBlocSvg(")[1].split("function cExempleHtml")[0] if "function cExempleHtml" in INDEX.split("function cBlocSvg(")[1] else INDEX.split("function cBlocSvg(")[1].split("// ── Visor 3D")[0]
-    assert "sentit: t.sentit ?? 1" in bloc_svg
-    assert "[t.x, t.y, t.z, t.eix || 'z', t.tipus, t.sentit]" in bloc_svg
-    assert "cExempleValida(V.exSig, perTub.map(t => ({x: t.x, y: t.y, z: t.z || 0, eix: t.eix || 'z', tipus: t.tipus, sentit: t.sentit})))" in bloc_svg
 
 
 def test_exemple_valida_parella_amb_sentit_a_mb_01():

@@ -131,7 +131,7 @@ def test_la_plantilla_de_cada_font_es_valida_i_passa_fitxa(tipus):
 def test_la_pagina_porta_les_accions_i_els_editors_de_tongades():
     for act in ("tg+", "tg-", "pt+", "pt-", "anell+", "anell-", "tp+", "tp-"):
         assert f"act === '{act}'" in INDEX, act
-    for f in ("cTongadaHtml", "cPuntsHtml", "cMallaHtml", "cAnellsHtml", "cAtrsHtml", "cNormLligams", "cTubsVista"):
+    for f in ("cTongadaHtml", "cPuntsHtml", "cMallaHtml", "cAnellsHtml", "cAtrsHtml", "cNormLligams"):
         assert f"function {f}" in INDEX, f
     assert "el.dataset.lig" in INDEX and "el.dataset.tfont" in INDEX
 
@@ -195,28 +195,13 @@ def test_diverses_tongades_se_sumen_i_es_compten_una_a_una():
     assert [(t["nom"], t["recompte"]) for t in c["tongades"]] == [("malla", 2), ("anells", 2)] and c["n"] == 4
 
 
-def test_la_vista_dels_tubs_cobreix_totes_les_fonts():
-    """Test bessó: cada font que el formulari ofereix té el seu cas a `cTubsVista`, i es pinta al bloc."""
-    vista = INDEX.split("function cTubsVista")[1].split("function cBlocSvg")[0]
-    for f in CF.FONTS_TEXT:
-        if f != "dat":                                             # un .dat no té posicions al formulari
-            assert f"pos.font === '{f}'" in vista, f
-    assert "cTubsVista()" in INDEX and "data-drag" in INDEX and "pointerdown" in INDEX
-    # l'Albert, 15-11: arrossegant un tub a la vista plana, `cRedibuixa()` substitueix la vista al primer moviment;
-    # mesurar el node capturat (ja desmuntat) donava rectangle zero → NaN a x, y → el tub desapareixia. Node viu.
-    assert "document.getElementById(svg.id) || svg" in INDEX
-
-
-def test_a_qualsevol_vista_plana_s_agafen_tubs_i_cossos_i_s_escriuen_els_eixos_del_pla():
-    """L'Albert, 15-11: «si es pot moure com en la (x,y) en les altres projeccions ja m'està bé… també els cossos».
-    El drag i el clic a la font cobreixen XY i les laterals; s'escriuen els dos eixos del pla de cada vista
-    (XY: x,y · xz: x,z · yz: y,z), pels tubs de `punts` (`data-drag`) i pels cossos §25 (`data-cos` → `pos_cm`)."""
-    assert "svg.bloc.mou, svg.blocl.mou" in INDEX                              # la lateral també avisa que la font es pot moure
-    assert INDEX.count('data-drag="${escD(p.drag)}"') == 2                     # el tub agafable, a la XY i a cada lateral
-    assert 'data-cos="' in INDEX                                              # el cos §25 agafable a les vistes planes
-    assert "closest('g[data-drag], g[data-cos]')" in INDEX
-    assert INDEX.count("closest('svg.bloc, svg.blocl')") == 2                  # drag i clic a la font, a les tres vistes
-    assert "svg.id === 'c-bloc-xz' ? [0, 2]" in INDEX and "'domini.cossos.' + cos + '.pos_cm'" in INDEX
+def test_el_grafic_unic_cobreix_totes_les_fonts():
+    """Gràfic únic (Albert 1-12): cap font té un dibuix propi a la UI; totes surten de l'escenari de neudet (`escenari_expandit`).
+    Les fonts que no són «peces» demanen un candidat (`data-esc-cand`) perquè neudet n'expandeix un de sol."""
+    for ja_no in ("function cTubsVista", "function cBlocSvg", "c-bloc-wrap", 'data-act="movfont"', 'data-act="mov3d"', "c-bloc2"):
+        assert ja_no not in INDEX, ja_no
+    assert "function escPinta" in INDEX and "function cEscenari" in INDEX and "data-esc-cand" in INDEX
+    assert INDEX.count('id="c-esc-res"') == 1                                  # un sol lloc on es pinta
 
 
 # ── el visor ────────────────────────────────────────────────────────────────
@@ -304,10 +289,9 @@ def test_la_pagina_porta_els_atributs_dins_de_cada_anell_i_punt():
     assert anells.index("anell+") < anells.index("n_total")             # els filtres, sota tots els anells
 
 
-def test_la_vista_dels_anells_usa_el_pas_per_defecte_de_neudet_i_el_n_total():
-    """Un rang sense `pas` val 1 a neudet (`valors`): si la vista no ho fes, un rang com {de: 0, a: 8} no dibuixaria cap tub."""
-    vista = INDEX.split("function cVals")[1].split("function cBlocSvg")[0]
-    assert "v.pas === undefined" in vista and "pos.n_total" in vista
+def test_els_rangs_sense_pas_valen_1_com_a_neudet():
+    """Un rang sense `pas` val 1 a neudet (`valors`): la UI també ho llegeix així (recompte de les taules)."""
+    assert "v.pas === undefined" in INDEX.split("function cVals")[1].split("\nfunction ")[0]
 
 
 def test_despres_de_desar_la_pagina_diu_que_es_fa_i_amb_quin_missatge():
@@ -475,9 +459,8 @@ def test_la_pagina_porta_la_vista_lateral_i_les_dimensions_al_selector():
 
 
 def test_les_tres_vistes_es_veuen_alhora_sense_desplegable():
-    """VISTA-3: de dalt, lateral XZ i lateral YZ, una al costat de l'altra, al formulari i al full del candidat."""
-    form = INDEX.split("function cBlocSvg")[1].split("function cBlocLateral")[0]
-    assert "cBlocXY(id, V, D, G)" in form and "cBlocLateral(id + '-xz', 'xz', V, D, G)" in form and "cBlocLateral(id + '-yz', 'yz', V, D, G)" in form
+    """VISTA-3: de dalt, lateral XZ i lateral YZ, una al costat de l'altra, al gràfic únic del formulari i al full del candidat."""
+    assert '<div class="dgrid"><div class="svgbox">${H.xy}</div><div class="svgbox">${H.xz}</div><div class="svgbox">${H.yz}</div></div>' in INDEX
     for ja_no in ("data-vista", 'id="d-lat"', "dPintaLateral", "CP.vista", "DS.lat"):
         assert ja_no not in INDEX, ja_no
     assert 'id="d-xy"' in INDEX and 'id="d-xz"' in INDEX and 'id="d-yz"' in INDEX
@@ -520,19 +503,14 @@ def test_la_pagina_porta_el_resum_la_interpretacio_i_el_boto_de_confirmar_nomes_
 
 
 # ── UI-AFINA ──
-def test_afina_un_sol_dibuix_enganxat_amb_exemple_llegenda_i_boto():
-    """Un sol dibuix (fora c-bloc2), a dalt del formulari i sempre visible; exemple a l'atzar, color per TIPUS, llegenda i «una altra»."""
-    assert "c-bloc2" not in INDEX and "c-bloc-wrap2" not in INDEX
-    assert INDEX.count('id="c-bloc-wrap"') == 1 and 'class="sticky-bloc"' in INDEX and "@media (min-width:1000px) and (min-height:760px){.sticky-bloc{position:sticky" in INDEX
-    assert "function cAssigAnells" in INDEX and "function cRng" in INDEX and "const cColor = (V, tipus)" in INDEX
-    assert 'data-act="altra"' in INDEX and "una altra" in INDEX and "no és cap candidat" in INDEX and 'class="legend"' in INDEX
-    assert "PAL[(p.tong" not in INDEX                               # el color ja no és el de la tongada
-
-
-def test_afina_la_font_nomes_es_mou_amb_el_boto_i_la_posicio_es_veu_en_numeros():
-    clic = INDEX.split("function cClicBloc")[1].split("function cArr")[0]
-    assert "!CP.movFont" in clic
-    assert 'data-act="movfont"' in INDEX and "mou la font" in INDEX and "font a (" in INDEX
+def test_afina_un_sol_dibuix_amb_llegenda_i_plegable():
+    """Un sol gràfic (l'escenari de neudet), sense l'editor de dalt ni l'exemple a l'atzar; secció «Gràfics» plegable, la primera del formulari."""
+    for ja_no in ("c-bloc2", "c-bloc-wrap2", 'id="c-bloc-wrap"', 'class="sticky-bloc"', 'data-act="altra"', "no és cap candidat", "PAL[(p.tong"):
+        assert ja_no not in INDEX, ja_no
+    assert 'class="legend"' in INDEX and "const cColor = (V, tipus)" in INDEX
+    f = INDEX.split("function cFormHtml(){")[1]
+    assert f.index("<h2>Gràfics</h2>") < f.index("<h2>Identitat</h2>")        # la primera secció, plegable com les altres (UI-PLEGA)
+    assert "const PLEGA_KEY = 'simui.plegastate'" in INDEX and "function cPlega()" in INDEX
 
 
 def test_afina_modifica_a_l_acte_espera_de_neudet_i_refresc():
@@ -548,9 +526,7 @@ def test_afina_hits_editable_i_la_nota_no_hereta_el_que_de_la_plantilla():
     assert "nota teva (opcional; NO és la pregunta)" in INDEX
 
 
-def test_afina_punts_variables_i_cost_gran():
-    f = INDEX.split("function cTubsVista")[1].split("const cRedibuixa")[0]
-    assert "PUNTS-V" in f and "pv(q.x)" in f and "drag: fixa" in f             # x, y, z: valor, llista o rang; només s'arrossega un punt fix
+def test_afina_cost_gran():
     assert "function cCostHtml" in INDEX and "Massa gran per a un tanteig" in INDEX and "opcions_cost" in INDEX
 
 
@@ -577,7 +553,7 @@ def test_les_tres_vistes_tenen_la_mateixa_escala_i_cotes():
     assert "function cVistaDims" in INDEX and "function cCota" in INDEX
     assert INDEX.count("width:${Math.round(2 * ") == 2                      # XY i les laterals (una funció dues vegades): sempre extensió × k
     assert "Math.round(2 * L * D.k)" in INDEX and "Math.round(2 * W * D.k)" in INDEX
-    assert "a la mateixa escala (1 cm =" in INDEX and "${cG(m[0])} cm" in INDEX and "${cG(2 * hz)} cm" in INDEX
+    assert "${cG(m[0])} cm" in INDEX and "${cG(2 * hz)} cm" in INDEX
 
 
 def test_visor_3d_isometric_al_formulari_i_al_full_del_candidat():
@@ -585,7 +561,7 @@ def test_visor_3d_isometric_al_formulari_i_al_full_del_candidat():
     for tros in ("function v3dSvg", "function v3dHtml", "function cEscena", "const V3D", "per restablir"):
         assert tros in INDEX, tros
     # els mateixos dos llocs, amb una crida diferent: el del formulari és editable (tercer argument), el del full no
-    assert "v3dHtml(id + '-3d', cEscena(V, G), true)" in INDEX and "v3dHtml('d-3d-svg', v.escena)" in INDEX and 'id="d-3d"' in INDEX
+    assert "d3: v3dHtml(pref + '-3d-svg', cEscena(V, G, d))" in INDEX and "v3dHtml('d-3d-svg', v.escena)" in INDEX and 'id="d-3d"' in INDEX
     assert "dEscalaComuna" in INDEX                                                      # el full encongeix les tres vistes amb un sol factor
 
 
@@ -606,33 +582,16 @@ def test_el_visor_3d_es_peut_ampliar_sense_tocar_cap_número():
         "fer zoom és només dibuix: no pot tocar el formulari ni el yaml"
 
 
-def test_a_la_3d_del_formulari_es_peut_moure_la_font_i_cada_cos_sense_moure_res_per_accident():
-    """VISTA-3D (l'Albert, 14-11 nit: «de la 3D vull el complet»): amb «mou la font i els cossos a la 3D» premut, el punter
-    DAMUNT d'una peça l'arrossega i escriu `pos_cm` —el centre per a totes les formes, §25—; `⇧` la mou en fondària.
-    Com «mou la font» a les vistes planes (UI-AFINA: no es mou res per accident), i l'arrossegament només és al visor del
-    formulari: el full del candidat (`#d-3d`) mostra un disseny ja fet i no té cap número que reescriure."""
-    for tros in ('data-act="mov3d"', "mou la font i els cossos a la 3D", 'data-v3d="font"', "own = 'cos:' + i",
-                 "data-v3d-edit", "function v3dArrossega", "<code>⇧</code>+arrossegar"):
-        assert tros in INDEX, tros
-    # l'interruptor com el de les vistes planes: l'arma el botó del visor i es desarma en carregar un formulari
-    assert 'button[data-act="mov3d"]' in INDEX and "CP.mov3d = !CP.mov3d" in INDEX and "CP.mov3d = false" in INDEX
-    # només el visor editable (el del formulari, tercer argument `true`) accepta l'arrossegament
-    assert "s.dataset.v3dEdit && CP.mov3d" in INDEX and "v3dHtml('d-3d-svg', v.escena)" in INDEX
-    assert not [x for x in re.split(r"[`'\"]", INDEX.split("function v3dArrossega")[1].split(
-        "document.addEventListener('pointerdown'")[0]) if x.startswith("domini.") and not x.endswith("pos_cm")], \
-        "arrossegar per la 3D només mou: no toca mides, ni densitat, ni material"
-    # comença en un lloc buit i l'escena gira com sempre: la mateixa orella, dos camins
-    tros = INDEX.split("document.addEventListener('pointerdown'")[1].split("document.addEventListener('dblclick'")[0]
-    assert "v3dArrossega(s, st, o, e)" in tros and "st.az = a0 +" in tros
-    # l'Albert, 15-11: la font no s'agafava (l'atribut és al `<g>`, sota el cursor hi ha un cercle) i cap cos dins del
-    # bloc no era agafable (les cares plenes del bloc se l'empassaven): el punter puja l'arbre i el bloc no l'intercepta
-    assert "closest('[data-v3d]')" in INDEX and ".v3d-svg.mou > *:not([data-v3d]){pointer-events:none}" in INDEX
-    # evidència de selecció: el cos agafat es ressalta i se'n mostra el nom i el `pos_cm` que s'escriu, en directe
-    assert "st.agafat = o" in INDEX and "st.agafat = null" in INDEX and "escD(c.nom)} [" in INDEX \
-        and "s.innerHTML = v3dSvg(esc, st)" in INDEX
+def test_la_3d_del_formulari_surt_plegada_per_defecte_i_es_recorda():
+    """Gràfic únic (Albert 1-12): la 3D és molt gran, plegada per defecte (`<details data-esc-3d>` sense `open`); l'estat es recorda al navegador.
+    L'arrossegament a la 3D (`mov3d`) ja no hi és: el gràfic és de només lectura i s'edita a les taules."""
+    assert "<details class=\"fold\" data-esc-3d ${CP.esc3dObert ? 'open' : ''}>" in INDEX
+    assert "simui.esc3dObert" in INDEX and "plegada per defecte" in INDEX
+    for ja_no in ("CP.mov3d", 'data-act="mov3d"', "v3dArrossega(s, st, o, e)"):
+        assert ja_no not in INDEX, ja_no
 
 
 def test_dib2_l_exemple_es_valida_amb_neudet_i_els_rebutjats_surten_en_vermell():
-    for tros in ("function cExempleValida", "function cExempleHtml", "/api/campanya/exemple", "const cColP", "neudet rebutja aquest exemple", "p.rebutjat"):
+    for tros in ("const cColP", "p.rebutjat"):
         assert tros in INDEX, tros
     assert "envolupant del catàleg: la que ha de cabre" in INDEX
