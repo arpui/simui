@@ -550,6 +550,13 @@ def campanya_espectro(id_: str, hash_: str) -> Dict[str, Any]:
     return ESP.de_candidat(CV.dir_de(id_), hash_)
 
 
+def campanya_dieaway(id_: str, hash_: str) -> Dict[str, Any]:
+    """DIEAWAY (contracte §33, v1.37): el temps de detecció del candidat `hash_` de la campanya `id_` (clau `dieaway` dels
+    `etapes/<E>/motors/<motor>_g4/resultats_tub.json`, de neudet). Sense la clau, `entrades` és buida i no hi ha error. Només lectura."""
+    from . import campanya_dieaway as DIE
+    return DIE.de_candidat(CV.dir_de(id_), hash_)
+
+
 def campanya_fitxer(id_: str, rel: str) -> Path:
     """El fitxer `rel` de la campanya `id_` (o un report que llista el manifest). Un id que no és cap campanya és
     un 403: no hi ha res a servir fora de `disseny/campanyes/`."""
