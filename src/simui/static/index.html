@@ -3579,6 +3579,14 @@ const kPortes = c => {
     (dec.length ? '<div class="hint">decisió: ' + dec.map(d => `<code>${escD(d.decisio)}</code>`).join(', ') + ' (disseny/decisions.yaml de neudet)</div>' : '') + '</div>');
   const ms = (c.motors || []).map(m => `${m.motor || '?'}: ${m.text}`);
   if(ms.length) out.push('<div class="panel warn" data-motors-avis><b>Avisos per motor (neudet):</b>' + li(ms) + '</div>');
+  const lt = c.limits_motors_taula;                                  // LIMITS-MOTORS (coordinador 1-12): la taula de neudet, tal com és; els avisos (mai bloquejants) ja són a «motors»
+  if(lt && lt.error) out.push(`<div class="panel warn" data-limits-motors-error><b>Límits dels motors per energia:</b> ${escD(lt.error)}</div>`);
+  else if(lt && Array.isArray(lt.files) && lt.files.length) out.push(`<details class="fold" data-limits-motors><summary><b>Límits dels motors per energia</b> <span class="hint">(neudet, <code>${escD(lt.font || '')}</code>: només avisen, mai tanquen el càlcul)</span></summary>` +
+    `<div class="tblwrap"><table class="tbl"><thead><tr><th>motor</th><th>fins a (MeV)</th><th>avís a partir de (MeV)</th><th>condició</th><th>avís</th><th>per què</th><th>font</th></tr></thead><tbody>` +
+    lt.files.map(f => `<tr data-limit-motor="${escD(f.motor)}"><td><b>${escD(f.motor)}</b></td><td>${f.fins_a_MeV === null || f.fins_a_MeV === undefined ? '—' : escD(String(f.fins_a_MeV))}</td>` +
+      `<td>${f.avis_a_partir_de_MeV === null || f.avis_a_partir_de_MeV === undefined ? '—' : escD(String(f.avis_a_partir_de_MeV))}</td><td>${escD(f.condicio)}</td>` +
+      `<td>${escD(f.text)} <span class="hint">(<code>${escD(f.codi)}</code>)</span></td><td>${escD(f.motiu)}</td><td>${escD(f.font)}</td></tr>`).join('') +
+    `</tbody></table></div></details>`);
   const pc = c.peces;                                                // DOMINI-PECES: el recompte de peces de comprova.json, tal com és (error de neudet verbatim)
   if(pc && pc.error) out.push(`<div class="panel bad" data-peces-comprova data-peces-error><b>Peces (error de neudet):</b> ${escD(pc.error)}</div>`);
   else if(pc && (pc.text || pc.candidats !== undefined)) out.push(`<div class="panel" data-peces-comprova><b>Peces (neudet):</b> ${escD(pc.text || '')}${pc.candidats !== undefined ? ` <span class="hint">candidats: ${escD(typeof pc.candidats === 'object' ? JSON.stringify(pc.candidats) : pc.candidats)}${pc.continu ? ' · continu' : ''}</span>` : ''}${(pc.avisos || []).length ? li(pc.avisos.map(x => typeof x === 'string' ? x : JSON.stringify(x))) : ''}</div>`);

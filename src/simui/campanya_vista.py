@@ -631,7 +631,7 @@ def _certificacio(d: Path, rel: Optional[str]) -> Dict[str, Any]:
     doc = _json(_dins(d, rel, "certificacio"))
     # PORTES-NEUDET (29-11) + UNIF-XARXA v2: el que neudet afegeix al comprova.json (prova de fum, porta de coherència
     # dels motors, cota quantitativa de l'aire, avisos per motor i `avisos_*` per tema) passa tal com ve; absent ⇒ no hi és.
-    portes = {k: doc[k] for k in ("fum", "coherencia_motors", "diferencies_declarades", "motors", "cota_aire") if k in doc}
+    portes = {k: doc[k] for k in ("fum", "coherencia_motors", "diferencies_declarades", "motors", "cota_aire", "limits_motors_taula") if k in doc}
     portes["avisos_tema"] = {k: v for k, v in doc.items() if k.startswith("avisos_") and k != "avisos_en_paraules"}
     return {**portes, "disponible": True, "motiu": "", "fitxer": rel, "atura": doc.get("atura"),
             "draft": doc.get("draft"), "elements": doc.get("elements") or [],

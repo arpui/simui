@@ -144,3 +144,39 @@ def test_api_carrega_porta_la_certificacio_tal_com_es(tmp_path, monkeypatch):
     monkeypatch.setattr(api.CF, "de_fitxer", lambda *a, **k: {})
     r = api.campanya_carrega("x")
     assert r["certificacio"]["a_punt"] == doc["a_punt"] and r["certificacio"]["fum"] == doc["fum"]
+
+
+def _taula_neudet():
+    """La taula de límits de neudet (`neudet.disseny.limits_motors.taula()`), llegida del seu document; es salta si aquest neudet no la té."""
+    try:
+        root = V.neudet_root()
+    except (V.CampanyaError, CF.DES.DesignError) as e:
+        pytest.skip(f"neudet no és present: {e}")
+    if not (root / "src" / "neudet" / "disseny" / "limits_motors.py").is_file():
+        pytest.skip("aquest neudet encara no té limits_motors.py (1-12)")
+    r = subprocess.run([sys.executable, "-c", "import json; from neudet.disseny import limits_motors as L; print(json.dumps(dict(font=L.DOC, files=L.taula())))"],
+                       capture_output=True, text=True, env={**__import__('os').environ, "PYTHONPATH": str(root / "src")})
+    assert r.returncode == 0, r.stderr[-500:]
+    return json.loads(r.stdout)
+
+
+@NODE
+def test_limits_dels_motors_es_mostren_tal_com_els_porta_neudet_sense_calcular_res():
+    """LIMITS-MOTORS (coordinador 1-12): una fila per motor de la taula de neudet, tots els camps literals; plegable; un error de neudet es veu, no bloqueja."""
+    lt = _taula_neudet()
+    h = _js("kPortes(C)", {"disponible": True, "limits_motors_taula": lt})
+    assert "data-limits-motors" in h and h.count("data-limit-motor=") == len(lt["files"]) and _esc(lt["font"]) in h
+    for f in lt["files"]:
+        for k in ("motor", "condicio", "text", "codi", "motiu", "font"):
+            assert _esc(f[k]) in h, (f["motor"], k)
+        for k in ("fins_a_MeV", "avis_a_partir_de_MeV"):
+            assert (f"{f[k]:g}" if f[k] is not None else "—") in h
+    assert "<details" in h.split("data-limits-motors")[0].rsplit("<details", 1)[1] + "<details"           # plegable
+    err = _js("kPortes(C)", {"disponible": True, "limits_motors_taula": {"font": None, "error": "falten <marques>", "files": []}})
+    assert "data-limits-motors-error" in err and "falten &lt;marques&gt;" in err and "data-limits-motors>" not in err
+    assert "limits" not in _js("kPortes(C)", {"disponible": True}).lower()                                                   # absent ⇒ no hi és
+
+
+def test_la_certificacio_passa_la_taula_de_limits_tal_com_ve():
+    assert '"limits_motors_taula"' in (ROOT / "src/simui/campanya_check.py").read_text(encoding="utf-8")
+    assert '"limits_motors_taula"' in (ROOT / "src/simui/campanya_vista.py").read_text(encoding="utf-8")

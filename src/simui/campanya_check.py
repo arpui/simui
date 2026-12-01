@@ -88,7 +88,7 @@ def _certifica(script: Path, dir_: Path) -> Dict[str, Any]:
         return base
     inf = json.loads(out.read_text(encoding="utf-8"))
     portes = {k: inf[k] for k in ("fum", "coherencia_motors", "diferencies_declarades", "motors",
-                                  "cota_aire", "a_punt", "avisos_en_paraules", "peces") if k in inf}
+                                  "cota_aire", "a_punt", "avisos_en_paraules", "peces", "limits_motors_taula") if k in inf}
     portes["avisos_tema"] = {k: v for k, v in inf.items() if k.startswith("avisos_") and k != "avisos_en_paraules"}
     base.update(**portes, disponible=True, motiu="", atura=bool(inf.get("atura")), draft=inf.get("draft"),
                 camps_falten=inf.get("camps_falten"), etapes=inf.get("etapes") or {},
