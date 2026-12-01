@@ -40,6 +40,7 @@ from . import campanya_form as CF
 from . import campanya_check as CC
 from . import campanya_geometria as GEO
 from . import campanya_vista as CV
+from . import campanya_llindar as LL
 from . import campanya_desa as CD
 from . import inventari as INV
 
@@ -321,6 +322,8 @@ def results(hash_: str, stage: Optional[str] = None, energia: Optional[str] = No
         # d'on ve cada entrada: del manifest de la campanya que mirem, o de `for_design`. La pàgina fa servir
         # el mateix camp per aplicar-hi la mateixa regla d'abast que aquí a sota.
         x["al_manifest"] = x["path"] in al_manifest
+        # LLINDAR: el llindar d'edep de cada ε (neudet llindar_edep.md), tal com el declara el resultats_tub.json del motor
+        x["llindar"] = LL.de_entrada(x["path"], hash_) if x["status"] == RES.OK else None
     out: Dict[str, Any] = {"hash": hash_, "entries": entries, "vista": None, "comparativa": None}
     if energia not in (None, ""):
         e = next((x for x in entries if x["status"] == RES.OK

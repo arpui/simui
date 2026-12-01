@@ -824,15 +824,22 @@ const cTubsPunt = p => {
   return [{z: zc, sentit: 1, R: q.R, zlo: q.zlo, zhi: q.zhi, za: q.za, La: q.La, Rg, Lt: q.Lt, real: q.real},
           {z: -zc, sentit: -1, R: q.R, zlo: -q.zhi, zhi: -q.zlo, za: -q.za, La: q.La, Rg, Lt: q.Lt, real: q.real}];
 };
+// PECA-TUB: el desplegable porta els tubs (tubs.json) i les peces (peces.json) junts; les peces les llegeix el servidor de neudet (`schema.peca_tub`).
+// PECATUB-OPTS-BEGIN
+const cPecaCat = () => (CP.schema && CP.schema.peca_tub) || {disponible: false, llista: []};
+const cPeca = nom => (cPecaCat().llista || []).find(x => x.nom === nom);
+const cPecaTxt = x => `peça${x.parella ? ' amb parella' : ''} · ${x.tipus_tub} · ${(x.empremta_cm || []).join('×')} cm`;
 function cTubOpts(valor){
-  const tubs = CP.schema.tipus_tub, trobat = tubs.some(t => t.nom === valor);
-  const opts = tubs.map(t => `<option value="${escD(t.nom)}" ${t.nom === valor ? 'selected' : ''}>${escD(t.nom)}${t.alies ? ' · ' + escD(t.alies) : ''} — ${escD(cMarca(t))}${escD(cMidesTxt(t.mides))}</option>`);
-  if(valor && !trobat) opts.unshift(`<option value="${escD(valor)}" selected>${escD(valor)} — no és al catàleg</option>`);
+  const tubs = CP.schema.tipus_tub, pc = cPecaCat(), trobat = tubs.some(t => t.nom === valor) || !!cPeca(valor);
+  const opts = tubs.map(t => `<option value="${escD(t.nom)}" ${t.nom === valor ? 'selected' : ''}>${escD(t.nom)}${t.alies ? ' · ' + escD(t.alies) : ''} — ${escD(cMarca(t))}${escD(cMidesTxt(t.mides))}</option>`)
+    .concat((pc.llista || []).map(x => `<option value="${escD(x.nom)}" ${x.nom === valor ? 'selected' : ''}>${escD(x.nom)} — ${escD(cPecaTxt(x))}</option>`));
+  if(valor && !trobat) opts.unshift(`<option value="${escD(valor)}" selected>${escD(valor)} — no és al catàleg${pc.disponible === false && pc.motiu ? ' (peces: ' + escD(pc.motiu) + ')' : ''}</option>`);
   return opts.join('');
 }
+// PECATUB-OPTS-END
 const cMarca = t => t.estat === 'validat' ? '✓ validat' : t.estat === 'prohibit' ? '⛔ prohibit' : t.validat === false ? '✗ no validat' : '⚠ ' + t.estat;
 const cSelTub = (p, valor, extra = '') => `<select data-p="${escD(p)}" data-t="str" ${extra}>${cTubOpts(valor)}</select>`;
-const cTubMarca = nom => { const t = CP.schema.tipus_tub.find(x => x.nom === nom); return t ? t.estat : 'no és al catàleg'; };
+const cTubMarca = nom => { const t = CP.schema.tipus_tub.find(x => x.nom === nom); return t ? t.estat : cPeca(nom) ? 'peça' : 'no és al catàleg'; };
 const cGet = (obj, path) => path.split('.').reduce((o, k) => o[k], obj);
 function cSet(obj, path, v){
   const ks = path.split('.'); let o = obj;
@@ -976,6 +983,25 @@ function cAtrsHtml(p, o, propi, senseTipus){
     ${!propi && ncd > 1 ? cLligamSel(p, 'cd', o.cd, 2) : ''}
     ${ex}${propi ? '' : cLligamSel(p, 'eix', o.eix, E.length)}`;
 }
+// PECA-TUB: les peces d'un anell o punt (el seu `tipus`, o el de la tongada, o els recursos de l'inventari) i els seus camps: `gir` (0 | 90 | llista) i,
+// si la peça és amb parella, `espai_parella_cm`. `gir` sense peça és ⛔ (neudet generadors.py): només es mostra si ja hi és, perquè es pugui treure.
+// PECATUB-CAMPS-BEGIN
+function cPecesDe(p, o){
+  const m = /^(etapes\.[^.]+\.tongades\.\d+)\./.exec(p), t = m ? cGetS(CP.f, m[1]) : null;
+  const noms = o.tipus !== undefined ? cAtrVals(o.tipus) : t ? (t.inventari !== undefined ? cInvList(t.inventari).map(r => cAtrVals(r.tipus)).flat() : cAtrVals(t.tipus)) : [];
+  return noms.map(cPeca).filter(Boolean);
+}
+function cPecaCamps(p, o){
+  const ps = cPecesDe(p, o);
+  if(!ps.length && o.gir === undefined && o.espai_parella_cm === undefined) return '';
+  const g = cPecaCat().girs || [0, 90], par = ps.some(x => x.parella);
+  const esp = [...new Set(ps.flatMap(x => x.espai_cm || []))];
+  return `<div class="row">${cLab(`gir de la peça (graus: ${g.join(' o ')}; o una llista «${g.join(', ')}» per provar-los)`, `<input data-p="${escD(p)}.gir" data-t="jval" size="8" value="${escD(pcDeText(o.gir))}" placeholder="0 (buit = 0)">`)}
+    ${par ? cLab('espai_parella_cm (valor, llista o de..a)', `<input data-p="${escD(p)}.espai_parella_cm" data-t="jval" size="12" value="${escD(pcDeText(o.espai_parella_cm))}" placeholder="${escD(esp.join(', '))}">`) : ''}</div>
+    ${!ps.length ? `<div class="panel warn">gir sense cap peça: neudet ho refusa (tria una peça com a tipus o treu el gir).</div>`
+      : `<div class="hint">Peça: ${ps.map(x => escD(x.nom)).join(', ')} (catàleg de peces de neudet, <span class="src">${escD(cPecaCat().fitxer || '')}</span>). Gir 0 = la peça tal com és; 90 = girada.${par ? ' Espai de la parella: en blanc, neudet prova els valors del catàleg (' + escD(esp.join(', ')) + ' cm).' : ''} Les peces només es posen amb anells i punts.</div>`}`;
+}
+// PECATUB-CAMPS-END
 // PUNTS-V: x, y o z d'un punt = un valor, una llista de valors o un rang {de, a, pas} (neudet prova totes les combinacions i descarta les que se solapen).
 function cCoordHtml(p, v, lab, min){
   const mode = cEsRang(v) ? 'rang' : Array.isArray(v) ? 'llista' : 'valor';
@@ -989,12 +1015,12 @@ const cTxtCoord = v => cEsRang(v) ? `${v.de}–${v.a}${v.pas !== undefined ? ' p
 function cPuntsHtml(p, pos, inv){
   const punts = pos.punts || [];
   const files = punts.map((q, k) => {
-    const qp = `${p}.punts.${k}`;
+    const qp = `${p}.punts.${k}`, parPeca = cPecesDe(qp, q).some(x => x.parella);       // PECA-TUB: amb una peça amb parella la z surt de l'espai (neudet: `z` és error)
     return `<div class="anell"><div class="anell-h"><b>Punt ${k + 1}</b>
         <button type="button" class="ghost del" data-act="pt-" data-p="${escD(p + '.punts')}" data-i="${k}" ${punts.length < 2 ? 'disabled title="cal almenys un punt"' : 'title="esborra aquest punt"'}>× treu</button></div>
-      <div class="row3">${cCoordHtml(`${qp}.x`, q.x, 'x (cm)')}${cCoordHtml(`${qp}.y`, q.y, 'y (cm)')}${cCoordHtml(`${qp}.z`, q.z, 'z (cm, centre del tub)')}</div>
+      <div class="row3">${cCoordHtml(`${qp}.x`, q.x, 'x (cm)')}${cCoordHtml(`${qp}.y`, q.y, 'y (cm)')}${parPeca ? '' : cCoordHtml(`${qp}.z`, q.z, 'z (cm, centre del tub)')}</div>
       <div class="row">${cLab('grup (opcional: els punts del mateix grup comparteixen atributs)', `<input data-p="${qp}.grup" data-t="ostr" value="${escD(q.grup ?? '')}">`)}</div>
-      ${inv ? cEixHtml(qp, q) : cAtrsHtml(qp, q, true, false)}</div>`;
+      ${inv ? cEixHtml(qp, q) : cAtrsHtml(qp, q, true, false)}${cPecaCamps(qp, q)}</div>`;
   }).join('');
   return `${files}<div class="bar"><button type="button" class="ghost" data-act="pt+" data-p="${escD(p + '.punts')}">+ punt</button>${punts.length > 1 ? `<button type="button" class="ghost del" data-act="pt-" data-p="${escD(p + '.punts')}" data-i="${punts.length - 1}">− treu el darrer punt</button>` : ''}</div>`;
 }
@@ -1042,8 +1068,8 @@ function cAnellsHtml(p, pos, inv){
           <option value="graus" ${phiMig ? '' : 'selected'}>graus (número)</option>
           <option value="mig_pas" ${phiMig ? 'selected' : ''}>mig pas (180/n)</option></select>`)}
         ${phiMig ? '' : cLab('φ (°)', cNumIn(`${ap}.phi`, a.phi === undefined ? undefined : a.phi, {ph: '0'}))}</div>
-      ${cParellaHtml(ap, a)}
-      ${inv ? cEixHtml(ap, a) : `<div class="hint">Els tubs d'aquest anell (tot el que posis aquí és només per a l'anell ${i + 1}):</div>${cAtrsHtml(ap, a, true, false)}`}</div>`;
+      ${cPecesDe(ap, a).length ? '' : cParellaHtml(ap, a)}
+      ${inv ? cEixHtml(ap, a) : `<div class="hint">Els tubs d'aquest anell (tot el que posis aquí és només per a l'anell ${i + 1}):</div>${cAtrsHtml(ap, a, true, false)}`}${cPecaCamps(ap, a)}</div>`;
   }).join('');
   const parella = cFontParella(null, pos);
   return `${blocs}<div class="bar"><button type="button" class="ghost" data-act="anell+" data-p="${escD(p + '.anells')}">+ anell</button>${anells.length > 1 ? `<button type="button" class="ghost del" data-act="anell-" data-p="${escD(p + '.anells')}" data-i="${anells.length - 1}">− treu el darrer anell</button>` : ''}</div>
@@ -1190,7 +1216,7 @@ function cOmpleta(t){
   const pos = t.posicions || {};
   const its = pos.font === 'anells' ? pos.anells : pos.font === 'punts' ? pos.punts : null;
   if(!its || t.inventari || cAtrsTongada(pos.font, t)) return;
-  for(const k of ['tipus', 'cd', 'eix']){
+  for(const k of ['tipus', 'cd', 'eix', 'gir']){                                       // PECA-TUB: `gir` és un atribut més (neudet ATRIBUTS)
     if(t[k] === undefined) continue;
     its.forEach(q => { if(q[k] === undefined) q[k] = JSON.parse(JSON.stringify(t[k])); });
     delete t[k];
@@ -4472,7 +4498,7 @@ function cpC1Llesques(geo){
 }
 // ε(E) de l'etapa: tots els candidats en gris (la frontera de Pareto, més fosca) i el de la pàgina, gruixut i taronja amb la seva σ.
 // Els PUNTS són les energies realment calculades (les d'`energies_MeV` de neudet); les línies només les uneixen, no són una interpolació calculada.
-function cpEpsGraf(g, hash){
+function cpEpsGraf(g, hash, ll){
   const W = 640, H = 400, L = 96, R = 24, T = 16, B = 64, E = (g && g.energies_MeV) || [];
   const cs = ((g && g.candidats) || []).map(c => ({c, pts: E.map((e, i) => ({e, y: c.eps[i], s: c.sig ? c.sig[i] : null})).filter(p => p.y !== null && p.y !== undefined && p.e > 0)}))
     .filter(q => q.pts.length);
@@ -4521,6 +4547,7 @@ function cpEpsGraf(g, hash){
     `<span>${sw('var(--muted)', 1, '<circle cx="15" cy="5" r="1.8" style="fill:var(--muted)"/>')} la resta de l'etapa (${resta.length})</span>` +
     `<span><svg width="12" height="12" style="vertical-align:middle"><line x1="6" x2="6" y1="0" y2="12" style="stroke:var(--dest);stroke-width:2"/></svg> energia calculada</span></div>`;
   const nota = `Els <b>punts</b> són les ${es.length} energies realment calculades (${es.map(fmtNum).join(', ')} MeV); les línies només els uneixen.` +
+    (ll ? ` <span data-llindar>ε · ${escD(ll)}.</span>` : '') +
     (vist ? '' : ` <b>Aquest candidat no és al <code>candidats.csv</code> d'aquesta etapa</b> (o no hi té ε(E)): només es veuen els altres.`);
   return `<div class="svgbox"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="ε(E) de l'etapa amb el candidat destacat" data-cp-eps>${ax}${gris}${fr}${dest}</svg></div>${leg}<div class="hint">${nota}</div>`;
 }
@@ -4538,7 +4565,7 @@ function cpGrafics(x, hash, eixos, nomCamp){
       : kPareto({nom: x.retol || x.etapa, candidats: g.candidats.map(c => ({hash: c.hash, nom: c.nom, pareto_rang: c.pareto_rang, ...c.metr}))}, eixos, hash);
   }
   return `<details class="fold" open data-cp-grafics><summary>Gràfics de l'etapa amb aquest candidat destacat <span class="hint">(${g.candidats.length} candidats al <code>candidats.csv</code>)</span></summary>` +
-    avisos + '<h3>ε(E) contra l\'energia</h3>' + cpEpsGraf(g, hash) + '<h3>Pareto</h3>' + par + '</details>';
+    avisos + '<h3>ε(E) contra l\'energia</h3>' + cpEpsGraf(g, hash, (x.llindar || {}).etiqueta) + '<h3>Pareto</h3>' + par + '</details>';
 }
 // CAND-POS-END
 function kGaleria(figs){
@@ -5345,6 +5372,34 @@ function rGrafics(e){
   const c = dCtx(), de = rCampDe(), eixos = KC.v && KC.v.id === de && KC.v.pareto ? KC.v.pareto.eixos : null;
   return c && c.hash ? `<div style="padding:0 14px 10px">${cpGrafics(e, c.hash, eixos, de)}</div>` : '';
 }
+// LLSEL-DEF-BEGIN
+// LLINDAR (neudet `docs/site/detector/llindar_edep.md`): cada ε porta el llindar d'edep amb què s'ha comptat. El text («llindar 150 keV» o
+// «llindar no declarat») i els valors per llindar els dona l'API (`entries[].llindar`, de `resultats_tub.json`); aquí només es llegeix i es pinta.
+// Només Geant4 té diversos llindars (`llindars`): el selector és al seu bloc, de lectura. La comparativa i la porta §6 es queden al llindar principal.
+const llEtq = e => (e && e.llindar && e.llindar.etiqueta) || '';
+const llHint = e => { const t = llEtq(e); return t ? `<div class="hint" data-llindar>ε · ${escD(t)}${e.llindar.llindar_aplicat === false ? ' (aquest motor no aplica cap llindar)' : ''}</div>` : ''; };
+const LLSEL = {};                                   // path de l'entrada → índex de l'opció triada (només aquest full; res no es desa)
+function llOpcions(e){
+  const l = e.llindar;
+  if(!l) return [];
+  const o = [{keV: l.llindar_keV, tubs: e.tubs, etiqueta: l.etiqueta, principal: true}];
+  for(const b of (l.llindars || [])) if(!o.some(x => x.keV === b.llindar_keV)) o.push({keV: b.llindar_keV, tubs: b.tubs, etiqueta: b.etiqueta, principal: false});
+  return o.sort((a, b) => (a.keV === null ? -1 : a.keV) - (b.keV === null ? -1 : b.keV));
+}
+function llSelG4(e){
+  if(!e.es_g4 || !e.llindar || !(e.llindar.llindars || []).length) return '';
+  const op = llOpcions(e);
+  const i = LLSEL[e.path] !== undefined && op[LLSEL[e.path]] ? LLSEL[e.path] : op.findIndex(x => x.principal);
+  const o = op[i], en = e.energies_MeV || [];
+  const sel = `<select data-ll-sel="${escD(e.path)}">${op.map((x, j) => `<option value="${j}"${j === i ? ' selected' : ''}>${x.keV === null ? 'no declarat' : fmtNum(x.keV) + ' keV'}${x.principal ? ' (principal)' : ''}</option>`).join('')}</select>`;
+  const pos = Object.fromEntries((e.tubs || []).map(t => [t.i, t]));
+  const rows = (o.tubs || []).map(t => `<tr><td>${t.i + 1}</td><td>${escD((pos[t.i] || {}).tipus ?? '—')}</td>` +
+    en.map((_, k) => `<td>${fmtNum(t.eps[k])} ± ${fmtNum(t.sig[k])}</td>`).join('') + '</tr>').join('');
+  return `<div class="panel" data-ll-g4 style="margin:8px 14px 0"><label>Llindar d'edep del Geant4 ${sel}</label> <span class="hint">ε · ${escD(o.etiqueta)}</span>` +
+    `<div class="tblwrap"><table class="tbl"><thead><tr><th>#</th><th>tipus</th>${en.map(x => `<th>${x} MeV</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+const llCard = e => `${llHint(e)}${e.llindar && e.llindar.error ? `<div class="panel warn" style="margin:8px 0 0">${escD(e.llindar.error)}</div>` : ''}${llSelG4(e)}`;
+// LLSEL-DEF-END
 function rCard(e){
   const ok = e.status === 'ok';
   const tag = ok ? '<span class="tag t-ok">amb dades per tub</span>' : `<span class="tag t-nt">${escD(e.status)}</span>`;
@@ -5357,7 +5412,7 @@ function rCard(e){
   return `<article class="card" style="margin-bottom:12px">
     <header><h3>${escD(e.campanya)} · ${escD(e.retol || e.etapa)}</h3>${tag}${prov}${e.diagnostic ? diagTag({actiu: true}) : ''}
     <span class="meta">${escD(e.motor || '')}${e.nom ? ' · ' + escD(e.nom) : ''}</span></header>
-    ${e.diagnostic ? `<div class="diag-av" style="margin:8px 14px 0">⚠ diagnòstic, no citable</div>` : ''}${motiu}${motius}${warns}${e.metrics ? metricsHtml(e.metrics) : ''}${ok ? rGrafics(e) : ''}</article>`;
+    ${e.diagnostic ? `<div class="diag-av" style="margin:8px 14px 0">⚠ diagnòstic, no citable</div>` : ''}${motiu}${motius}${warns}${e.metrics ? metricsHtml(e.metrics) : ''}${ok ? `<div style="padding:8px 14px 0">${llCard(e)}</div>` : ''}${ok ? rGrafics(e) : ''}</article>`;
 }
 // Lateral (x, z) del candidat amb els tubs tal com els escriu neudet: `z` i `sentit` (−1 = invertit: el tub es dibuixa emmirallat en z);
 // el buit és el `buit_parella_cm` que neudet declara als params del candidat (no es calcula de les z; la cota només el mostra). Només si hi ha tubs invertits.
@@ -5401,7 +5456,7 @@ function rTaula(){
   const head = '<th>#</th><th>tipus</th><th>x, y, z (cm)</th>' + (tePar ? '<th title="derivat de x, y, z: mateix (x, y), z oposada">parella (forat)</th><th>costat</th>' : '') + (teSf ? '<th>sentit</th><th>forat</th>' : '') + en.map((x, k) => `<th class="${hl(k)}">${x} MeV</th>`).join('');
   const rows = e.tubs.map(t => `<tr><td>${t.i + 1}</td><td>${escD(t.tipus)}</td><td>${fmtPos(t)}</td>` + (tePar ? `<td data-parella="${t.parella ?? ''}">forat ${t.parella ?? '—'}</td><td data-costat="${escD(t.costat ?? '')}">${escD(t.costat ?? '—')}</td>` : '') + (teSf ? `<td>${t.sentit === -1 ? '−1' : '+1'}</td><td>${escD(t.forat ?? '—')}</td>` : '') +
     en.map((_, k) => `<td class="${hl(k)}">${fmtNum(t.eps[k])} ± ${fmtNum(t.sig[k])}</td>`).join('') + '</tr>').join('');
-  return `${rLateralZ(e)}${e.diagnostic ? '<div class="diag-av" data-diag-xifres>⚠ diagnòstic, no citable — les xifres d\'aquesta taula</div>' : ''}<table class="tbl"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+  return `${rLateralZ(e)}${llHint(e)}${e.diagnostic ? '<div class="diag-av" data-diag-xifres>⚠ diagnòstic, no citable — les xifres d\'aquesta taula</div>' : ''}<table class="tbl"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 // COMPCOMP-DEF-BEGIN
 // La comparativa per tub i la ε total per energia són entre MOTORS D'UNA ETAPA: la del selector. Les altres
@@ -5425,7 +5480,8 @@ function etapaEntries(entries, selPath){
 function compMeta(comp, entries){
   const cols = (comp && comp.columnes) || [];
   const caps = cols.map(k => Object.assign({}, k, {
-    rotol: (entries.find(x => x.path === k.path) || {}).retol || (k.etapa + ' · ' + (k.motor || '?'))}));
+    rotol: (entries.find(x => x.path === k.path) || {}).retol || (k.etapa + ' · ' + (k.motor || '?')),
+    llindar: ((entries.find(x => x.path === k.path) || {}).llindar || {}).etiqueta || ''}));
   const vists = new Set(cols.map(k => k.path));
   const absents = entries.filter(e => !vists.has(e.path) && e.status !== 'ok')
     .map(e => ({rotol: e.retol || (e.etapa + ' · ' + (e.motor || '?')), motiu: e.motiu || e.status}));
@@ -5441,7 +5497,7 @@ function rComp(caps){
     const font = k.font === 'simphy' ? '<span class="tag t-nt">simphy</span>' : '<span class="tag t-nt">neudet</span>';
     const dt = k.deteccio ? `<br><span class="hint">detecció <code>${escD(k.deteccio)}</code>${k.sig_tipus ? ' · sig ' + escD(k.sig_tipus) : ''}</span>` : '';
     const mot = k.motiu ? `<br><span class="hint">${escD(k.motiu)}</span>` : '';
-    return `<th>${escD(k.motor)}<br><span class="hint">${escD(k.campanya)} · ${escD(k.rotol)}</span><br>${font} ${prov}${dt}${mot}</th>`;
+    return `<th>${escD(k.motor)}<br><span class="hint">${escD(k.campanya)} · ${escD(k.rotol)}</span>${k.llindar ? `<br><span class="hint" data-llindar>ε · ${escD(k.llindar)}</span>` : ''}<br>${font} ${prov}${dt}${mot}</th>`;
   }).join('');
   const rows = c.files.map(f => {
     const cells = f.cols.map(x => {
@@ -5472,8 +5528,9 @@ function rTotals(entries){
     const t = e.eps_totals.find(x => x.E === E);
     return t ? `<td>${fmtNum(t.eps)} ± ${fmtNum(t.sig)}</td>` : '<td class="hint">—</td>';
   };
+  const ll = e => ((e.llindar || {}).etiqueta ? ' · ' + e.llindar.etiqueta : '');          // «ε · llindar X keV» de cada font
   const head = '<th>font</th>' + Es.map(E => `<th>${E} MeV</th>`).join('') + '<th>eps_mitja</th><th>planor_f</th>';
-  const files = amb.map(e => `<tr><td>${escD(e.retol || (e.etapa + ' · ' + (e.motor || '')))}</td>` +
+  const files = amb.map(e => `<tr><td>${escD(e.retol || (e.etapa + ' · ' + (e.motor || '')))}${ll(e) ? `<br><span class="hint" data-llindar>ε${escD(ll(e))}</span>` : ''}</td>` +
     Es.map(E => cel(e, E)).join('') +
     `<td>${fmtNum((e.metrics || {}).eps_mitja)}</td><td>${fmtNum((e.metrics || {}).planor_f)}</td></tr>`).join('');
   const taula = `<div class="tblwrap"><table class="tbl"><thead><tr>${head}</tr></thead><tbody>${files}</tbody></table></div>`;
@@ -5511,7 +5568,7 @@ function rTotals(entries){
     return `<polyline fill="none" stroke="${c}" stroke-width="2"${e.es_g4 ? ' stroke-dasharray="6 4"' : ''} points="${pts}"/>${barres}${marques}`;
   }).join('');
   const sig = e => e.es_g4 ? '▢' : '●';
-  const legend = amb.map((e, j) => `<span class="chip"><b style="color:${col(j)}">▬${sig(e)}</b> ${escD(e.retol || (e.etapa + ' · ' + (e.motor || '')))}</span>`).join(' ');
+  const legend = amb.map((e, j) => `<span class="chip"><b style="color:${col(j)}">▬${sig(e)}</b> ${escD(e.retol || (e.etapa + ' · ' + (e.motor || '')))}${escD(ll(e))}</span>`).join(' ');
   const nota = `<div class="hint">Els <b>punts</b> (●; ▢ el Geant4, de traç discontínu) són les ${Es.length} energies realment calculades (${Es.join(', ')} MeV); les línies només els uneixen i les barres són la σ de neudet.</div>`;
   return `<h3>ε total per energia</h3>${taula}<div class="svgbox"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="ε total per energia" data-r-totals>${eixos}${linies}</svg></div><div class="chips">${legend}</div>${nota}`;
 }
@@ -5550,8 +5607,11 @@ function rG4Valor(entries){
     }).join('');
     return `<tr><td>${c.tub + 1}</td><td>${c.E}</td>${g4}${perMotor}</tr>`;
   }).join('');
-  const head = '<th>tub</th><th>E (MeV)</th><th>Geant4 ε ± σ</th>' +
-    amb.map(e => `<th>${escD(e.retol)} ε ± σ</th><th>${escD(e.retol)}/G4 − 1</th><th>estat</th>`).join('');
+  const ll = e => ((e.llindar || {}).etiqueta ? `<br><span class="hint" data-llindar>ε · ${escD(e.llindar.etiqueta)}</span>` : '');
+  const g4e = e => entries.find(x => x.path === e.germa_g4);                // el Geant4 de cada motor, amb el seu llindar
+  const g4ll = [...new Set(amb.map(e => g4e(e)).filter(Boolean).map(ll))].join('');
+  const head = `<th>tub</th><th>E (MeV)</th><th>Geant4 ε ± σ${g4ll}</th>` +
+    amb.map(e => `<th>${escD(e.retol)} ε ± σ${ll(e)}</th><th>${escD(e.retol)}/G4 − 1</th><th>estat</th>`).join('');
   return {avisos, html: `<h3>Motor contra Geant4, valor a valor</h3><div class="tblwrap"><table class="tbl"><thead><tr>${head}</tr></thead><tbody>${files}</tbody></table></div>`};
 }
 // RG4VAL-DEF-END
@@ -5588,6 +5648,8 @@ function rPinta(){
   const gv = rG4Valor(deEtapa);
   Q('#r-g4v').innerHTML = gv.avisos.map(a => `<div class="panel warn">${escD(a)}</div>`).join('') + gv.html;
 }
+// LLINDAR: el selector del bloc de Geant4 (només lectura: tria quin llindar es mostra, no desa res)
+Q('#r-etapes').onchange = ev => { const t = ev.target.closest && ev.target.closest('[data-ll-sel]'); if(t){ LLSEL[t.dataset.llSel] = Number(t.value); rPinta(); } };
 Q('#r-stage').onchange = () => { rEnergies(); rVista().then(dTantejaEstat).catch(e => rErr(e.message)); };
 Q('#r-energia').onchange = () => rVista().catch(e => rErr(e.message));
 Q('#r-go').onclick = () => rVista().catch(e => rErr(e.message));

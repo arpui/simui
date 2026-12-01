@@ -68,6 +68,15 @@ FORMES_FORAT_LINIA = 240                    # candidat.py: FORMES_FORAT
 FORMA_FORAT = ("quadrat", "cilindre")
 PARELLA_CLAU = "buit_parella_cm"             # UNA sola font del nom (Albert 29-11; abans sep_parella_cm): el test bessó el llegeix de neudet
 PARELLA_LINIA = 625                          # generadors.py: def _parella_anell
+#: PECA-TUB (coordinador amb Albert, 1-12): una PEÇA del catàleg `peces.json` com a tipus d'una tongada d'anells o punts, amb `gir` (0 | 90) i,
+#: si porta parella, `espai_parella_cm`. Els números són només PISTES (no `*_LINIA`: sense àncora); la línia real es troba pel text (`_troba`).
+CATALEG_PECES_PY = "cataleg_peces.py"
+PECA_GIR_PISTA = 157                         # generadors.py: gir ∈ GIRS (valors dels atributs)
+PECA_GIR_TOKEN = 'if nom == "gir"'
+PECA_GIR_SENSE_PISTA = 243                   # generadors.py: ⛔ `gir` però cap tipus és una peça
+PECA_FONT_PISTA = 255                        # generadors.py: ⛔ les peces només es col·loquen amb `anells` i `punts`
+PECA_ESPAI_PISTA = 504                       # generadors.py: def _espais_peces (espai_parella_cm, z)
+PECA_PARELLA_PISTA = 719                     # generadors.py: ⛔ `parella: true` amb una peça
 #: MB10A-B (neudet 29-11): la font `tpe_lliure` i què n'exigeix neudet (cada ⛔ és d'on es llegeix)
 TPE_CTX_LINIA = 1007                         # generadors.py: ⛔ «demana domini.tpe i domini.col_locacio»
 TPE_MOSTRES_LINIA = 1015                    # generadors.py: ⛔ «cal seleccio: {mostres: N}» (no s'enumera)
@@ -327,13 +336,14 @@ _EDITABLE: Dict[str, Any] = {
         "composicio": {"de": _L, "anells_cd": _L, "filtre_cm": _L, "objectius": _L, "candidats": _L, "k": _L,
                        "max_combinacions": _L, "de_motor": _L},      # COMPOSICIO (neudet 27-11, contracte §30): composicio.py CLAUS_*
         "tongades": [{
-            "nom": _L, "inventari": _L, "seleccio": _L, "eix": _L, "max_candidats": _L, "tipus": _L, "cd": _CD,
+            "nom": _L, "inventari": _L, "seleccio": _L, "eix": _L, "max_candidats": _L, "tipus": _L, "cd": _CD, "gir": _L,
             "posicions": {
                 "font": _L, "n_total": _L, "ordenats": _L, "malla": _L, "z": _L, "forma": _L, "r": _L, "theta": _L, "k": _L,
                 "pas_cm": _L, "r_min_cm": _L, "r_max_cm": _L, "x": _L, "y": _L,
                 "anells": [{"r": _L, "n": _L, "phi": _L, "z": _L, "eix": _L, "fixats": _L, "tipus": _L, "cd": _CD,
-                            "parella": _L, PARELLA_CLAU: _L}],
-                "punts": [{"x": _L, "y": _L, "z": _L, "eix": _L, "tipus_permesos": _L, "tipus": _L, "cd": _CD}],
+                            "parella": _L, PARELLA_CLAU: _L, "gir": _L, "espai_parella_cm": _L}],
+                "punts": [{"x": _L, "y": _L, "z": _L, "eix": _L, "tipus_permesos": _L, "tipus": _L, "cd": _CD, "gir": _L,
+                           "espai_parella_cm": _L}],
             },
         }],
     }},
@@ -1882,6 +1892,40 @@ def _schema_composicio() -> Dict[str, Any]:
             "avis": c.AVIS, "fitxer": COMPOSICIO_PY, "contracte": "simphy_ui.md §30"}
 
 
+def _peces_neudet():
+    """El mòdul `neudet.disseny.cataleg_peces` (catàleg de peces: `peces.json` al costat de `tubs.json`) o None si el neudet de
+    NEUDET_ROOT encara no el té (PECA-TUB sense fusionar): llavors el formulari no ofereix peces i ho diu; res no s'inventa."""
+    DES._neudet()
+    import importlib
+    try:
+        return importlib.import_module("neudet.disseny.cataleg_peces")
+    except ModuleNotFoundError as ex:
+        if ex.name != "neudet.disseny.cataleg_peces":
+            raise
+        return None
+
+
+def _schema_peca_tub() -> Dict[str, Any]:
+    """Les peces del catàleg de neudet (`cataleg_peces.PECES`), tal com són, i els girs que accepta (`GIRS`)."""
+    CP = _peces_neudet()
+    if CP is None:
+        return {"disponible": False, "llista": [], "girs": [], "fitxer": CATALEG_PECES_PY,
+                "motiu": f"el neudet de {DES.neudet_root()} no té catàleg de peces ({CATALEG_PECES_PY}, `peces.json`): "
+                         "PECA-TUB encara no hi és fusionat"}
+    _linia(CATALEG_PECES_PY, 20, "GIRS = ")
+    _linia(CATALEG_PECES_PY, 60, "PECES: ")
+    _linia(GENERADORS_PY, PECA_GIR_PISTA, PECA_GIR_TOKEN)
+    _linia(GENERADORS_PY, PECA_GIR_SENSE_PISTA, "però cap tipus és una peça")
+    _linia(GENERADORS_PY, PECA_FONT_PISTA, "les peces només es col·loquen amb `anells` i `punts`")
+    _linia(GENERADORS_PY, PECA_ESPAI_PISTA, "def _espais_peces")
+    _linia(GENERADORS_PY, PECA_PARELLA_PISTA, "`parella: true` amb una peça")
+    llista = [{"nom": n, "tipus_tub": p.tipus_tub, "parella": bool(p.parella),
+               "espai_cm": list(p.espai_cm) if p.espai_cm is not None else None,
+               "empremta_cm": list(p.empremta_cm), "llarg_cm": p.llarg_cm} for n, p in CP.PECES.items()]
+    return {"disponible": True, "llista": llista, "girs": list(CP.GIRS), "fitxer": CATALEG_PECES_PY,
+            "ruta": str(CP.RUTA), "motiu": ""}
+
+
 def schema() -> Dict[str, Any]:
     """Les fonts de tongada i els seus camps, llistes tancades de neudet, tubs del catàleg i estat de la
     validació. Tot ve de neudet, amb la línia on es llegeix."""
@@ -1937,6 +1981,7 @@ def schema() -> Dict[str, Any]:
         "composicio": _schema_composicio(),
         "plantilles": _schema_plantilles(),
         "tipus_tub": tubs,
+        "peca_tub": _schema_peca_tub(),
         "parella": {"clau": PARELLA_CLAU, "fitxer": FITXA_PY, "linia": PARELLA_FALTA_LINIA,
                     "ajuda": "espai entre els tubs, com es mesura al muntatge", "minim": 0},
         "energies_domini": energies_domini(),
@@ -2204,6 +2249,101 @@ def _errors_atributs(a: Any, ruta: str, eixos_ok: bool = True) -> List[str]:
         if isinstance(cd, dict) and "lligam" in cd and cd["lligam"] not in tuple(LLIGAMS_TEXT):
             e.append(f"{ruta}.cd.lligam: {cd['lligam']!r} no és {', '.join(tuple(LLIGAMS_TEXT))}")
         e += _errors_cd(cd, f"{ruta}.cd")
+    return e
+
+
+def _valors_gir(v: Any) -> Optional[List[Any]]:
+    """Els valors d'un `gir`: un valor, una llista o {valors, lligam} → la llista; None si no és llegible."""
+    if isinstance(v, dict):
+        v = v.get("valors")
+    if isinstance(v, list):
+        return v or None
+    return None if v is None or isinstance(v, (dict, str)) and not v else [v]
+
+
+def _errors_peca_tub(t: Dict[str, Any], rt: str) -> List[str]:
+    """PECA-TUB: una peça del catàleg com a `tipus` d'anells i punts, amb `gir` (0 | 90; tongada = per defecte, anell/punt el sobreescriu)
+    i, si la peça porta parella, `espai_parella_cm` (valor o {de, a}; sense valor per defecte aquí: l'omet i neudet usa els espais del
+    catàleg). El que neudet comprova (generadors.py) es repeteix aquí amb la línia; el «gir sense peça» d'un anell o punt és només nostre
+    (neudet només ho mira a nivell de tongada): és un error en llegir-ho, perquè un gir que no s'aplica a res no es perdi en silenci."""
+    e: List[str] = []
+    pos = t.get("posicions") if isinstance(t.get("posicions"), dict) else {}
+    font = pos.get("font")
+    try:
+        CP = _peces_neudet()
+    except DES.DesignError:        # neudet no es pot importar des de NEUDET_ROOT: sense catàleg, i `schema()["peca_tub"]` ja ho diu
+        CP = None
+    peces = dict(CP.PECES) if CP is not None else {}
+    girs = tuple(CP.GIRS) if CP is not None else ()
+    inv = t.get("inventari")
+    inv_tips = ([r.get("tipus") for r in inv if isinstance(r, dict)] if isinstance(inv, list) else list(inv) if isinstance(inv, dict) else [])
+    inv_tips = [x for x in inv_tips if isinstance(x, str)]
+    elements: List[Any] = []
+    if font in ("anells", "punts") and isinstance(pos.get(font), list):
+        elements = [(f"{rt}.posicions.{font}.{i}", q) for i, q in enumerate(pos[font]) if isinstance(q, dict)]
+
+    def tips_de(q: Dict[str, Any]) -> List[str]:
+        if inv_tips:
+            return inv_tips
+        ll = _llista_attr(q.get("tipus")) if q.get("tipus") is not None else None
+        if ll is None:
+            ll = _llista_attr(t.get("tipus"))
+        return [x for x in (ll or []) if isinstance(x, str)]
+
+    usos = [(rt, t)] + elements
+    if CP is None:
+        for ra, q in usos:
+            for k in ("gir", "espai_parella_cm"):
+                if k in q:
+                    e.append(f"{ra}.{k}: neudet no té catàleg de peces ({CATALEG_PECES_PY} no és a {DES.neudet_root()}): "
+                             f"`{k}` només té sentit amb una peça")
+        return e
+    # una peça només es col·loca amb anells i punts
+    totes = [x for x in (inv_tips + (_llista_attr(t.get("tipus")) or [])) if x in peces]
+    if font not in ("anells", "punts") and totes:
+        e.append(f"{rt}.{'inventari' if inv_tips else 'tipus'}: {totes[0]} és una peça; les peces només es col·loquen amb `anells` i "
+                 f"`punts` (font «{font}»; {GENERADORS_PY}:{_troba(GENERADORS_PY, PECA_FONT_PISTA, 'les peces només es col·loquen')})")
+    # `gir`: valors vàlids, a la tongada i a cada anell/punt
+    for ra, q in usos:
+        if "gir" not in q:
+            continue
+        g = q["gir"]
+        if isinstance(g, dict) and "lligam" in g and g["lligam"] not in tuple(LLIGAMS_TEXT):
+            e.append(f"{ra}.gir.lligam: {g['lligam']!r} no és {', '.join(tuple(LLIGAMS_TEXT))}")
+        ll = _valors_gir(g)
+        mal = [] if ll is None else [x for x in ll if isinstance(x, bool) or x not in girs]
+        if ll is None:
+            e.append(f"{ra}.gir: un valor ({' | '.join(map(str, girs))} graus), una llista o {{valors, lligam}}")
+        elif mal:
+            e.append(f"{ra}.gir: {mal[0]!r} (cal {' | '.join(map(str, girs))}: graus; {GENERADORS_PY}:"
+                     f"{_troba(GENERADORS_PY, PECA_GIR_PISTA, PECA_GIR_TOKEN)})")
+    # «gir» sense peça: a la tongada (neudet) i a cada anell/punt (nostre)
+    tips_t = tips_de(t)
+    if "gir" in t and any(x not in (None, 0) for x in (_valors_gir(t["gir"]) or [])) and not (
+            any(x in peces for x in tips_t) or any(x in peces for _, q in elements for x in tips_de(q))):
+        e.append(f"{rt}.gir: cap tipus és una peça ({', '.join(tips_t) or 'cap tipus'}): el gir només s'aplica a peces del catàleg "
+                 f"({GENERADORS_PY}:{_troba(GENERADORS_PY, PECA_GIR_SENSE_PISTA, 'però cap tipus és una peça')})")
+    for ra, q in elements:
+        tp = tips_de(q)
+        pcs = [x for x in tp if x in peces]
+        if "gir" in q and not pcs and any(x not in (None, 0) for x in (_valors_gir(q["gir"]) or [])):
+            e.append(f"{ra}.gir: aquest {'anell' if font == 'anells' else 'punt'} no porta cap peça ({', '.join(tp) or 'cap tipus'}): "
+                     "el gir només s'aplica a peces del catàleg")
+        par = [x for x in pcs if peces[x].parella]
+        esp = q.get("espai_parella_cm")
+        lin = f"{GENERADORS_PY}:{_troba(GENERADORS_PY, PECA_ESPAI_PISTA, 'def _espais_peces')}"
+        if esp is not None and not par:
+            e.append(f"{ra}.espai_parella_cm: cap tipus és una peça amb parella ({', '.join(tp) or 'cap tipus'}); {lin}")
+        if esp is not None and par:
+            er = _errors_rang(esp, f"{ra}.espai_parella_cm", "l'espai de la parella")
+            e += er
+            if not er and min([esp["de"], esp["a"]] if isinstance(esp, dict) else esp if isinstance(esp, list) else [esp]) < 0:
+                e.append(f"{ra}.espai_parella_cm: cal ≥ 0 i almenys un valor; mai negatiu ({lin})")
+        if pcs and q.get("parella"):
+            e.append(f"{ra}.parella: una peça ja porta la seva parella (o no) al catàleg: treu `parella`/`{PARELLA_CLAU}` i, si cal, digues "
+                     f"`espai_parella_cm` ({GENERADORS_PY}:{_troba(GENERADORS_PY, PECA_PARELLA_PISTA, '`parella: true` amb una peça')})")
+        if par and q.get("z") is not None:
+            e.append(f"{ra}.z: amb una peça amb parella la z de cada tub surt de l'espai de la parella; treu `z` ({lin})")
     return e
 
 
@@ -2622,6 +2762,7 @@ def _errors_tongades(ts: Any, ruta: str, dom: Optional[Dict[str, Any]] = None) -
         if isinstance(pos, dict) and pos.get("font") == "dat" and any(k in t for k in ("tipus", "cd", "eix")):
             e.append(f"{rt}: una tongada «dat» és un candidat fix: no porta tipus, cd ni eix")
         e += _errors_atributs(t, rt)
+        e += _errors_peca_tub(t, rt)
         e += _errors_inventari(t, rt)
         sel = t.get("seleccio", "exhaustiu")
         if sel != "exhaustiu":
