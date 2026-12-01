@@ -218,7 +218,12 @@ def test_besso_a_totes_les_campanyes_amb_manifest_repartim_igual():
             # `campanya_ui.json` no s'ha regenerat. El provisional (que llegeix el yaml) la porta i el manifest no: és de neudet,
             # no de la UI. Es fixa aquí: l'única diferència admesa és aquesta etapa; si neudet regenera el manifest, cau a la igualtat.
             nprov, nman = [e["nom"] for e in prov["etapes"]], [e["nom"] for e in man["etapes"]]
-            assert nprov == nman or [n for n in nprov if n != "S1_sense_cd"] == nman, d
+            # Divergència d'1-12 (neudet `a8b25e2b`/`abf5ac88`: S1_sense_cd executada i verificada): el manifest regenerat porta `S1_sense_cd`
+            # DUES vegades (la de la sortida executada i la declarada, aquesta amb `executada: False`); el provisional en porta una. És de
+            # neudet (entrada duplicada al manifest), no de la UI. Es fixa: l'única diferència admesa és aquesta entrada declarada repetida.
+            dup = [e for e in man["etapes"] if e["nom"] == "S1_sense_cd" and e.get("executada") is False]
+            sense_dup = [e["nom"] for e in man["etapes"] if not (e["nom"] == "S1_sense_cd" and e.get("executada") is False)]
+            assert nprov == nman or [n for n in nprov if n != "S1_sense_cd"] == nman or (len(dup) == 1 and sense_dup == nprov), d
         elif d.name == "mb10a_03p":
             # Divergència de 30-11 (neudet a4b6e125, prova de C1 «esborrany»): el `campanya_ui.json` és d'una campanya sense etapes
             # executades (`estat: draft`, `etapes: []`) i el provisional, que llegeix el yaml, hi veu `S1`. És de neudet (el manifest de
