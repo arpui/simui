@@ -287,6 +287,9 @@ def test_js_la_vista_diu_l_error_de_neudet_i_c1_es_dibuixa_amb_el_seu_selector()
     assert "data-esc-error" in err and "&lt;això&gt;" in err
     c1 = _js("escVistaHtml()", _cp("c1") + "CP.c1b = {res: {etapa:'S1', bases: []}};")
     assert "data-c1-bases-vista" in c1
+    assert "<details" in c1 and "data-c1-bases-det" in c1 and "open" in c1.split(">")[0]            # plegable, obert per defecte (Albert 1-12)
+    plegat = _js("escVistaHtml()", _cp("c1") + "CP.c1b = {res: {etapa:'S1', bases: []}}; CP.c1BasesPlegat = true;")
+    assert "data-c1-bases-det" in plegat and " open" not in plegat.split(">")[0]                     # l'estat plegat es recorda en repintar
     assert "muntant" in _js("escVistaHtml()", _cp())
 
 

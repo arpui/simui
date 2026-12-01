@@ -4547,7 +4547,7 @@ function escResHtml(r, font){
 function escVistaHtml(){
   const E = escEst(), font = escFont();
   if(font === null) return '<div class="hint">Cap tongada: no hi ha escenari.</div>';
-  if(font === 'c1') return `<div id="c1-bases-vista" data-c1-bases-vista>${c1BasesVistaHtml()}</div>`;     // C1 (antic): les bases de domini.c1, cada una un candidat
+  if(font === 'c1') return `<details class="fold" data-c1-bases-det ${CP.c1BasesPlegat ? '' : 'open'}><summary><b>Bases de C1</b> <span class="hint">(antic: cada base és un candidat; plega-ho si no cal)</span></summary><div id="c1-bases-vista" data-c1-bases-vista>${c1BasesVistaHtml()}</div></details>`;     // C1 (antic): les bases de domini.c1, cada una un candidat
   if(E.error) return `<div class="panel bad" data-esc-error><b>neudet diu:</b><pre class="pre">${escD(E.error)}</pre></div>`;
   if(E.viu === false && !E.res) return '<div class="hint">Actualització en viu desactivada: prem «Calcula l\'escenari».</div>';
   if(!E.res) return '<div class="hint">neudet està muntant l\'escenari…</div>';
@@ -4686,6 +4686,7 @@ function cPecesTongadaHtml(){
     : `<div class="panel bad">La font <code>peces</code> demana <code>domini.peces</code> al yaml (neudet <span class="src">${escD(P.linies.ctx)}</span>): afegeix el bloc «Peces».</div>`;
 }
 // PECES-FORM-END
+document.addEventListener('toggle', ev => { const d = ev.target; if(d && d.dataset && d.dataset.c1BasesDet !== undefined) CP.c1BasesPlegat = !d.open; }, true);   // l'estat plegat/obert es recorda en repintar
 
 // CAND-POS-BEGIN
 // Només es mostra: arrodonit a 1e-4 (el soroll de coma flotant 3.7e-16 / 20.220000000000002 no ajuda a construir res); res no es recalcula.
