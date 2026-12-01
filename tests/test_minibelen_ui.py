@@ -137,6 +137,6 @@ def test_el_dibuix_avis_quan_les_mides_no_son_escrites_i_un_text_no_entra_als_in
     assert INDEX.count("d.className = 'err camperr'") == 1                # el motiu es crea un sol lloc (el grup el fa servir una vegada)
     # `sense` es calcula sobre el que HI HA ESCRIT, no sobre el valor de reemplac del dibuix (§22):
     assert "sense: !(Array.isArray(b.mides_cm) && b.mides_cm.length === 3" in INDEX
-    assert "el dibuix és orientatiu, no és la teva geometria" in INDEX    # l'avís existeix i surt amb `sense`
+    assert "el dibuix és orientatiu, no és la teva geometria" not in INDEX  # gràfic únic (1-12): el dibuix és l'escenari de neudet, no una aproximació de la UI
     # un valor «PENDENT…» (string) no es vessa als tres inputs numèrics:
     assert "Array.isArray(d.bloc.mides_cm) ? d.bloc.mides_cm : [null, null, null]" in INDEX

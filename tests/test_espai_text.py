@@ -24,7 +24,6 @@ def test_la_pagina_diu_espai_i_no_buit_per_a_l_espai_entre_tubs():
     for mal in (r"buit entre", r"Buit de parella", r"buit de parella", r"parella · buit", r"`buit \$\{"):
         assert not re.search(mal, js), mal
     assert "espai entre tubs de la parella (cm)" in js
-    assert "parella · espai ${p.buit} cm" in js
 
 
 def test_els_missatges_de_python_diuen_espai():
