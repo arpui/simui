@@ -194,3 +194,17 @@ def test_sense_les_sigmes_nomes_surten_les_columnes_que_neudet_porta():
     html = _js("dieHtml(R)", r)
     assert re.findall(r"<th>(.*?)</th>", html) == ["E (MeV)", "n detectats", "τ (µs)"]
     assert _files(html) == [["1", "5", "150.5"], ["2", "6", "—"]]
+
+
+@node
+def test_eps_dins_w_porta_el_llindar_de_la_seva_entrada():
+    """Coordinador 1-12 (traçabilitat): «ε dins W» diu el llindar; sense ε dins W no hi ha res a etiquetar."""
+    def r(llindar, amb_eps=True):
+        dades = {"n_det": [5], "tau_us": [150.5]}
+        if amb_eps:
+            dades["eps_W"] = [0.12]
+        return {"id": "x", "hash": "h", "entrades": [{"etapa": "S", "motor": "B1_g4", "fitxer": "f", "energies_MeV": [1.0],
+                                                      "global": {"W_us": 100.0, "tram_tau_us": [200, 1000]}, "dades": dades, "llindar": llindar}]}
+    assert "ε dins W · llindar 150 keV" in _js("dieHtml(R)", r({"llindar_keV": 150.0, "etiqueta": "llindar 150 keV", "font": "neudet"}))
+    assert "ε dins W · llindar no declarat" in _js("dieHtml(R)", r({"llindar_keV": None, "etiqueta": "llindar no declarat", "font": "no declarat"}))
+    assert "data-llindar" not in _js("dieHtml(R)", r({"llindar_keV": 150.0, "etiqueta": "llindar 150 keV"}, amb_eps=False))

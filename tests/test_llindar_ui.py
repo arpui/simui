@@ -106,3 +106,21 @@ def test_cada_eps_porta_el_llindar_i_el_selector_nomes_es_a_geant4():
     sense = _e(); sense["llindar"] = {"llindar_keV": None, "etiqueta": "llindar no declarat", "llindars": []}
     assert "llindar no declarat" in _js("llHint(D)", sense)
     assert "0.5 ± 0.01" in _js("(LLSEL.p = 1, llSelG4(D))", _e())          # triat el llindar 150: els seus valors, no els principals
+
+
+# ---- traçabilitat (coordinador 1-12): eps_mitja de la taula de campanya i «ε dins W» de DIEAWAY també porten llindar ----
+
+def test_de_motor_declarat_xarxa_0_i_g4_sense_declarar_mai_0():
+    assert LL.de_motor({"llindar_keV": 150.0}, "geant4") == {"llindar_keV": 150.0, "etiqueta": "llindar 150 keV", "font": "neudet"}
+    x = LL.de_motor({}, "xarxa")
+    assert x == {"llindar_keV": 0.0, "etiqueta": "llindar 0 keV", "font": "xarxa"}
+    g = LL.de_motor({}, "B1_g4")
+    assert g["llindar_keV"] is None and g["etiqueta"] == "llindar no declarat" and g["font"] == "no declarat"
+    assert LL.de_motor({}, None)["llindar_keV"] is None
+
+
+def test_la_taula_i_dieaway_pinten_el_llindar():
+    assert "kLlHint" in INDEX and "data-llindar" in INDEX
+    cv = (ROOT / "src" / "simui" / "campanya_vista.py").read_text(encoding="utf-8")
+    assert '"llindar": LL.de_motor(doc, e.get("motor"))' in cv and 'g.get("llindar")' in cv
+    assert 'LL.de_motor(doc, doc.get("motor")' in (ROOT / "src" / "simui" / "campanya_dieaway.py").read_text(encoding="utf-8")

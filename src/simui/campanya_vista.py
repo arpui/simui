@@ -71,6 +71,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 from simphy.mcgen import results_tub as RES
 from simphy.mcgen.design import DesignError, neudet_root
 
+from . import campanya_llindar as LL
+
 PathLike = Union[str, Path]
 
 MANIFEST = "campanya_ui.json"
@@ -735,7 +737,7 @@ def _encaixa_g4(etapes: List[Dict[str, Any]], avisos: List[str]) -> None:
             if c is None:
                 avisos.append(f"{g['nom']} · {cg.get('nom')}: verificat a Geant4 però no és a {t}")
                 continue
-            c["g4"].append({"etapa": g["nom"], "eps_mitja": cg.get("eps_mitja")})
+            c["g4"].append({"etapa": g["nom"], "eps_mitja": cg.get("eps_mitja"), "llindar": g.get("llindar")})
 
 
 def _verificacio_g4(d: Path, etapes: List[Dict[str, Any]], avisos: List[str]) -> None:
@@ -852,7 +854,7 @@ def _etapa_vista(d: Path, e: Dict[str, Any], avisos: List[str]) -> Tuple[Dict[st
     return ({"nom": e["nom"], "motor": e.get("motor"), "verifica": e.get("verifica"),
              "n_candidats": e.get("n_candidats"), "n_csv": e.get("n_csv"), "citable": bool(e.get("citable")),
              "motius": list(e.get("motius") or []), "figures": list(e.get("figures") or []),
-             "fitxers": fit, "columnes": header,
+             "fitxers": fit, "columnes": header, "llindar": LL.de_motor(doc, e.get("motor")),     # LLINDAR: el de cada ε de la taula
              "anterior": e.get("anterior"), "etapa_pla": e.get("etapa_pla"),
              **_dates_i_judici(d, e),
              "aturada": e.get("aturada"),

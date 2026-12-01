@@ -91,3 +91,21 @@ def de_entrada(path: PathLike, hash_: str) -> Dict[str, Any]:
     for b in out["llindars"]:
         b["etiqueta"] = etiqueta(b["llindar_keV"])
     return out
+
+
+#: Coordinador 1-12 (traçabilitat): una ε de la xarxa és «llindar 0 keV» (la xarxa no aplica cap llindar d'edep); no és una dada de neudet.
+LLINDAR_XARXA_KEV = 0.0
+
+
+def de_motor(doc: Any, motor: Optional[str]) -> Dict[str, Any]:
+    """El llindar de les ε d'una etapa (taula de campanya), amb l'`etiqueta` de la pàgina i la `font`: `neudet` si el `resultats_tub.json` el
+    declara (`llindar_keV`); si no, la xarxa és 0 keV (`xarxa`, regla del coordinador) i Geant4 és «llindar no declarat» (mai s'hi suposa 0)."""
+    if isinstance(doc, dict) and _num(doc.get("llindar_keV")) and doc["llindar_keV"] >= 0:
+        keV, font = float(doc["llindar_keV"]), "neudet"
+    elif isinstance(motor, str) and ("geant4" in motor.lower() or motor.lower().endswith("_g4") or motor.lower() == "g4"):
+        keV, font = None, "no declarat"
+    elif motor:
+        keV, font = LLINDAR_XARXA_KEV, "xarxa"
+    else:
+        keV, font = None, "no declarat"
+    return {"llindar_keV": keV, "etiqueta": etiqueta(keV), "font": font}

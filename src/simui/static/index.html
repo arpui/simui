@@ -998,7 +998,7 @@ function cPecaCamps(p, o){
   const esp = [...new Set(ps.flatMap(x => x.espai_cm || []))];
   return `<div class="row">${cLab(`gir de la peça (graus: ${g.join(' o ')}; o una llista «${g.join(', ')}» per provar-los)`, `<input data-p="${escD(p)}.gir" data-t="jval" size="8" value="${escD(pcDeText(o.gir))}" placeholder="0 (buit = 0)">`)}
     ${par ? cLab('espai_parella_cm (valor, llista o de..a)', `<input data-p="${escD(p)}.espai_parella_cm" data-t="jval" size="12" value="${escD(pcDeText(o.espai_parella_cm))}" placeholder="${escD(esp.join(', '))}">`) : ''}</div>
-    ${!ps.length ? `<div class="panel warn">gir sense cap peça: neudet ho refusa (tria una peça com a tipus o treu el gir).</div>`
+    ${!ps.length ? `<div class="panel warn">avís: gir sense cap peça: no s'aplica a res (a nivell de tongada neudet ho refusa; aquí encara no ho valida). Tria una peça com a tipus o treu el gir.</div>`
       : `<div class="hint">Peça: ${ps.map(x => escD(x.nom)).join(', ')} (catàleg de peces de neudet, <span class="src">${escD(cPecaCat().fitxer || '')}</span>). Gir 0 = la peça tal com és; 90 = girada.${par ? ' Espai de la parella: en blanc, neudet prova els valors del catàleg (' + escD(esp.join(', ')) + ' cm).' : ''} Les peces només es posen amb anells i punts.</div>`}`;
 }
 // PECATUB-CAMPS-END
@@ -4028,6 +4028,8 @@ function kDoc(p, titol){
     ? `<details class="fold"><summary>${escD(titol)} <span class="hint">(<code>${escD(String(p.md))}</code>)</span></summary>` +
       `<div class="kresp">${kMd(p.text, p.base)}</div></details>` : '';
 }
+// LLINDAR (coordinador 1-12): tota ε porta el seu llindar d'edep («llindar 0 keV» a la xarxa); sense llindar declarat, «llindar no declarat»
+const kLlHint = (e, k) => /^eps/.test(k) && e.llindar && e.llindar.etiqueta ? `<br><span class="hint" data-llindar>${escD(e.llindar.etiqueta)}</span>` : '';
 function kTaula(e){
   const cols = [{k: 'nom', t: 'nom'}, {k: 'hash', t: 'hash'}, {k: 'ronda', t: 'ronda'}, {k: 'n', t: 'n'}, {k: 'pareto_rang', t: 'rang Pareto'},
     {k: 'robusta', t: 'robusta'},
@@ -4037,14 +4039,14 @@ function kTaula(e){
   const ord = KC.ordre[e.nom] || {k: 'pareto_rang', asc: true};
   const val = (c, k) => k === 'g4' ? (c.g4 || []).length : c[k];
   const rows = [...(e.candidats || [])].sort((a, b) => kCmp(val(a, ord.k), val(b, ord.k), ord.asc));
-  const head = cols.map(c => `<th data-st="${escD(e.nom)}" data-c="${escD(c.k)}" style="cursor:pointer" title="${escD('ordena' + (c.formula ? ' · ' + c.formula : ''))}">${escD(c.t)}${ord.k === c.k ? (ord.asc ? ' ▲' : ' ▼') : ''}</th>`).join('');
+  const head = cols.map(c => `<th data-st="${escD(e.nom)}" data-c="${escD(c.k)}" style="cursor:pointer" title="${escD('ordena' + (c.formula ? ' · ' + c.formula : ''))}">${escD(c.t)}${ord.k === c.k ? (ord.asc ? ' ▲' : ' ▼') : ''}${kLlHint(e, c.k)}</th>`).join('');
   const body = rows.map(c => `<tr class="kc" data-h="${escD(c.hash)}" data-n="${escD(c.nom)}" title="obre el resultat per tub">` +
     cols.map(col => `<td>${kCel(c, col)}</td>`).join('') + '</tr>').join('');
   return `<table class="tbl"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 }
 function kCel(c, col){
   if(col.k === 'g4') return (c.g4 || []).length
-    ? c.g4.map(g => `<span class="tag t-ok">${escD(g.etapa)}</span> <span class="hint">ε ${fmtNum(g.eps_mitja)}</span>`).join(' ')
+    ? c.g4.map(g => `<span class="tag t-ok">${escD(g.etapa)}</span> <span class="hint">ε ${fmtNum(g.eps_mitja)}${g.llindar && g.llindar.etiqueta ? ' · ' + escD(g.llindar.etiqueta) : ''}</span>`).join(' ')
     : '<span class="hint">—</span>';
   const v = c[col.k];
   if(col.k === 'nom' || col.k === 'hash') return escD(v ?? '—');
@@ -4932,6 +4934,7 @@ function dieHtml(r){
       `${g.meta ? ` · meta: ${escD(g.meta)}` : ''}</p>` +
       ['temps', 'tau', 't50_t90', 'frac_W', 'eps_W'].filter(k => g[k]).map(k => `<p class="hint" data-dieaway-def="${escD(k)}"><b>${escD(k)}:</b> ${escD(g[k])}</p>`).join('') +
       (g.n_min ? `<p class="hint">mínim de captures (neudet): tram ${dieNum(g.n_min.tram)}, quantils ${dieNum(g.n_min.quantil)}</p>` : '') +
+      (x.llindar && x.llindar.etiqueta && cols.some(c => c[0] === 'eps_W') ? `<p class="hint" data-llindar>ε dins W · ${escD(x.llindar.etiqueta)}</p>` : '') +
       cpTaula(['E (MeV)', ...cols.map(c => c[1])], files) +
       '<p class="hint">«—» = no concloent (menys captures que el mínim): neudet no hi posa cap valor, ni 0.</p></details>';
   }).join('');

@@ -52,6 +52,7 @@ def T(**k):
 out = {"ok": T(), "ok90": T(gir=90, espai_parella_cm=[0, 2.56]), "ok_llista": T(gir=[0, 90], espai_parella_cm={"de": 0, "a": 5}),
        "gir45": T(gir=45), "parella": T(parella=True, buit_parella_cm=1), "z": T(z=1), "espai_neg": T(espai_parella_cm=-1),
        "tub_gir": F._errors_tongades([{"nom": "a", "tipus": "lnd_252399", "gir": 90, "posicions": {"font": "anells", "anells": [dict(r=5, n=4)]}}], "x"),
+       "elem_gir_tub": T(tipus="lnd_252399", gir=90),
        "malla": F._errors_tongades([{"nom": "a", "tipus": "tPE2", "posicions": {"font": "malla", "forma": "quadrada", "x": [0], "y": [0]}}], "x"),
        "punt": F._errors_tongades([{"nom": "a", "tipus": "tPE2", "posicions": {"font": "punts", "punts": [dict(x=0, y=0, gir=90)]}}], "x")}
 print(json.dumps(out))
@@ -82,6 +83,7 @@ def test_una_tongada_valida_no_porta_errors_i_cada_error_diu_on_buscar_ho():
     assert any(".z" in e for e in r["z"]) and any("espai_parella_cm" in e for e in r["espai_neg"])
     assert any("gir" in e and "peça" in e for e in r["tub_gir"]) and any("anells" in e and "punts" in e for e in r["malla"])
     assert r["punt"] == []
+    assert r["elem_gir_tub"] == []          # coordinador 1-12: el gir sense peça d'un anell/punt és avís de la UI (cPecaCamps), no error; a la tongada sí (tub_gir)
 
 
 @cat

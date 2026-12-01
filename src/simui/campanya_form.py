@@ -2264,8 +2264,7 @@ def _valors_gir(v: Any) -> Optional[List[Any]]:
 def _errors_peca_tub(t: Dict[str, Any], rt: str) -> List[str]:
     """PECA-TUB: una peça del catàleg com a `tipus` d'anells i punts, amb `gir` (0 | 90; tongada = per defecte, anell/punt el sobreescriu)
     i, si la peça porta parella, `espai_parella_cm` (valor o {de, a}; sense valor per defecte aquí: l'omet i neudet usa els espais del
-    catàleg). El que neudet comprova (generadors.py) es repeteix aquí amb la línia; el «gir sense peça» d'un anell o punt és només nostre
-    (neudet només ho mira a nivell de tongada): és un error en llegir-ho, perquè un gir que no s'aplica a res no es perdi en silenci."""
+    catàleg). El que neudet comprova (generadors.py) es repeteix aquí amb la línia; el «gir sense peça» d'un anell o punt NO és error: neudet només ho mira a nivell de tongada, i la UI n'avisa (coordinador 1-12)."""
     e: List[str] = []
     pos = t.get("posicions") if isinstance(t.get("posicions"), dict) else {}
     font = pos.get("font")
@@ -2326,9 +2325,8 @@ def _errors_peca_tub(t: Dict[str, Any], rt: str) -> List[str]:
     for ra, q in elements:
         tp = tips_de(q)
         pcs = [x for x in tp if x in peces]
-        if "gir" in q and not pcs and any(x not in (None, 0) for x in (_valors_gir(q["gir"]) or [])):
-            e.append(f"{ra}.gir: aquest {'anell' if font == 'anells' else 'punt'} no porta cap peça ({', '.join(tp) or 'cap tipus'}): "
-                     "el gir només s'aplica a peces del catàleg")
+        # (coordinador 1-12: el «gir sense peça» d'un anell o punt NO és error aquí: la UI només n'avisa (`cPecaCamps`), fins que
+        # neudet ho validi a nivell d'element; a la tongada sí que és error, perquè neudet ho refusa)
         par = [x for x in pcs if peces[x].parella]
         esp = q.get("espai_parella_cm")
         lin = f"{GENERADORS_PY}:{_troba(GENERADORS_PY, PECA_ESPAI_PISTA, 'def _espais_peces')}"

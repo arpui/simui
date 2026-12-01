@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict, List, Union
 
+from . import campanya_llindar as LL
 from . import campanya_vista as CV
 
 PathLike = Union[str, Path]
@@ -57,5 +58,6 @@ def de_candidat(dir_: PathLike, hash_: str) -> Dict[str, Any]:
                     raise CV.CampanyaError(f"{camp}: {rel}: candidats.{hash_}.dieaway.{k} no s'alinea amb energies_MeV "
                                            f"({len(en)} energies; contracte simphy_ui.md §33b): neudet ho ha d'escriure alineat")
             out.append({"etapa": etapa, "motor": g4.name, "fitxer": rel, "energies_MeV": en,
-                        "global": doc.get("dieaway"), "dades": dades})
+                        "global": doc.get("dieaway"), "dades": dades,
+                        "llindar": LL.de_motor(doc, doc.get("motor") or "geant4")})      # `ε dins W` també porta llindar
     return {"id": camp, "hash": hash_, "entrades": out}

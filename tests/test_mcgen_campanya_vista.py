@@ -184,7 +184,9 @@ def test_vista_marca_els_candidats_verificats_a_geant4(c04):
     l'enllaç només sortia pel camí provisional — la divergència escrita a `tests/test_etiq_no_decl.py`, ara tancada."""
     v = V.vista(c04)
     s1 = _cens(v, "S1_draft")
-    g4 = [{"etapa": "S1_draft_g4", "eps_mitja": 0.463189}]
+    # (1-12, traçabilitat: la ε de G4 porta el llindar de la seva etapa; aquest cens no el declara: «llindar no declarat», mai 0)
+    g4 = [{"etapa": "S1_draft_g4", "eps_mitja": 0.463189,
+           "llindar": {"llindar_keV": None, "etiqueta": "llindar no declarat", "font": "no declarat"}}]
     assert _cand(s1, "1x3_7x6")["g4"] == g4
     assert _cand(s1, "1x3_7x8")["g4"][0]["etapa"] == "S1_draft_g4"
     assert _cand(s1, "8x6")["g4"] == []
