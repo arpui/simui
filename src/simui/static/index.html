@@ -859,6 +859,8 @@ function cParse(el){
     case 'num': return v === '' ? undefined : num(v);
     case 'llista_num': return v === '' ? undefined : v.split(/[\s,;]+/).filter(Boolean).map(num);   // VER-24E: verificacio.energies_MeV (buit = sense clau)
     case 'tots_llista': return v === '' ? undefined : v === 'tots' ? 'tots' : v.split(/[\s,]+/).filter(Boolean).map(num);   // COMPOSICIO: anells_cd
+    case 'jval': return pcParseJ(el.value);                                   // DOMINI-PECES: gir / espai_parella_cm: nombre | llista | de..a
+    case 'patrons': return pcParsePatrons(el.value);                          // DOMINI-PECES: «tots» o codis (text)
     default: return el.value;
   }
 }
@@ -1180,6 +1182,7 @@ function cNouInv(t){
 const cEsVentall = v => cAtrVals(v).length > 1 || cLlig(v);
 function cAtrsTongada(font, t){
   if(font === 'dat') return false;
+  if(font === 'peces') return false;                                                  // DOMINI-PECES: sense atributs de tongada (tot és `domini.peces`)
   if(font === 'malla' || font === 'tpe_lliure' || font === 'c1') return true;       // tpe_lliure i c1: sense anells ni punts, els atributs són els de la tongada
   const cd = t.cd || {};
   return cEsVentall(t.tipus) || cEsVentall(t.eix) || ['fraction', 'arc', 'centre'].some(k => Array.isArray(cd[k]) ? cd[k].length > 1 : cEsRang(cd[k]));
@@ -1215,6 +1218,7 @@ function cTongadaHtml(i, t){
     : font === 'dat' ? `<div class="row">${cLab('camí del .dat (relatiu a la campanya)', `<input data-p="${tp}.posicions.dat" data-t="str" value="${escD(pos.dat ?? '')}">`)}</div><div class="hint">Un candidat fix: sense atributs.</div>`
     : font === 'tpe_lliure' ? cTpeLliureHtml()
     : font === 'c1' ? cC1TongadaHtml()
+    : font === 'peces' ? cPecesTongadaHtml()
     : `<div class="panel bad">La font «${escD(font)}» no té formulari.</div>`;
   const cap = `<div class="tongada"><div class="anell-h"><b>Tongada ${i + 1}</b>
       <input data-p="${tp}.nom" data-t="str" value="${escD(t.nom ?? '')}" placeholder="nom de la tongada (únic dins de l'etapa)">
@@ -1225,7 +1229,7 @@ function cTongadaHtml(i, t){
       ${cLab('màx. candidats (0 = sense límit)', cNumIn(`${tp}.max_candidats`, t.max_candidats, {min: 0, ph: String(CP.schema.tongades.max_candidats)}))}</div></div>`;
   const fontSel = cLab('font de les posicions', cSel(`${tp}.posicions.font`, fonts, font, 'str', `data-tfont="${i}"`));
   if(!nou)                                                                  // un .dat, o una tongada d'abans que no s'ha pogut convertir (només lectura)
-    return `${cap}${font === 'dat' || font === 'tpe_lliure' || font === 'c1' ? '' : '<div class="panel warn">Tongada en el format antic (un tipus per anell o punt): es mostra tal com és, en només lectura.</div>'}
+    return `${cap}${font === 'dat' || font === 'tpe_lliure' || font === 'c1' || font === 'peces' ? '' : '<div class="panel warn">Tongada en el format antic (un tipus per anell o punt): es mostra tal com és, en només lectura.</div>'}
       <h3>On són els tubs</h3>${fontSel}${ed}
       ${cAtrsTongada(font, t) ? `<h3>Què són els tubs <span class="hint">(valor o ventall)</span></h3>${cAtrsHtml(tp, t, false, false)}` : ''}${seleccio}`;
   const buit = !cInvList(inv).length;
@@ -1429,6 +1433,7 @@ function cTubsVista(){
     }
     else if(pos.font === 'c1'){ out.c1 = true; }                 // MB10A-C1: les posicions (x, y) són les de les bases i els patrons són llesques en z: es veuen a la fitxa del candidat
     else if(pos.font === 'tpe_lliure'){ out.tpe = true; }      // MB10A-B: posicions contínues de `col_locacio` (neudet les mostreja): aquí no se n'inventa cap, es veuen als candidats
+    else if(pos.font === 'peces'){ out.c1 = true; }              // DOMINI-PECES: les posicions són les de `domini.peces` (neudet les expandeix): aquí no se n'inventa cap, es veuen al graf Escenari
   });
   out.punts.forEach(p => { if(p.tipus && !out.ordre.includes(p.tipus)) out.ordre.push(p.tipus); });
   const nTpe = out.tpe ? ' «tpe_lliure»: les posicions són contínues (les mostreja neudet amb `domini.col_locacio`); no es dibuixen aquí, es veuen a la fitxa de cada candidat.' : '';
@@ -2476,6 +2481,9 @@ function cFormHtml(){
   const f = CP.f, d = f.domini, E = CP.etapa, et = f.etapes[E] || {}, S = CP.schema;
   return `
   <div id="c-bloc-wrap" class="sticky-bloc">${cBlocSvg()}</div>
+  <h2>Escenari (neudet)</h2>
+  <div class="hint">El mateix component per a A, B i C: la geometria és la que expandeix neudet (<code>Campanya.escenari_expandit</code>); aquí no se'n calcula res.</div>
+  <div id="c-escenari" data-escenari><div id="c-esc-ctl">${escCtlHtml()}</div><div id="c-esc-res"></div></div>
   <h2>Identitat</h2>
   ${CP.idOrig
     ? cLab('id de la campanya (bloquejat: és el nom de la carpeta a neudet)', `${cRO(f.id)} <span class="hint">Per canviar de nom: «Desa com a campanya nova…» (l'original no es toca).</span>`)
@@ -2498,6 +2506,7 @@ function cFormHtml(){
   ${cBlocRetiratsHtml(d.bloc)}
   ${cCossosHtml(d)}
   ${c1Html(d)}
+  ${pecesHtml(d)}
 
   <h2>Font</h2>
   ${cLab('tipus (neudet: iso o feix)', cSel('domini.font.tipus', S.font.tipus, d.font.tipus, 'str', 'data-s'))}
@@ -2592,6 +2601,7 @@ function cPintaForm(){
   cPlega();
   cCongela();
   cEntrePropCarrega();                                                      // §17b/§23: fracció d'H2O i ρ, de neudet
+  escPinta();                                                               // DOMINI-PECES: l'escenari ja calculat es torna a dibuixar (el formulari s'ha refet)
   window.scrollTo(0, y);
 }
 // Congelat: res del formulari no es pot tocar, ni es pot desar; l'explicació del flux sobra.
@@ -2608,7 +2618,7 @@ function cCongela(){
   Q('#c-desa').disabled = c || !modificable;
   Q('#c-desa-nota').textContent = !modificable ? `té resultats (estat: ${it.estat_yaml}): fes-ne una còpia` : c ? 'definició congelada: només lectura' : '';
   Q('#c-desa-nova').hidden = !hi || !!CP.ro;                       // sense campanya a neudet no hi ha d'on derivar (una proposta nova es desa amb el seu id)
-  if(c) Q('#c-form').querySelectorAll('input,select,textarea,button').forEach(n => { n.disabled = n.dataset.etapa === undefined && !n.closest('#c-bloc-wrap'); });   // triar l'etapa és mirar, no editar
+  if(c) Q('#c-form').querySelectorAll('input,select,textarea,button').forEach(n => { n.disabled = n.dataset.etapa === undefined && !n.closest('#c-bloc-wrap') && !n.closest('#c-escenari'); });   // triar l'etapa és mirar, no editar
 }
 // Cada error del formulari comença pel camp (el data-p de l'entrada): es marca i el missatge surt a sota.
 function cErr(msg){
@@ -2642,7 +2652,7 @@ function cYaml(){
       Q('#c-yaml').textContent = r.yaml; cErr(''); Q('#c-err').innerHTML = cPendentsRetirats(r.pendents_retirats);
     } catch(e){ if(seq === CP.seq){ cErr(e.message); } }
   }, 150);
-  cCompta(); cObjComprova(); cBasesC1();
+  cCompta(); cObjComprova(); cBasesC1(); cEscenari(); cPecesYaml();
 }
 
 // Quants candidats genera la regla de l'etapa, abans de les restriccions: neudet ho diu. Debounce de 400 ms.
@@ -2674,6 +2684,7 @@ function cPrepara(p){
 
 // Un canvi del formulari: només escriu el camp; els canvis de forma tornen a pintar el formulari.
 function cEdita(el, change){
+  if(escEdita(el, change)) return;                                  // DOMINI-PECES: els controls de l'escenari no són del yaml
   if(el.tagName === 'SELECT' && !change) return;
   if(el.dataset.etapa !== undefined){ if(change){ CP.etapa = el.value; cPintaForm(); cYaml(); } return; }
   if(el.dataset.reccd !== undefined){                               // INV: Cd d'un recurs: sense | fix | variable
@@ -2736,6 +2747,9 @@ function cEdita(el, change){
       }
       else if(el.value === 'c1'){                                   // MB10A-C1: sense inventari (les posicions són `domini.c1.bases`); exhaustiu o mostres, un sol tipus, eix z
         delete t.inventari; for(const k of ['tipus', 'cd', 'eix']) if(t[k] === undefined) t[k] = nou[k];
+      }
+      else if(el.value === 'peces'){                                // DOMINI-PECES: les posicions són `domini.peces`; sense inventari ni atributs
+        delete t.inventari; for(const k of ['tipus', 'cd', 'eix']) delete t[k];
       }
       else if(el.value === 'dat'){ delete t.tipus; delete t.cd; delete t.eix; delete t.inventari; }
       else if(t.inventari !== undefined){ if(t.eix === undefined) t.eix = nou.eix; cNouInv(t); }      // INV: els llocs nous, sense tipus
@@ -2936,6 +2950,9 @@ function cNormLligams(){
   cTongs().forEach(arreglaObj);                                      // a anells i punts, el ventall de cada element no necessita lligam
 }
 function cAccio(act, ds){
+  if(act === 'esc-calcula'){ cEscenari(true); return; }                                 // DOMINI-PECES: l'escenari, a petició
+  if(act === 'esc-nominal'){ escEst().valors = null; cEscenari(true); return; }
+  if(act === 'pc-yaml'){ pcYamlAplica(); return; }
   if(act === 'c1sel'){ CP.c1sel = +ds.i; c1BasesPinta(); return; }                   // MB10A-C1 (D): triar quina base es dibuixa; no toca el formulari
   if(act === 'comp+'){                                                // COMPOSICIO: etapa nova, només amb el que l'usuari ja té triat (`de`)
     const nom = (Q('#c-comp-nom') && Q('#c-comp-nom').value.trim()) || 'composicio';
@@ -2982,6 +2999,8 @@ function cAccio(act, ds){
     t.inventari.push({nom: cLletra(k), tipus: tub0, quantitat: 1, cd: {fraction: 0}}); cSyncInv(t);
   }
   if(act === 'fontfora'){ if(!cAplicaFontDefecte(CP.f.domini)) cErr('per posar la font a fora calen les mides del bloc: amb forma: cilindre, `radi_cm` i `alzada_cm` escrites (§22: no tenen valor per defecte).'); }   // §19 i §6 E
+  if(act === 'pc+'){ const c = CP.f.domini.peces; (c.posicions = Array.isArray(c.posicions) ? c.posicions : []).push({peca: 'tpe', x: 0, y: 0, z: 0, eix: 'z', gir: 0}); escEst().valors = null; }   // la posició nova és la mínima que demana neudet (claus_posicio); res més
+  if(act === 'pc-'){ const c = CP.f.domini.peces; if(Array.isArray(c.posicions)) c.posicions.splice(+ds.i, 1); escEst().valors = null; }
   if(act === 'c1b+'){ const c = CP.f.domini.c1; (c.bases = Array.isArray(c.bases) ? c.bases : []).push({}); }       // MB10A-C1: la base nova és buida (cap valor per defecte): neudet diu què hi falta
   if(act === 'c1b-'){ const c = CP.f.domini.c1; if(Array.isArray(c.bases)) c.bases.splice(+ds.i, 1); }
   if(act === 'c1o+'){ const b = CP.f.domini.c1.bases[+ds.i]; (b.orbites = Array.isArray(b.orbites) ? b.orbites : []).push({}); }
@@ -3251,7 +3270,7 @@ function cCarrega(form, nota, congelat, certAv, idOrig){
   const ne = Array.isArray(form._no_editables) ? form._no_editables : []; delete form._no_editables;   // `_conserva` s'ha de quedar: el desat el llegeix
   const ro = !!(cv && cv.nomes_lectura);
   CP.f = form; CP.idOrig = idOrig || null; CP.ro = ro;   // DESA-NOVA: l'id de la campanya de neudet d'on ve (null: proposta nova, encara no desada)
-  CP.etapa = Object.keys(form.etapes || {})[0] || null; CP.res = null; CP.congelat = !!congelat || ro; CP.llavor = 1; CP.movFont = false; CP.mov3d = false; CP.fontMoguda = true; CP.desat = null; CP.certAv = Array.isArray(certAv) ? certAv : null; CP.motorsSel = null; cEsperaStop(); { const e = Q('#c-espera'); if(e) e.innerHTML = ''; }
+  CP.etapa = Object.keys(form.etapes || {})[0] || null; CP.res = null; CP.congelat = !!congelat || ro; CP.llavor = 1; CP.movFont = false; CP.mov3d = false; CP.fontMoguda = true; CP.desat = null; CP.certAv = Array.isArray(certAv) ? certAv : null; CP.motorsSel = null; CP.esc = null; CP.c1b = null; CP.c1sel = 0; cEsperaStop(); { const e = Q('#c-espera'); if(e) e.innerHTML = ''; }
   Q('#c-nova').hidden = true;
   cPintaForm(); cYaml();
   const conv = !cv ? '' : ro ? `<div class="panel bad"><b>Només lectura:</b> aquesta campanya és del format antic (un tipus per anell o punt) i no es pot convertir a recursos: ${escD(cv.nomes_lectura)}.</div>`
@@ -3283,14 +3302,14 @@ async function cBaixa(){
 // Els identificadors i les funcions d'ajut (Q, api) són de l'script següent: cal esperar que la pàgina
 // sigui llesta abans de connectar els esdeveniments.
 document.addEventListener('DOMContentLoaded', () => {
-Q('#c-form').addEventListener('input', e => { if(!CP.congelat) cEdita(e.target, false); });
-Q('#c-form').addEventListener('change', e => { if(!CP.congelat || e.target.dataset.etapa !== undefined) cEdita(e.target, true); });
+Q('#c-form').addEventListener('input', e => { if(!CP.congelat || e.target.closest('#c-escenari')) cEdita(e.target, false); });
+Q('#c-form').addEventListener('change', e => { if(!CP.congelat || e.target.dataset.etapa !== undefined || e.target.closest('#c-escenari')) cEdita(e.target, true); });
 Q('#c-form').addEventListener('click', e => {
   const bb = e.target.closest('button[data-act="altra"], button[data-act="movfont"], button[data-act="mov3d"]');
   if(bb){ if(bb.dataset.act === 'altra') CP.llavor = (CP.llavor || 1) + 1;
     else if(!CP.congelat){ if(bb.dataset.act === 'mov3d') CP.mov3d = !CP.mov3d; else CP.movFont = !CP.movFont; } return cRedibuixa(); }
-  const sb = e.target.closest('button[data-act="c1sel"]');                    // el selector de base és de lectura: també amb el formulari congelat
-  if(sb) return cAccio('c1sel', sb.dataset);
+  const sb = e.target.closest('button[data-act="c1sel"], button[data-act="esc-calcula"], button[data-act="esc-nominal"]');   // l'escenari i el selector de base són de lectura: també amb el formulari congelat
+  if(sb) return cAccio(sb.dataset.act, sb.dataset);
   if(CP.congelat) return;
   const svg = e.target.closest('svg.bloc, svg.blocl');
   if(svg){ if(cArr_ARROSSEGAT){ cArr_ARROSSEGAT = false; return; } return cClicBloc(svg, e); }
@@ -3560,6 +3579,9 @@ const kPortes = c => {
     (dec.length ? '<div class="hint">decisió: ' + dec.map(d => `<code>${escD(d.decisio)}</code>`).join(', ') + ' (disseny/decisions.yaml de neudet)</div>' : '') + '</div>');
   const ms = (c.motors || []).map(m => `${m.motor || '?'}: ${m.text}`);
   if(ms.length) out.push('<div class="panel warn" data-motors-avis><b>Avisos per motor (neudet):</b>' + li(ms) + '</div>');
+  const pc = c.peces;                                                // DOMINI-PECES: el recompte de peces de comprova.json, tal com és (error de neudet verbatim)
+  if(pc && pc.error) out.push(`<div class="panel bad" data-peces-comprova data-peces-error><b>Peces (error de neudet):</b> ${escD(pc.error)}</div>`);
+  else if(pc && (pc.text || pc.candidats !== undefined)) out.push(`<div class="panel" data-peces-comprova><b>Peces (neudet):</b> ${escD(pc.text || '')}${pc.candidats !== undefined ? ` <span class="hint">candidats: ${escD(typeof pc.candidats === 'object' ? JSON.stringify(pc.candidats) : pc.candidats)}${pc.continu ? ' · continu' : ''}</span>` : ''}${(pc.avisos || []).length ? li(pc.avisos.map(x => typeof x === 'string' ? x : JSON.stringify(x))) : ''}</div>`);
   const th = Object.entries(c.avisos_tema || {}).filter(([, l]) => Array.isArray(l) && l.length);
   if(th.length) out.push('<details class="fold" data-avisos-tema><summary>Avisos per tema (neudet)</summary>' +
     th.map(([k, l]) => `<b>${escD(k.replace(/^avisos_/, ''))}</b>` + li(l)).join('') + '</details>');
@@ -4384,8 +4406,7 @@ function c1Html(d){
   <h3>Bases (finalistes de B) i òrbites</h3>
   ${bases.map((b, i) => c1BaseHtml(i, b && typeof b === 'object' ? b : {}, C, d)).join('')}
   <div class="row"><button type="button" class="ghost" data-act="c1b+">+ afegeix una base</button></div>
-  <h3>Les bases dibuixades</h3>
-  <div id="c1-bases-vista" data-c1-bases-vista>${c1BasesVistaHtml()}</div>`;
+  <div class="hint">Les bases dibuixades surten a «Escenari (neudet)», de dalt: tria-hi la tongada de font <code>c1</code>.</div>`;
 }
 // D (MB10A-C1): el detector de cada base, dibuixat com un candidat. Les posicions, els tubs, les barres i la caixa els calcula neudet
 // (`/api/campanya/bases_c1` = `generadors._c1_bases`); aquí només es dibuixa la geometria que torna. Un error de neudet es mostra tal com és.
@@ -4437,6 +4458,234 @@ function cC1TongadaHtml(){
     : `<div class="panel bad">La font <code>c1</code> demana <code>domini.c1</code>, <code>domini.tpe</code> i <code>domini.col_locacio</code> al yaml (neudet <span class="src">${escD(C.linies.ctx)}</span>, <span class="src">${escD(C.linies.fitxa)}</span>).</div>`;
 }
 // C1-FORM-END
+
+// PECES-FORM-BEGIN
+// DOMINI-PECES (neudet d9b34187, contracte v1.35 §31 / v1.36 §32): UN sol component d'escenari per a A (punts…), B (malla, tpe_lliure) i C (peces).
+// La geometria que es dibuixa és la de `Campanya.escenari_expandit` de neudet (`/api/campanya/escenari`): ni una posició ni un tub no es calculen aquí.
+// Un error de neudet es mostra tal com és. L'edició per ratolí NO hi és (no prioritària): la taula de cossos diu què és editable i què és derivat.
+const pcNum = v => typeof v === 'number' ? String(Math.round(v * 1e4) / 1e4) : v === null || v === undefined ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+const pcLlista = v => Array.isArray(v) ? '(' + v.map(pcNum).join(', ') + ')' : pcNum(v);
+// `gir` i `espai_parella_cm`: un nombre, una llista («0, 90») o un rang («de..a»). Un text que no és número es deixa com a text: neudet ho dirà.
+function pcDeText(v){
+  if(v === undefined || v === null) return '';
+  if(Array.isArray(v)) return v.join(', ');
+  if(typeof v === 'object') return `${v.de ?? ''}..${v.a ?? ''}`;
+  return String(v);
+}
+function pcParseJ(s){
+  const t = String(s ?? '').trim();
+  if(t === '') return undefined;
+  const num = x => { const n = Number(x); return x !== '' && Number.isFinite(n) ? n : x; };
+  if(t.includes('..')){ const [a, b] = t.split('..').map(x => x.trim()); return {de: num(a), a: num(b)}; }
+  const ps = t.split(/[\s,;]+/).filter(Boolean);
+  return ps.length > 1 ? ps.map(num) : num(ps[0]);
+}
+// `patrons` i `patrons_per_defecte`: «tots» o una llista de codis (text, mai nombre: «0101010»).
+function pcParsePatrons(s){
+  const t = String(s ?? '').trim();
+  if(t === '') return undefined;
+  return t === 'tots' ? 'tots' : t.split(/[\s,;]+/).filter(Boolean);
+}
+const pcPatronsText = v => v === undefined || v === null ? '' : Array.isArray(v) ? v.join(', ') : String(v);
+
+// L'estat de l'escenari: quina tongada (per defecte la primera de font `peces`), el candidat triat (fonts que no són peces), la vista en viu i
+// els valors de prova (només peces: un valor dins dels rangs + un patró per posició).
+const escEst = () => CP.esc || (CP.esc = {tong: null, cand: '', viu: true, valors: null});
+function escIx(){
+  const ts = cTongs(), E = escEst();
+  if(!ts.length) return -1;
+  if(E.tong === null || E.tong === undefined){ const k = ts.findIndex(t => (t.posicions || {}).font === 'peces'); return k < 0 ? 0 : k; }
+  return Math.min(Math.max(+E.tong, 0), ts.length - 1);
+}
+const escFont = () => { const i = escIx(); return i < 0 ? null : (cTongs()[i].posicions || {}).font; };
+function escCtlHtml(){
+  const ts = cTongs(), E = escEst();
+  if(!ts.length) return '';
+  const i = escIx(), font = escFont();
+  const tong = ts.length > 1 ? cLab('tongada', `<select data-esc-tong>${ts.map((x, k) => `<option value="${k}" ${k === i ? 'selected' : ''}>${escD(x.nom ?? 'tongada ' + (k + 1))} — ${escD((x.posicions || {}).font)}</option>`).join('')}</select>`) : '';
+  const cand = font !== 'peces' && font !== 'c1' ? cLab('candidat (índex, nom o hash; buit = el primer)', `<input data-esc-cand value="${escD(E.cand ?? '')}" placeholder="el primer">`) : '';
+  return `<div class="row">${tong}${cand}</div>
+    <label class="chk"><input type="checkbox" data-esc-viu ${E.viu !== false ? 'checked' : ''}> actualitza en viu (desmarca-ho si l'expansió triga)</label>
+    ${E.viu === false ? '<button type="button" class="ghost" data-act="esc-calcula">Calcula l\'escenari</button>' : ''}`;
+}
+function escCossosHtml(cos){
+  if(!cos || !cos.length) return '';
+  const fila = c => {
+    const ed = c.editable !== false;
+    const why = ed ? '' : `no editable aquí: ${c.deriva_de ? 'derivat de ' + (typeof c.deriva_de === 'object' ? JSON.stringify(c.deriva_de) : c.deriva_de) : 'derivat per neudet'} (mirall, o tub dins d'una peça); es canvia a l'origen`;
+    return `<tr data-esc-cos="${escD(c.nom)}" data-editable="${ed ? 'si' : 'no'}"${ed ? '' : ` title="${escD(why)}"`}><td>${escD(c.component)}</td><td>${escD(c.nom)}</td><td>${escD(c.forma)}</td><td>${escD(c.material)}</td>
+      <td>${escD(pcLlista(c.mides_cm))}</td><td>${escD(pcLlista(c.pos_cm))}</td><td>${escD(c.eix ?? '—')}</td>
+      <td>${ed ? `✓ <code>${escD(c.camp_yaml)}</code>` : `<span class="hint">derivat${c.deriva_de ? ' de ' + escD(typeof c.deriva_de === 'object' ? JSON.stringify(c.deriva_de) : c.deriva_de) : ''}</span>`}</td></tr>`;
+  };
+  return `<details class="fold" data-esc-cossos open><summary><b>Cossos de l'escenari (${cos.length})</b> <span class="hint">què és editable i què és derivat</span></summary>
+    <div class="tblwrap"><table class="tbl"><thead><tr><th>component</th><th>nom</th><th>forma</th><th>material</th><th>mides_cm</th><th>pos_cm</th><th>eix</th><th>on s'edita</th></tr></thead>
+    <tbody>${cos.map(fila).join('')}</tbody></table></div></details>`;
+}
+// Valors de prova d'un candidat de peces: es veuen els que neudet ha aplicat (`posicions`) i es poden canviar; neudet els revalida i en torna la geometria i el nom/hash.
+function escValorsHtml(r){
+  const ps = r.posicions || [], P = ((CP.schema || {}).peces) || {}, A = P.ajuda || {}, ks = ['x', 'y', 'z', 'gir', 'patro', 'espai'];
+  if(!ps.length) return '';
+  // neudet NO rebutja un patró que no és d'aquesta llista (un «zz» només canvia el hash): aquí només es diu, amb la llista que neudet publica.
+  const admesos = new Set((P.patrons_tots || {})[String(P.npat)] || []);
+  const mals = admesos.size ? ps.map((p, i) => [i, p.patro]).filter(([, c]) => c !== null && c !== undefined && c !== '' && !admesos.has(String(c))) : [];
+  const avisPat = mals.length ? `<div class="panel warn" data-esc-patro-mal>Patró que neudet no llista com a possible (posició ${mals.map(([i, c]) => `${i + 1}: <code>${escD(c)}</code>`).join(', ')}): neudet no el rebutja, però el candidat no és cap dels ${admesos.size} patrons de ${escD(P.npat)} xifres (1 = PE, 0 = buit).</div>` : '';
+  return `<details class="fold" data-esc-valors><summary><b>Candidat de prova</b> <span class="hint">un valor dins dels rangs i un patró per posició → la geometria, el nom i el hash</span></summary>
+    <div class="hint">No s'escriu res al yaml: és només una previsualització; neudet revalida els valors (un valor fora de rang o un patró que no existeix = ⛔ de neudet).
+      ${E_nominal() ? '' : '<button type="button" class="ghost" data-act="esc-nominal">Torna al nominal</button>'}</div>${avisPat}
+    <div class="tblwrap"><table class="tbl"><thead><tr><th>#</th>${ks.map(k => `<th title="${escD(A[k === 'patro' ? 'patrons' : k === 'espai' ? 'espai_parella_cm' : k] || '')}">${k === 'patro' ? 'patró' : k === 'espai' ? 'espai parella' : k}</th>`).join('')}</tr></thead>
+    <tbody>${ps.map((p, i) => `<tr data-esc-val-fila="${i}"><td>${i + 1}</td>${ks.map(k => `<td><input data-esc-val="${i}.${k}" size="${k === 'patro' ? 9 : 6}" value="${escD(p[k] === null || p[k] === undefined ? '' : p[k])}"></td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+}
+const E_nominal = () => !escEst().valors;
+function escResHtml(r, font){
+  const cnt = r.n_posicions !== null && r.n_posicions !== undefined ? `${r.n_posicions} posicions → ${r.n_peces} peces → ${r.n_tubs} tubs` : `${r.n_tubs ?? ((r.geometria || {}).tubs || []).length} tubs`;
+  const fra = x => typeof x === 'string' ? x : JSON.stringify(x);
+  const avisos = (r.avisos || []).length ? `<div class="panel warn" data-esc-avisos><b>Avisos de neudet:</b><ul class="msgs">${r.avisos.map(a => `<li>${escD(fra(a))}</li>`).join('')}</ul></div>` : '';
+  const viol = (r.violacions || []).length ? `<div class="panel bad" data-esc-violacions><b>Aquest candidat és invàlid (neudet):</b><ul class="msgs">${r.violacions.map(a => `<li>${escD(fra(a))}</li>`).join('')}</ul></div>` : '';
+  return `<div class="hint" data-esc-fitxa>Escenari <code>${escD(r.nom)}</code> · hash <code>${escD(String(r.hash || '').slice(0, 12))}</code> · <b data-esc-compte>${escD(cnt)}</b> · font <code>${escD(r.font || font)}</code>${r.tongada ? ' · tongada <code>' + escD(r.tongada) + '</code>' : ''}${r.etapa ? ' · etapa <code>' + escD(r.etapa) + '</code>' : ''}${r.candidat_triat ? ' · candidat <code>' + escD(typeof r.candidat_triat === 'object' ? JSON.stringify(r.candidat_triat) : r.candidat_triat) + '</code>' : ''}</div>
+    ${viol}${avisos}<div data-esc-dib></div>${font === 'peces' ? escValorsHtml(r) : ''}${escCossosHtml(r.cossos)}`;
+}
+function escVistaHtml(){
+  const E = escEst(), font = escFont();
+  if(font === null) return '<div class="hint">Cap tongada: no hi ha escenari.</div>';
+  if(font === 'c1') return `<div id="c1-bases-vista" data-c1-bases-vista>${c1BasesVistaHtml()}</div>`;     // C1 (antic): les bases de domini.c1, cada una un candidat
+  if(E.error) return `<div class="panel bad" data-esc-error><b>neudet diu:</b><pre class="pre">${escD(E.error)}</pre></div>`;
+  if(E.viu === false && !E.res) return '<div class="hint">Actualització en viu desactivada: prem «Calcula l\'escenari».</div>';
+  if(!E.res) return '<div class="hint">neudet està muntant l\'escenari…</div>';
+  return escResHtml(E.res, font);
+}
+function escPinta(){
+  const w = Q('#c-esc-res');
+  if(!w) return;
+  w.innerHTML = escVistaHtml();
+  const E = escEst(), r = E.res;
+  const cn = Q('#c-pc-compte');
+  if(cn) cn.innerHTML = r && r.n_posicions !== null && r.n_posicions !== undefined && escFont() === 'peces'
+    ? `<b>${r.n_posicions}</b> posicions → <b>${r.n_peces}</b> peces → <b>${r.n_tubs}</b> tubs <span class="hint">(neudet; ${r.n_tubs > ((((CP.schema || {}).peces) || {}).limit_tubs_avis || 16) ? 'passa del límit d\'avís: només avís, mai bloqueja' : 'dins del límit d\'avís'})</span>`
+    : '<span class="hint">El recompte surt de l\'escenari de neudet: tria la tongada de font <code>peces</code> a «Escenari».</span>';
+  const f = escFont();
+  if(f === 'c1'){ cBasesC1(); return; }
+  if(E.error || !r || !r.geometria) return;
+  const d = w.querySelector('[data-esc-dib]');
+  if(!d) return;
+  const geo = r.geometria, tubs = geo.tubs || [];
+  const H = geoVistes(geo, 'esc', tubs.some(t => t.sentit === -1) ? kBuitParella(geo.params, cClauParella()) : null);
+  d.innerHTML = `<div class="dgrid"><div class="svgbox">${H.xy}</div><div class="svgbox">${H.xz}</div><div class="svgbox">${H.yz}</div></div>
+    <div class="svgbox" style="margin-top:14px">${H.d3}</div>${H.cosLeg ? `<div class="legend" data-cossos-llegenda>${H.cosLeg}</div>` : ''}${H.g10Leg}`;
+}
+// El component demana l'escenari a neudet (debounce 500 ms; només l'últim compta). `forca`: encara que la vista en viu estigui desactivada.
+function cEscenari(forca){
+  clearTimeout(CP.te);
+  CP.te = setTimeout(async () => {
+    if(!Q('#c-esc-res')) return;
+    const E = escEst(), i = escIx(), font = escFont();
+    if(font === null){ E.res = null; E.error = null; escPinta(); return; }
+    if(font === 'c1'){ E.res = null; E.error = null; escPinta(); return; }
+    if(E.viu === false && forca !== true){ E.res = null; E.error = null; escPinta(); return; }
+    const seq = CP.eseq = (CP.eseq || 0) + 1, t = cTongs()[i];
+    try{
+      const body = {form: CP.f, etapa: CP.etapa, tongada: t.nom};
+      if(font === 'peces'){ if(E.valors) body.valors = E.valors; } else if(E.cand !== '' && E.cand !== undefined) body.candidat = /^\d+$/.test(E.cand) ? +E.cand : E.cand;
+      const r = await api('/api/campanya/escenari', body);
+      if(seq !== CP.eseq) return;
+      E.res = r; E.error = null;
+    } catch(e){
+      if(seq !== CP.eseq) return;
+      E.res = null; E.error = e.message;
+    }
+    escPinta();
+  }, 500);
+}
+// Els controls de l'escenari (no són del yaml: cap `data-p`). Torna true si l'element era seu.
+function escEdita(el, change){
+  const ds = el.dataset;
+  if(!('escTong' in ds || 'escCand' in ds || 'escViu' in ds || 'escVal' in ds)) return false;
+  const E = escEst();
+  if(!change) return true;
+  if('escTong' in ds){ E.tong = +el.value; E.valors = null; E.cand = ''; E.res = null; E.error = null; Q('#c-esc-ctl').innerHTML = escCtlHtml(); escPinta(); cEscenari(true); }
+  else if('escCand' in ds){ E.cand = el.value.trim(); cEscenari(); }
+  else if('escViu' in ds){ E.viu = el.checked; Q('#c-esc-ctl').innerHTML = escCtlHtml(); escPinta(); if(E.viu) cEscenari(); }
+  else if('escVal' in ds){
+    const [i, k] = ds.escVal.split('.'), ps = (E.res && E.res.posicions) || [];
+    if(!E.valors) E.valors = ps.map(p => ({x: p.x, y: p.y, z: p.z, gir: p.gir, patro: p.patro, espai: p.espai}));
+    const v = el.value.trim(), n = Number(v);
+    E.valors[+i][k] = k === 'patro' ? v : v === '' ? null : Number.isFinite(n) ? n : v;
+    cEscenari(true);
+  }
+  return true;
+}
+// Peces: cada canvi del formulari de `domini.peces` torna a demanar l'escenari i refà el yaml directe.
+function cPecesYaml(){
+  clearTimeout(CP.tpy);
+  CP.tpy = setTimeout(async () => {
+    const ta = Q('#pc-yaml');
+    if(!ta || document.activeElement === ta) return;
+    const o = (CP.f.domini || {}).peces;
+    if(!o || typeof o !== 'object') return;
+    try{ const r = await api('/api/campanya/yaml_bloc', {objecte: o}); if(Q('#pc-yaml') === ta && document.activeElement !== ta) ta.value = r.text; }
+    catch(e){ const m = Q('#pc-yaml-err'); if(m) m.textContent = e.message; }
+  }, 200);
+}
+async function pcYamlAplica(){
+  const ta = Q('#pc-yaml'), m = Q('#pc-yaml-err');
+  if(!ta) return;
+  try{
+    const r = await api('/api/campanya/yaml_bloc', {text: ta.value});
+    CP.f.domini.peces = r.objecte;
+    if(m) m.textContent = '';
+    CP.esc = Object.assign(escEst(), {valors: null});
+    cPintaForm(); cYaml();
+  } catch(e){ if(m) m.textContent = e.message; }
+}
+function pecesHtml(d){
+  const P = (CP.schema || {}).peces, c = d.peces;
+  if(c === undefined || c === null) return '';
+  if(!P) return `<h2>Peces (domini.peces)</h2><div class="panel bad">Aquest yaml porta <code>domini.peces</code> però el neudet de NEUDET_ROOT encara no el coneix (DOMINI-PECES, d9b34187): actualitza neudet.</div>`;
+  const A = P.ajuda || {}, ps = Array.isArray(c.posicions) ? c.posicions : [], p = 'domini.peces';
+  const th = (k, txt) => `<th title="${escD(A[k] || '')}">${txt || k} <span class="hint">?</span></th>`;
+  const codis = (P.patrons_tots || {})[c.simetria_z === false ? String(P.npat) : '4'] || [];
+  const fila = (q, i) => {
+    q = q && typeof q === 'object' ? q : {};
+    const r = `${p}.posicions.${i}`;
+    return `<tr data-pc-pos="${i}"><td>${i + 1}</td>
+      <td>${cSel(`${r}.peca`, (P.tipus_peca || []).map(v => ({valor: v})), q.peca ?? 'tpe', 'str')}</td>
+      <td><input type="number" step="any" data-p="${r}.x" data-t="num" value="${escD(q.x ?? '')}"> <span class="hint">±</span><input type="number" step="any" min="0" size="3" data-p="${r}.var_x" data-t="num" value="${escD(q.var_x ?? '')}" title="${escD(A.var || '')}"></td>
+      <td><input type="number" step="any" data-p="${r}.y" data-t="num" value="${escD(q.y ?? '')}"> <span class="hint">±</span><input type="number" step="any" min="0" size="3" data-p="${r}.var_y" data-t="num" value="${escD(q.var_y ?? '')}" title="${escD(A.var || '')}"></td>
+      <td><input type="number" step="any" data-p="${r}.z" data-t="num" value="${escD(q.z ?? '')}"> <span class="hint">±</span><input type="number" step="any" min="0" size="3" data-p="${r}.var_z" data-t="num" value="${escD(q.var_z ?? '')}" title="${escD(A.var || '')}"></td>
+      <td>${cSel(`${r}.eix`, ['x', 'y', 'z'].map(v => ({valor: v})), q.eix ?? 'z', 'str')}</td>
+      <td><input data-p="${r}.gir" data-t="jval" size="8" value="${escD(pcDeText(q.gir))}" placeholder="0 | 0, 90 | 0..90"></td>
+      <td><input data-p="${r}.patrons" data-t="patrons" size="14" value="${escD(pcPatronsText(q.patrons))}" placeholder="(per defecte)"></td>
+      <td><input data-p="${r}.espai_parella_cm" data-t="jval" size="8" value="${escD(pcDeText(q.espai_parella_cm))}" placeholder="(cap)"></td>
+      <td><input type="number" step="any" min="0" data-p="${r}.llarg_cm" data-t="num" size="4" value="${escD(q.llarg_cm ?? '')}" placeholder="(global)"></td>
+      <td><button type="button" class="ghost del" data-act="pc-" data-i="${i}" title="treu aquesta posició">× treu</button></td></tr>`;
+  };
+  return `<h2>Peces (domini.peces)</h2>
+  <div class="hint">Una sola manera de dir on va cada peça: una llista de posicions; la simetria és una drecera per omplir-la. Llegit de neudet <span class="src">${escD(P.linies.claus_fitxer || 'peces.py')}:${P.linies.claus}</span> (claus) i <span class="src">${escD(P.linies.valida_fitxer || 'peces.py')}:${P.linies.valida}</span> (validació).</div>
+  <div class="row3">${cLab('simetria', cSel(`${p}.simetria`, (P.simetries || []).map(v => ({valor: v})), c.simetria ?? 'cap', 'str', 'data-s'))}
+    <label class="chk" title="${escD(A.simetria_z || '')}"><input type="checkbox" data-p="${p}.simetria_z" data-t="bool" ${c.simetria_z ? 'checked' : ''}> simetria_z (patrons palíndroms)</label>
+    ${cLab('llarg_cm (llargada de la peça)', cNumIn(`${p}.llarg_cm`, c.llarg_cm, {min: 0}))}</div>
+  <div class="hint">${escD(A.simetria || '')} · ${escD(A.simetria_z || '')}</div>
+  ${cLab('patrons_per_defecte (tots, o codis separats per comes)', `<input data-p="${p}.patrons_per_defecte" data-t="patrons" value="${escD(pcPatronsText(c.patrons_per_defecte))}" placeholder="tots | 1111111, 0101010" title="${escD(A.patrons_per_defecte || '')}">`)}
+  ${cLab('a_partir_de (nota teva: d\'on surt el disseny; neudet no la llegeix)', cIn(`${p}.a_partir_de`, c.a_partir_de, 'ostr'))}
+  <details class="fold"><summary>Patrons possibles (${codis.length}${c.simetria_z === false ? ', 7 xifres lliures' : ', palíndroms escrits amb 7 xifres'}): 1 = PE, 0 = buit</summary><div class="pre"><code>${escD(codis.join('  '))}</code></div></details>
+  <h3>Posicions <span class="hint" id="c-pc-compte" data-pc-compte></span></h3>
+  <details class="fold" data-pc-ajuda><summary>Ajuda de cada camp</summary><ul class="msgs">${['x', 'y', 'z', 'var', 'eix', 'gir', 'patrons', 'espai_parella_cm'].map(k => `<li><code>${k}</code>: ${escD(A[k] || '')}</li>`).join('')}</ul></details>
+  <div class="tblwrap"><table class="tbl" data-pc-taula><thead><tr><th>#</th><th>peça</th>${th('x', 'x ± var_x')}${th('y', 'y ± var_y')}${th('z', 'z ± var_z')}${th('eix')}${th('gir')}${th('patrons')}${th('espai_parella_cm', 'espai parella (cm)')}<th>llarg_cm</th><th></th></tr></thead>
+    <tbody>${ps.map(fila).join('')}</tbody></table></div>
+  <div class="row"><button type="button" class="ghost" data-act="pc+">+ afegeix una posició</button></div>
+  <details class="fold" data-pc-yaml-det><summary>Edita el yaml de <code>domini.peces</code> directament</summary>
+    <textarea id="pc-yaml" rows="14" spellcheck="false" style="width:100%;font-family:monospace"></textarea>
+    <div class="bar"><button type="button" class="ghost" data-act="pc-yaml">Aplica el yaml al formulari</button> <span id="pc-yaml-err" class="err"></span></div>
+    <div class="hint">El yaml no es valida aquí: si no es pot llegir o no és un diccionari es diu; la resta ho valida neudet en comprovar la campanya.</div></details>`;
+}
+// La tongada `font: peces`: les posicions són `domini.peces` (neudet: generadors.py/fitxa.py); sense camps propis ni inventari.
+function cPecesTongadaHtml(){
+  const d = CP.f.domini || {}, P = (CP.schema || {}).peces, c = d.peces;
+  if(!P) return `<div class="panel bad">La font <code>peces</code> demana un neudet amb DOMINI-PECES (d9b34187): actualitza neudet.</div>`;
+  return c && typeof c === 'object'
+    ? `<div class="hint">Les posicions les declara <code>domini.peces</code> (editor de la secció «Peces»): <b>${(c.posicions || []).length}</b> posicions, simetria <code>${escD(c.simetria ?? 'cap')}</code>. L'escenari de dalt les mostra tal com les expandeix neudet.</div>`
+    : `<div class="panel bad">La font <code>peces</code> demana <code>domini.peces</code> al yaml (neudet <span class="src">${escD(P.linies.ctx)}</span>): afegeix el bloc «Peces».</div>`;
+}
+// PECES-FORM-END
 
 // CAND-POS-BEGIN
 // Només es mostra: arrodonit a 1e-4 (el soroll de coma flotant 3.7e-16 / 20.220000000000002 no ajuda a construir res); res no es recalcula.

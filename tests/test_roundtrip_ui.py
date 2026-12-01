@@ -456,8 +456,13 @@ def test_una_campanya_amb_claus_retirades_no_es_desa_i_diu_per_que(tmp_path):
     missatge de neudet (declara-ho a `domini.cossos`). Si neudet les migra, aquest test no troba res a comprovar i es tanca."""
     import yaml as _y
     from simui import campanya_desa as CD
+    def _carrega(f):
+        try:
+            return _y.safe_load(f.read_text(encoding="utf-8"))
+        except _y.YAMLError:        # un yaml de neudet a mig fusionar (marques <<<<<<<) no és el que aquest test mira: es salta
+            return None
     llegades = [f for f in sorted((_neudet() / "disseny" / "campanyes").glob("*/campanya.yaml"))
-                if _amb_claus_retirades(_y.safe_load(f.read_text(encoding="utf-8")))]
+                if (d := _carrega(f)) is not None and _amb_claus_retirades(d)]
     for f in llegades:
         d = tmp_path / f.parent.name
         d.mkdir()
