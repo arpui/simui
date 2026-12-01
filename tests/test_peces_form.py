@@ -178,12 +178,12 @@ def test_valors_sense_patro_peta_amb_l_error_de_neudet_tal_com_es():
     assert "patro" in str(e.value)
 
 
-def test_divergencia_neudet_accepta_un_patro_que_no_existeix_i_la_ui_ho_avisa():
-    """Divergència fixada: `valors[].patro = 'zz'` NO és ⛔ a neudet (valid, un altre hash); la UI no el rebutja ni el corregeix, només
-    ho diu (JS: `data-esc-patro-mal`) amb la llista de patrons que publica `schema()['peces']`. Si neudet el rebutja, aquest test ho avisarà."""
+def test_neudet_ja_rebutja_un_patro_que_no_existeix_i_la_ui_en_porta_el_motiu():
+    """Divergència TANCADA (neudet B01-RANGS, 1a4be3c0): `valors[].patro = 'zz'` ja és invàlid a neudet (abans era vàlid amb un altre hash).
+    La UI no el corregeix: porta el motiu en paraules (`violacions`, que es pinta a `data-esc-violacions`) i `patrons_tots` no el té."""
     y, v = _valors_c("zz")
     r = CK.escenari(y, valors=v)
-    assert r["valid"] is True and not r["violacions"] and r["hash"] != CK.escenari(y, valors=_valors_c("1111111")[1])["hash"]
+    assert r["valid"] is False and any(x.startswith("patró invàlid") and "'zz'" in x for x in r["violacions"])
     assert "zz" not in set(CF.schema()["peces"]["patrons_tots"]["7"])
 
 
@@ -326,6 +326,20 @@ def test_js_el_formulari_de_peces_te_taula_ajuda_yaml_i_recompte():
 def test_js_el_parseig_dels_camps_de_posicio():
     r = _js("[pcParseJ('0'), pcParseJ('0, 90'), pcParseJ('0..90'), pcParseJ(''), pcParsePatrons('tots'), pcParsePatrons('0101010, 1111111'), pcDeText({de:0,a:3}), pcDeText([0,90])]")
     assert r == [0, [0, 90], {"de": 0, "a": 90}, None, "tots", ["0101010", "1111111"], "0..3", "0, 90"]
+
+
+@node
+def test_js_var_admet_nombre_o_rang_asimetric_de_a():
+    """B01-RANGS (neudet 1a4be3c0): `var_x|var_y|var_z` és un nombre n (= ±n) o un rang `{de, a}`; la taula els llegeix i els torna tal com són."""
+    sch = {"peces": {"tipus_peca": ["tpe"], "simetries": ["cap"], "npat": 7, "limit_tubs_avis": 16, "patrons_tots": {"7": ["0000000"]},
+                     "linies": {}, "ajuda": {"var": "ajuda var"}}}
+    d = {"peces": {"simetria_z": False, "posicions": [{"peca": "tpe", "x": 11.97, "y": 4.27, "z": 0, "var_x": {"de": -3, "a": 0}, "var_y": 2.5,
+                                                    "eix": "z"}]}}
+    h = _js("pecesHtml(D)", "var CP = " + json.dumps({"schema": sch}) + "; var D = " + json.dumps(d) + ";")
+    assert 'data-p="peces.posicions.0.var_x" data-t="jval"' in h.replace("domini.", "") or 'var_x" data-t="jval"' in h
+    assert 'value="-3..0"' in h and 'value="2.5"' in h and "[object Object]" not in h
+    r = _js("[pcParseJ('-3..0'), pcParseJ('2.5'), pcDeText({de: -3, a: 0}), pcDeText(2.5)]")
+    assert r == [{"de": -3, "a": 0}, 2.5, "-3..0", "2.5"]
 
 
 @node

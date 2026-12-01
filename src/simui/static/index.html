@@ -2948,7 +2948,7 @@ function cPendentsRetirats(l){
 }
 function cAvisosDesa(c){
   if(!c) return '';
-  const out = [];
+  const out = [], desc = [];
   const cgCost = cCostBlocks(c.opcions_cost); if(cgCost) out.push(cgCost);
   if(Array.isArray(c.avisos_en_paraules) && c.avisos_en_paraules.length) out.push('<b>Avisos de neudet:</b><ul class="msgs">' + c.avisos_en_paraules.map(t => `<li>${escD(t)}</li>`).join('') + '</ul>');
   if(c.camps_falten) out.push(`<b>Falten camps de la fitxa:</b><pre class="pre">${escD(c.camps_falten)}</pre>`);
@@ -2961,10 +2961,12 @@ function cAvisosDesa(c){
     if(e.error || e.en_paraules) out.push(`<b>Etapa ${escD(nom)}: neudet no pot generar candidats</b> <span class="hint">(INV, §10c)</span><pre class="pre">${escD([e.error, e.en_paraules].filter(Boolean).join('\n'))}</pre>`);   // impossibles: el motiu de neudet tal com és
     if(!e.invalids) continue;
     const mot = Object.entries(e.motius || {}).sort((x, y) => y[1] - x[1]);
-    out.push(`<b>Etapa ${escD(nom)}: ${e.invalids} candidats descartats</b> (${e.valids} vàlids)` +
+    desc.push(`<b>Etapa ${escD(nom)}: ${e.invalids} candidats descartats</b> (${e.valids} vàlids)` +
       (mot.length ? '<ul class="msgs">' + mot.map(([m, n]) => `<li>${escD(m)} <span class="hint">× ${n}</span></li>`).join('') + '</ul>' : ''));
   }
-  return out.length ? `<div class="panel bad" data-avis-desa>${out.join('')}</div>` : '';
+  // Un candidat descartat NO és un error de la UI ni de la proposta: és el que neudet filtra (solapaments, fora del bloc, patró invàlid…), amb el motiu en paraules.
+  const dpan = desc.length ? `<div class="panel warn" data-descartats><span class="hint">Descartats per neudet (no és un error: cada motiu diu per què un candidat no entra a la cerca)</span>${desc.map(d => `<div>${d}</div>`).join('')}</div>` : '';
+  return (out.length ? `<div class="panel bad" data-avis-desa>${out.join('')}</div>` : '') + dpan;
 }
 async function cDesa(){
   Q('#c-desat').innerHTML = '<div class="hint">neudet certifica la proposta…</div>';
@@ -4337,9 +4339,9 @@ function pecesHtml(d){
     const r = `${p}.posicions.${i}`;
     return `<tr data-pc-pos="${i}"><td>${i + 1}</td>
       <td>${cSel(`${r}.peca`, (P.tipus_peca || []).map(v => ({valor: v})), q.peca ?? 'tpe', 'str')}</td>
-      <td><input type="number" step="any" data-p="${r}.x" data-t="num" value="${escD(q.x ?? '')}"> <span class="hint">±</span><input type="number" step="any" min="0" size="3" data-p="${r}.var_x" data-t="num" value="${escD(q.var_x ?? '')}" title="${escD(A.var || '')}"></td>
-      <td><input type="number" step="any" data-p="${r}.y" data-t="num" value="${escD(q.y ?? '')}"> <span class="hint">±</span><input type="number" step="any" min="0" size="3" data-p="${r}.var_y" data-t="num" value="${escD(q.var_y ?? '')}" title="${escD(A.var || '')}"></td>
-      <td><input type="number" step="any" data-p="${r}.z" data-t="num" value="${escD(q.z ?? '')}"> <span class="hint">±</span><input type="number" step="any" min="0" size="3" data-p="${r}.var_z" data-t="num" value="${escD(q.var_z ?? '')}" title="${escD(A.var || '')}"></td>
+      <td><input type="number" step="any" data-p="${r}.x" data-t="num" value="${escD(q.x ?? '')}"> <span class="hint">±</span><input data-p="${r}.var_x" data-t="jval" size="7" value="${escD(pcDeText(q.var_x))}" placeholder="3 | -3..0" title="${escD(A.var || '')}"></td>
+      <td><input type="number" step="any" data-p="${r}.y" data-t="num" value="${escD(q.y ?? '')}"> <span class="hint">±</span><input data-p="${r}.var_y" data-t="jval" size="7" value="${escD(pcDeText(q.var_y))}" placeholder="3 | -3..0" title="${escD(A.var || '')}"></td>
+      <td><input type="number" step="any" data-p="${r}.z" data-t="num" value="${escD(q.z ?? '')}"> <span class="hint">±</span><input data-p="${r}.var_z" data-t="jval" size="7" value="${escD(pcDeText(q.var_z))}" placeholder="3 | -3..0" title="${escD(A.var || '')}"></td>
       <td>${cSel(`${r}.eix`, ['x', 'y', 'z'].map(v => ({valor: v})), q.eix ?? 'z', 'str')}</td>
       <td><input data-p="${r}.gir" data-t="jval" size="8" value="${escD(pcDeText(q.gir))}" placeholder="0 | 0, 90 | 0..90"></td>
       <td><input data-p="${r}.patrons" data-t="patrons" size="14" value="${escD(pcPatronsText(q.patrons))}" placeholder="(per defecte)"></td>

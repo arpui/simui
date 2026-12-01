@@ -2459,7 +2459,7 @@ PECES_AJUDA = {
     "x": "x, y: centre del tPE (cm, des del centre de la caixa)",
     "y": "x, y: centre del tPE (cm, des del centre de la caixa)",
     "z": "centre de la peça al llarg de z (cm); en mode lliure pot ser qualsevol",
-    "var": "var_x|var_y|var_z: rang ± de cerca (cm); 0 o absent = fix",
+    "var": "var_x|var_y|var_z: desplaçament de cerca sobre la base (cm): un nombre n = ±n, o un rang asimètric {de, a} (de ≤ a; p. ex. -3..0); 0 o absent = fix",
     "eix": "eix llarg de la peça: x | y | z (un vector [a,b,c] és fase 2: neudet ho diu en expandir)",
     "gir": "gir al voltant del seu eix (graus): 0 | 90 | llista [0, 90] (cerca) | {de, a}",
     "patrons": "patrons d'aquesta posició (tots o llista de codis); si no, `patrons_per_defecte`",

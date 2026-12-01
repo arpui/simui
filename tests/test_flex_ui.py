@@ -321,6 +321,7 @@ def test_desa_mostra_en_vermell_errors_i_descartats():
     for tros in ("camps_falten", "candidats descartats", "e.motius", "'prohibit'"):
         assert tros in html, tros
     assert '<div class="panel bad" data-avis-desa>' in html     # vermell, com la resta d'errors
+    assert 'data-descartats' in html and 'no és un error' in html   # B01-RANGS: els descartats van a part, com a motiu, no com a error
 
 
 def test_pregunta_per_etapa_passa_pel_formulari_i_neudet_la_tolera():
