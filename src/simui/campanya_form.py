@@ -74,7 +74,7 @@ TPE_MOSTRES_LINIA = 1015                    # generadors.py: ⛔ «cal seleccio:
 TPE_LLAVOR_LINIA = 1073                     # generadors.py: ⛔ seleccio.llavor ≠ col_locacio.mostreig.llavor
 TPE_TIPUS_LINIA = 1079                      # generadors.py: ⛔ un sol `tipus` a la tongada
 TPE_EIX_LINIA = 1084                        # generadors.py: ⛔ només eix z
-TPE_FITXA_LINIA = 523                        # fitxa.py: `elif font == "tpe_lliure"` (seleccio.mostres i tipus obligatoris)
+TPE_FITXA_LINIA = 533                        # fitxa.py: `elif font == "tpe_lliure"` (seleccio.mostres i tipus obligatoris)
 #: MB10A-C1 (neudet 30-11, MB10A-C1 → main 55be2999): la malla 3D de peces (`domini.c1` + font `c1`). Cada línia és d'on neudet ho diu.
 MALLA_PECES_PY = "malla_peces.py"
 C1_NZ_LINIA = 36                             # malla_peces.py: NZ_C1 = 7 (centre + 3 parelles)
