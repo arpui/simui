@@ -56,3 +56,13 @@ def test_schema_porta_simetries_i_parametres_del_cataleg():
 def test_el_front_ofereix_la_simetria_per_anell_i_treure_la_deixa_escriure_n():
     assert "simetries_anell" in INDEX and "${ap}.simetria" in INDEX and "data-simsel" in INDEX
     assert "okN = a.n === undefined ||" in INDEX          # sense `n` (en treure la simetria) el camp s'ofereix, no «llista o rang: a neudet»
+
+
+def test_el_front_mostra_els_parametres_del_cataleg_i_el_patro_fix():
+    assert "data-pc-params" in INDEX and "x.parametres" in INDEX
+
+
+def test_patro_diferent_del_cataleg_ho_diu_neudet_i_la_ui_el_mostra_tal_com_es():
+    """neudet refusa un `patro` ≠ catàleg en anells (generadors._patro_peca); simui no ho copia: ho deixa passar fins a neudet."""
+    CP = CF._peces_neudet()
+    assert CP.PECES["tPE1"].defecte["patro"] == "1111111"
