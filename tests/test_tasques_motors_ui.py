@@ -117,3 +117,16 @@ def test_filtre_d_energia_i_de_backlog_amb_dades_reals():
 @node
 def test_markdown_en_linia_escapa_abans_de_formatar():
     assert _js("TASQUES", "tqMd(D)", "<b>x</b> `a<b` **n**") == "&lt;b&gt;x&lt;/b&gt; <code>a&lt;b</code> <b>n</b>"
+
+
+def test_els_punts_pendents_de_simui_porten_estat_explicit_i_els_oberts_surten():
+    """Coordinador 2-12: cada punt de «Pendents que no són files» comença per «⏳ obert» o «✅ resolt <data>»."""
+    from simui import tasques as T
+    d = T.del_tauler("simui")["espera_albert"]
+    punts = [x for x in d if x["origen"] == "decisions" and not x["id"]]
+    assert len(punts) >= 15
+    assert not [x["que"][:60] for x in punts if x["sense_estat"]]
+    assert any(not x["resolt"] for x in punts) and any(x["resolt"] for x in punts)
+    assert T.estat_explicit("⏳ obert — cal X") == "obert"
+    assert T.estat_explicit("- ✅ resolt 2026-12-02: fet") == "resolt"
+    assert T.estat_explicit("Decisió sense estat") is None

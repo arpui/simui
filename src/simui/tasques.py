@@ -26,6 +26,9 @@ ESTATS_TAULER = {"⏳": "a punt", "▶": "en curs", "⛔": "aturat", "✅": "fet
 ESTATS_BACKLOG = {"🔴": "per demanar", "▶": "demanat", "⏳": "en espera", "✅": "fet"}
 # Una decisió es dona per resolta només si la fila ho diu amb aquestes paraules (la secció no es buida mai: moltes són històriques).
 MARCA_RESOLTA = re.compile(r"✅|resolt|tancad|decidi|aplicad|aprovat per albert|\bfet\b|executad", re.I)
+# Estat explícit (coordinador, 2-12): la fila o el punt comença per «⏳ obert» o «✅ resolt <data>: …».
+ESTAT_EXPLICIT = re.compile(r"^\W*(⏳\s*obert|✅\s*resolt)", re.I)
+SECCIO_PUNTS = "pendents que no són files"
 QUIS = ("neudet", "simnet", "simphy", "simui", "Albert", "coordinador")
 
 
@@ -117,6 +120,14 @@ def _emoji(cel: str, valids: Dict[str, str]) -> Optional[str]:
     return best[1]
 
 
+def estat_explicit(text: str) -> Optional[str]:
+    """«obert» / «resolt» si el text comença amb l'estat explícit; None si no (llavors val la marca heurística)."""
+    m = ESTAT_EXPLICIT.match(text.strip().lstrip("-* ").strip())
+    if not m:
+        return None
+    return "obert" if "obert" in m.group(1).lower() else "resolt"
+
+
 def _net(t: str) -> str:
     return t.replace("**", "").strip()
 
@@ -143,10 +154,11 @@ def del_tauler(repo: str) -> Dict[str, Any]:
             en_taula.add(f["n"])
             if decisions and len(f["cel"]) >= 2:
                 txt = f["cel"][1]
-                resolt = bool(MARCA_RESOLTA.search(f["cel"][0] + " " + txt[:400]))
+                ex = estat_explicit(f["cel"][0]) or estat_explicit(txt)
+                resolt = (ex == "resolt") if ex else bool(MARCA_RESOLTA.search(f["cel"][0] + " " + txt[:400]))
                 espera.append({"repo": repo, "id": _net(f["cel"][0]), "que": txt,
                                "opcions": f["cel"][2] if len(f["cel"]) > 2 else "", "origen": "decisions",
-                               "resolt": resolt, "linia": f["n"]})
+                               "resolt": resolt, "sense_estat": ex is None, "linia": f["n"]})
             elif ie is not None and cap[0] == "id":
                 r = _fila(repo, t, f, ie)
                 e = _emoji(r["estat_text"], ESTATS_TAULER)
@@ -160,6 +172,15 @@ def del_tauler(repo: str) -> Dict[str, Any]:
                     cos = "|".join(f["cel"])
                     espera.append({"repo": repo, "id": r["id"], "que": cos[cos.index("ALBERT:"):][:600],
                                    "opcions": "", "origen": "ALBERT:", "resolt": False, "linia": f["n"]})
+    seccio = ""
+    for n, l in enumerate(linies, 1):                      # punts de «Pendents que no són files»: estat explícit
+        m = re.match(r"^#{1,6}\s+(.*)", l)
+        if m:
+            seccio = m.group(1).strip().lower()
+        elif seccio.startswith(SECCIO_PUNTS) and l.startswith("- "):
+            ex = estat_explicit(l)
+            espera.append({"repo": repo, "id": "", "que": l[2:], "opcions": "", "origen": "decisions",
+                           "resolt": ex == "resolt", "sense_estat": ex is None, "linia": n})
     for n, l in enumerate(linies, 1):                      # `ALBERT:` fora de les taules (paràgrafs, blocs)
         if n not in en_taula and "ALBERT:" in l:
             espera.append({"repo": repo, "id": "", "que": l[l.index("ALBERT:"):][:600], "opcions": "",

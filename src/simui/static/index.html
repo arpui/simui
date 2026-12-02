@@ -423,6 +423,7 @@ background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:4px;
       <div class="tblwrap" id="d-taula"></div>
     </div>
     <div id="d-espectro"></div>
+    <div id="d-informes"></div>
     <div id="d-dieaway"></div>
 
     <div id="d-edit" hidden>
@@ -514,13 +515,12 @@ background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:4px;
     res no es copia ni es desa aquí; per canviar una fila, al seu TAULER.</div>
   <div class="hint">Estats del TAULER: ⏳ a punt · ▶ en curs · ⛔ aturat · ✅ fet · ⏸ espera.<br>
     Backlog: 🔴 per demanar · ▶ demanat · ⏳ en espera · ✅ fet.</div>
-  <div class="hint">La secció «Decisions pendents d'Albert» dels TAULER no es buida mai: una decisió només es dona per resolta si
-    la fila ho diu amb paraules (✅, resolt, tancada, decidida, aplicada…). Cada fila porta <code>TAULER.md:línia</code>.</div>
+  <div class="hint">La secció «Decisions pendents d'Albert» dels TAULER no es buida mai: cada fila o punt ha de començar per «⏳ obert» o «✅ resolt &lt;data&gt;: …»; només s'hi mostren les obertes (les altres, amb la casella). Sense estat explícit, es dedueix de les paraules (✅, resolt…) i s'etiqueta. Cada fila porta <code>TAULER.md:línia</code>.</div>
 </aside>
 <section class="out">
   <article class="card"><header><h3>Espera Albert</h3><span class="hint" id="t-esp-comte"></span></header>
     <div class="tblwrap" id="t-esp-alb"></div>
-    <div class="f-fila"><label class="hint"><input type="checkbox" id="t-esp-res"> mostra també les decisions marcades com a resoltes</label></div>
+    <div class="f-fila"><label class="hint"><input type="checkbox" id="t-esp-res"> mostra també les decisions resoltes</label></div>
     <div class="tblwrap" id="t-esp-dec"></div></article>
   <article class="card"><header><h3>Bloqueja (⛔)</h3><span class="hint" id="t-blo-comte"></span></header>
     <div class="tblwrap" id="t-blo"></div></article>
@@ -695,12 +695,12 @@ function tqPinta(){
   const dec = TQ.espera_albert.filter(x => x.origen === 'decisions');
   const veure = Q('#t-esp-res').checked;
   const decV = dec.filter(x => veure || !x.resolt);
-  Q('#t-esp-comte').textContent = `${alb.length} línies «ALBERT:» · ${dec.filter(x => !x.resolt).length} decisions sense marca de resolta` +
-    ` (${dec.filter(x => x.resolt).length} marcades com a resoltes)`;
+  Q('#t-esp-comte').textContent = `${alb.length} línies «ALBERT:» · ${dec.filter(x => !x.resolt).length} decisions obertes` +
+    ` (${dec.filter(x => x.resolt).length} resoltes; ${dec.filter(x => x.sense_estat).length} sense estat explícit)`;
   Q('#t-esp-alb').innerHTML = tqTaula(['on', 'fila', 'què demana'], alb,
     r => `<td>${tqRepo(r.repo, r.linia)}</td><td><b>${escD(r.id)}</b></td><td class="wrap">${tqCl(r.que)}</td>`);
   Q('#t-esp-dec').innerHTML = tqTaula(['on', 'decisió', 'què', 'opcions'], decV,
-    r => `<td>${tqRepo(r.repo, r.linia)}${r.resolt ? ' <span class="tag t-ok">marcada resolta</span>' : ''}</td><td><b>${escD(r.id)}</b></td>` +
+    r => `<td>${tqRepo(r.repo, r.linia)}${r.resolt ? ' <span class="tag t-ok">resolt</span>' : ''}${r.sense_estat ? ' <span class="tag t-wa">sense estat explícit</span>' : ''}</td><td><b>${escD(r.id)}</b></td>` +
          `<td class="wrap">${tqCl(r.que)}</td><td class="wrap">${r.opcions ? tqCl(r.opcions) : '<span class="hint">—</span>'}</td>`,
     r => r.resolt ? ' class="t-resolta"' : '');
   Q('#t-blo-comte').textContent = `${TQ.bloqueja.length} files`;
@@ -3344,6 +3344,10 @@ async function kCarrega(id){
   if(!CP.schema) CP.schema = await api('/api/campanya/schema');      // la clau del buit de parella (buit_parella_cm) la diu neudet
   if(seq !== KC.seq) return;
   KC.v = v;
+  KC.inf = null;
+  try{ KC.inf = await api('/api/campanya/informes?id=' + kEnc(id)); }
+  catch(e){ KC.inf = {error: e.message, id, etapes: [], conclusions: []}; }
+  if(seq !== KC.seq) return;
   kPinta();
 }
 // DIAG-UI (contracte §18): l'avís fix de les campanyes de diagnòstic. El text és el de neudet quan el porta.
@@ -3364,6 +3368,7 @@ function kPinta(){
   out.push(kAPunt(v.certificacio));   // A-PUNT: verd/vermell a dalt de tot, llegit del bloc `a_punt` de neudet
   out.push(kPortes(v.certificacio));  // PORTES-NEUDET: fum, coherència de motors, diferències declarades
   out.push(kAccions());
+  out.push(KC.inf && KC.inf.error ? `<div class="panel bad" data-informes-error>Informes: ${escD(KC.inf.error)}</div>` : infConclusionsHtml(KC.inf || {}));
   if(v.provisional) out.push(`<div class="panel warn"><b>Vista provisional.</b> ${escD(v.motiu)}. Les dades són les del directori de neudet, seguint CAMP-2 §6; quan hi sigui el manifest, la vista el llegirà.</div>`);
   (v.avisos || []).forEach(a => out.push(`<div class="panel warn">${escD(a)}</div>`));
   out.push(kEstatConf(v));
@@ -3843,6 +3848,7 @@ function kEtapa(e, noDecl){
     ${kComparacio(e)}
     ${kVerificacio(e)}
     ${kDoc(e.judici, "Judici de l'etapa (de neudet)")}
+    ${KC.inf ? infEtapaHtml(KC.inf, e.nom) : ''}
     ${(Array.isArray(e.portes) ? e.portes : []).map(p => kDoc(p, "Portes de l'etapa (de neudet)")).join('')}
     ${kPla(e)}
     ${kResposta(e)}
@@ -4777,9 +4783,16 @@ const fxLlista = c => {
 // Markdown mínim per al judici: títols, llistes, negreta i codi. El text ja és escapat abans.
 // `base` (opcional): la carpeta de la campanya on viu el text; les figures `![x](a/b.png)` es resolen contra ella.
 function kMd(t, base){
-  const inl = s => s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  const enll = (txt, h) => {            // enllaç relatiu dins la campanya → fitxer servit; la resta, el text i el camí (mai un enllaç fora)
+    const rel = h.replace(/^\.\//, '');
+    if(base == null || /^[a-z]+:|^\/|\.\.|#/i.test(rel)) return `${txt} <span class="hint">(${h})</span>`;
+    const r = (base ? base + '/' : '') + rel;
+    return `<a href="${kFit(r)}" target="_blank" rel="noopener">${txt}</a>`;
+  };
+  const inl = s => s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, a, b) => enll(a, b));
   const out = [];
-  let para = [], lst = null, taula = [];
+  let para = [], lst = null, taula = [], codi = null;
   const fila = l => l.replace(/^\||\|$/g, '').split('|').map(c => c.trim());
   const fin = () => {
     if(para.length){ out.push(`<p>${inl(para.join(' '))}</p>`); para = []; }
@@ -4795,6 +4808,11 @@ function kMd(t, base){
   for(const raw of escD(t).split('\n')){
     const l = raw.trim();
     let m;
+    if(l.startsWith('```')){                                     // bloc de codi: sense interpretar res a dins
+      if(codi === null){ fin(); codi = []; } else { out.push(`<pre><code>${codi.join('\n')}</code></pre>`); codi = null; }
+      continue;
+    }
+    if(codi !== null){ codi.push(raw); continue; }
     if(!l){ fin(); continue; }
     if(l.startsWith('|')){ if(para.length || lst){ fin(); } taula.push(l); continue; }
     if(taula.length) fin();
@@ -4812,6 +4830,7 @@ function kMd(t, base){
     para.push(l);
   }
   fin();
+  if(codi !== null) out.push(`<pre><code>${codi.join('\n')}</code></pre>`);
   return out.join('');
 }
 // Un candidat (fila de la taula o punt del Pareto) obre el seu full de disseny, al nivell 2 de Neudet.
@@ -5089,6 +5108,51 @@ async function dEspectro(c){
   }
 }
 // ESPECTRO-UI-END
+// INFORMES-UI (neudet, contracte §34 `etapes[].informes` i `conclusions`): els informes sota cada etapa, la taula pregunta → resposta →
+// enllaç a la capçalera de la campanya i «Informes que en parlen» a la fitxa d'un candidat. Tot ve de neudet; sense les claus no surt res.
+// Un camí fora de la campanya (un script, un document de docs/) es mostra com a text, sense enllaç.
+// INFORMES-DEF-BEGIN
+const infFit = (id, rel) => `/api/campanya/fitxer?id=${kEnc(id)}&rel=${kEnc(rel)}`;
+const infCami = (id, x) => x.enllac ? `<a href="${infFit(id, x.enllac)}" target="_blank" rel="noopener"><code>${escD(x.rel)}</code></a>` : `<code>${escD(x.rel)}</code> <span class="hint">(fora de la campanya: no s'enllaça)</span>`;
+const infTag = t => `<span class="tag ${t === 'judici' ? 't-wa' : t === 'analisi' ? 't-ok' : 't-nt'}">${escD(t)}</span>`;
+function infUn(id, x){
+  const dades = (x.dades || []).map(d => `<li>${infCami(id, d)}</li>`).join('');
+  return `<details class="fold" data-informe="${escD(x.fitxer)}"><summary>${escD(x.titol)} ${infTag(x.tipus)} <span class="hint">${escD(x.data)} · ${escD(String((x.candidats || []).length))} candidats</span></summary>` +
+    `<p class="hint">Informe: <a href="${infFit(id, x.fitxer)}" target="_blank" rel="noopener"><code>${escD(x.fitxer)}</code></a>` +
+    (x.document ? ` · registra el document ${infCami(id, x.document)}` : '') + '</p>' +
+    (dades ? `<details class="fold"><summary>Dades <span class="hint">(${(x.dades || []).length})</span></summary><ul>${dades}</ul></details>` : '') +
+    `<div class="kresp">${kMd(x.text, x.base)}</div></details>`;
+}
+function infEtapaHtml(r, etapa){
+  const e = (r.etapes || []).find(y => y.nom === etapa);
+  if(!e || !e.informes.length) return '';
+  return `<details class="fold" data-informes-etapa="${escD(etapa)}"><summary>Informes de l'etapa <span class="hint">(${e.informes.length})</span></summary>` +
+    e.informes.map(x => infUn(r.id, x)).join('') + '</details>';
+}
+function infConclusionsHtml(r){
+  const cs = r.conclusions || [];
+  if(!cs.length) return '';
+  return '<h2>Conclusions</h2><div class="tblw"><table class="tbl" data-conclusions><thead><tr><th>pregunta</th><th>resposta</th><th>informe</th></tr></thead><tbody>' +
+    cs.map(c => `<tr data-pregunta="${escD(c.pregunta)}"><td><b>${escD(c.pregunta)}</b></td><td class="wrap">${escD(c.resposta)}</td>` +
+      `<td>${c.enllac ? `<a href="${infFit(r.id, c.enllac)}" target="_blank" rel="noopener">${escD(c.informe.split('/').pop())}</a>` : escD(c.informe)}</td></tr>`).join('') + '</tbody></table></div>';
+}
+function infFitxaHtml(r){
+  const xs = (r.etapes || []).flatMap(e => e.informes);
+  if(!xs.length) return '';
+  return `<details class="fold" data-informes-fitxa><summary>Informes que en parlen <span class="hint">(${xs.length})</span></summary>` + xs.map(x => infUn(r.id, x)).join('') + '</details>';
+}
+// INFORMES-DEF-END
+async function dInformes(c){
+  const box = Q('#d-informes');
+  box.innerHTML = '';
+  if(!c.de || !c.hash) return;
+  try{
+    const r = await api(`/api/campanya/informes?id=${kEnc(c.de)}&hash=${kEnc(c.hash)}`);
+    if(NZ.dis && NZ.dis.hash === c.hash) box.innerHTML = infFitxaHtml(r);
+  } catch(e){
+    if(NZ.dis && NZ.dis.hash === c.hash) box.innerHTML = `<div class="panel bad" data-informes-error>Informes: ${escD(e.message)}</div>`;
+  }
+}
 // DIEAWAY-BEGIN
 // «Temps de detecció» (contracte de neudet §33, v1.37): la clau `dieaway` dels resultats de G4, tal com ve; res no es calcula aquí.
 // `null` d'una llista = no concloent (neudet): es pinta «—», mai un 0.
@@ -5133,7 +5197,7 @@ async function nzObreCandidat(c){
   NZ.dis = {hash: c.hash, nom: c.nom, editat: false, de: c.de || null, volta};
   DS.cur = null; DS.orig = null;
   nzVeu();
-  dEspectro(c);                                                  // ESPECTRO-UI: en paral·lel, no bloqueja el visor
+  dInformes(c); dEspectro(c);                                                  // ESPECTRO-UI: en paral·lel, no bloqueja el visor
   dDieaway(c);                                                   // DIEAWAY: ídem (sense la clau de neudet, no surt res)
   dEscenari(c);                                                  // FITXA-ESCENARI: el component únic del formulari, amb l'escenari de neudet
   await dInit();

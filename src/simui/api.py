@@ -571,6 +571,13 @@ def campanya_espectro(id_: str, hash_: str) -> Dict[str, Any]:
     return ESP.de_candidat(CV.dir_de(id_), hash_)
 
 
+def campanya_informes(id_: str, hash_: str = "") -> Dict[str, Any]:
+    """INFORMES-UI (contracte §34): els informes per etapa (`etapes[].informes`) i les conclusions (`conclusions`) de la campanya `id_`;
+    amb `hash_`, només els informes que en parlen. Sense les claus al manifest, res i cap error. Només lectura."""
+    from . import campanya_informes as INF
+    return INF.de_campanya(CV.dir_de(id_), hash_ or None)
+
+
 def campanya_dieaway(id_: str, hash_: str) -> Dict[str, Any]:
     """DIEAWAY (contracte §33, v1.37): el temps de detecció del candidat `hash_` de la campanya `id_` (clau `dieaway` dels
     `etapes/<E>/motors/<motor>_g4/resultats_tub.json`, de neudet). Sense la clau, `entrades` és buida i no hi ha error. Només lectura."""
