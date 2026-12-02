@@ -202,7 +202,7 @@ PATRONS = ["1111111", "0111110", "1011101", "0011100", "1101011", "0101010", "10
 SCH = {"fitxer": "malla_peces.py", "nz": 7, "patrons": PATRONS, "materials": ["PE", "Air"], "orbites_tipus": ["g", "x", "y"], "orbites_rot": [0, 90],
        "linies": {"nz": 36, "claus": 332, "ctx": "generadors.py:1126", "fitxa": "fitxa.py:528"}, "ajuda": "ajuda C1"}
 DOM = {"tpe": {"variants": {"parella": {}}}, "col_locacio": {}, "c1": {"font": "f", "nz": 7, "dz_cm": 10, "materials": ["PE", "Air"], "bases": [
-    {"font": "b", "de": "d", "variant": "parella", "buit_parella_cm": 0, "orbites": [{"tipus": "g", "x": 16.79, "y": 8.12, "rot": 0}, {"tipus": "g", "x": 5.83, "y": 7.05, "rot": 90}]},
+    {"font": "b", "de": "d", "variant": "parella", "espai_parella_cm": 0, "orbites": [{"tipus": "g", "x": 16.79, "y": 8.12, "rot": 0}, {"tipus": "g", "x": 5.83, "y": 7.05, "rot": 90}]},
     {"font": "b2", "orbites": []}]}}
 
 

@@ -4362,7 +4362,7 @@ function c1BaseHtml(i, b, C, d){
     ${cLab('font (d\'on surt la base)', cIn(`${p}.font`, b.font, 'ostr'))}
     ${cLab('de (finalista de B: etapa, motor, nom, hash)', cIn(`${p}.de`, b.de, 'ostr'))}
     <div class="row">${cLab('variant de tPE (de domini.tpe.variants)', cSel(`${p}.variant`, [{valor: '', text: '—'}].concat(vars), b.variant ?? '', 'ostr', 'data-s'))}
-      ${cLab('espai entre tubs de la parella (cm)', cNumIn(`${p}.buit_parella_cm`, b.buit_parella_cm, {min: 0}))}</div>
+      ${cLab('espai entre tubs de la parella (cm)', cNumIn(`${p}.espai_parella_cm`, b.espai_parella_cm, {min: 0}))}</div>
     ${filesO}
     <button type="button" class="ghost" data-act="c1o+" data-i="${i}">+ afegeix una òrbita</button></div>`;
 }

@@ -42,7 +42,7 @@ def _cap(r):
     return r["cossos"], r["geometria"]["tpe"]
 
 
-@pytest.mark.parametrize("camp,cand", [("mb10a_03p", "p8P_00225"), ("mb10a_02", "82c35ab39742"), ("mb10a_01", "3b3e28308a0e")])
+@pytest.mark.parametrize("camp,cand", [("mb10a_03p", "p8P_00225"), ("mb10a_02", "tpe2P_0001"), ("mb10a_01", "3b3e28308a0e")])
 def test_besso_escenari_de_candidat_amb_peces(camp, cand):
     d = _CAMP / camp
     if not (d / "campanya.yaml").is_file():

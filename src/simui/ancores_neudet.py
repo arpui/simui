@@ -66,7 +66,7 @@ ANCORES: Dict[str, Anc] = {
     "PECES_VALIDA_LINIA": _d("peces.py", r"def violacions_peces_yaml"),
     "PECES_CTX_LINIA": _d("generadors.py", r"`posicions\.font: peces` demana `domini\.peces`"),
     "PECES_FITXA_LINIA": _d("fitxa.py", r'font == "peces"'),
-    "PARELLA_FALTA_LINIA": _d("fitxa.py", r'a\.get\("parella"\) and a\.get\("buit_parella_cm"\) is None'),
+    "PARELLA_FALTA_LINIA": _d("fitxa.py", r'a\.get\("parella"\) and a\.get\("espai_parella_cm"\) is None'),
     "PARETO_ARRELS_LINIA": _d("campanya.py", r"ob\.pareto\[-1\], ob\.pareto\[0\]"),
     "GRAELLA_PAPER_LINIA": _d("objectius.py", r"^GRAELLA_PAPER_MEV"),
     "PAPER_LINIA": _d("objectius.py", r"^PAPER = "),

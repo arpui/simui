@@ -30,7 +30,9 @@ import copy
 import datetime as _dt
 import json
 import math
+import os
 import re
+import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -66,7 +68,7 @@ EXTRES_10A_REFLECTORS_LINIA = 45                    # fitxa.py: EXTRES_10A («do
 EXTRES_10A_BARRES_LINIA = 52                         # fitxa.py: EXTRES_10A («domini.bloc.barres»)
 FORMES_FORAT_LINIA = 240                    # candidat.py: FORMES_FORAT
 FORMA_FORAT = ("quadrat", "cilindre")
-PARELLA_CLAU = "buit_parella_cm"             # UNA sola font del nom (Albert 29-11; abans sep_parella_cm): el test bessó el llegeix de neudet
+PARELLA_CLAU = "espai_parella_cm"             # UNA sola font del nom (Albert 29-11; abans sep_parella_cm): el test bessó el llegeix de neudet
 PARELLA_LINIA = 625                          # generadors.py: def _parella_anell
 #: PECA-TUB (coordinador amb Albert, 1-12): una PEÇA del catàleg `peces.json` com a tipus d'una tongada d'anells o punts, amb `gir` (0 | 90) i,
 #: si porta parella, `espai_parella_cm`. Els números són només PISTES (no `*_LINIA`: sense àncora); la línia real es troba pel text (`_troba`).
@@ -99,7 +101,7 @@ PECES_VALIDA_LINIA = 107                     # peces.py: def violacions_peces_ya
 PECES_CTX_LINIA = 1180                       # generadors.py: ⛔ «`posicions.font: peces` demana `domini.peces`»
 PECES_FITXA_LINIA = 540                      # fitxa.py: `elif font == "peces"` (tipus obligatori; domini.peces)
 C1_FITXA_LINIA = 528                         # fitxa.py: `elif font == "c1"` (tipus obligatori; domini.c1)
-PARELLA_FALTA_LINIA = 512                    # fitxa.py: parella sense buit_parella_cm (falten)
+PARELLA_FALTA_LINIA = 529                    # fitxa.py: parella sense espai_parella_cm (falten)
 PARETO_ARRELS_LINIA = 1196                   # campanya.py: ob.pareto[-1], ob.pareto[0]
 GRAELLA_PAPER_LINIA = 33                     # objectius.py: GRAELLA_PAPER_MEV (24 energies del paper)
 PAPER_LINIA = 35                             # objectius.py: PAPER {mètrica: (tipus, E_max)}
@@ -328,7 +330,7 @@ _EDITABLE: Dict[str, Any] = {
                   "posicions": [{"peca": _L, "x": _L, "y": _L, "z": _L, "eix": _L, "gir": _L, "var_x": _L, "var_y": _L, "var_z": _L,
                                  "patrons": _L, "espai_parella_cm": _L, "llarg_cm": _L}]},
         "c1": {"font": _L, "nz": _L, "dz_cm": _L, "materials": _L,
-               "bases": [{"font": _L, "de": _L, "variant": _L, "buit_parella_cm": _L,
+               "bases": [{"font": _L, "de": _L, "variant": _L, "espai_parella_cm": _L,
                           "orbites": [{"tipus": _L, "x": _L, "y": _L, "rot": _L}]}]},
     },
     "etapes": {"*": {
@@ -1444,25 +1446,38 @@ def _neudet_path(fitxer: str, dir_=_DIS) -> Path:
     return f
 
 
+#: Àncores a neudet que ja no es troben (avís d'una línia; mai una excepció en execució: Albert/coordinador 2-12). Els TESTS les
+#: exigeixen (`ANCORES_ESTRICTES = True`, o `SIMUI_ANCORES_ESTRICTES=1`); la UI, no: cita la línia que tenia i continua.
+ANCORES_ESTRICTES = os.environ.get("SIMUI_ANCORES_ESTRICTES") == "1"
+ANCORES_PERDUDES: Dict[str, str] = {}
+
+
 def _troba(fitxer: str, linia: int, token: str, dir_=_DIS) -> int:
     """La línia de `fitxer` de neudet que conté `token`: la citada si encara el conté; si neudet ha mogut el
-    codi, la més propera que el contingui. Només peta si el text ja no hi és enlloc (llavors sí que ha canviat
-    el que simphy llegeix). Un número de línia exacte trencava la UI a cada edició de neudet (2026-10-26)."""
+    codi, la més propera que el contingui. Si el text ja no hi és enlloc: en execució **no peta** (es queda la línia citada i
+    s'anota a `ANCORES_PERDUDES`, amb un avís d'una línia a stderr, un sol cop); amb `ANCORES_ESTRICTES` (tests) peta
+    dient què ha canviat. Un número de línia exacte trencava la UI a cada edició de neudet (2026-10-26)."""
     lines = _neudet_path(fitxer, dir_).read_text(encoding="utf-8").splitlines()
     if 1 <= linia <= len(lines) and token in lines[linia - 1]:
         return linia
     hits = [i + 1 for i, l in enumerate(lines) if token in l]
     if not hits:
-        raise DES.DesignError(
-            f"neudet ha canviat: {fitxer} ja no conté «{token}» (era a la línia {linia}). Cal revisar la llista "
-            f"a campanya_form.py")
+        msg = (f"neudet ha canviat: {fitxer} ja no conté «{token}» (era a la línia {linia}). Cal revisar la llista "
+               f"a campanya_form.py")
+        if ANCORES_ESTRICTES:
+            raise DES.DesignError(msg)
+        if f"{fitxer}:{token}" not in ANCORES_PERDUDES:
+            ANCORES_PERDUDES[f"{fitxer}:{token}"] = msg
+            print(f"[simui] avís: {msg}", file=sys.stderr)
+        return linia
     return min(hits, key=lambda n: abs(n - linia))
 
 
 def _linia(fitxer: str, linia: int, token: str, dir_=_DIS) -> str:
     """El text de la línia de `fitxer` de neudet que conté `token` (vegeu `_troba`)."""
     lines = _neudet_path(fitxer, dir_).read_text(encoding="utf-8").splitlines()
-    return lines[_troba(fitxer, linia, token, dir_) - 1]
+    n = _troba(fitxer, linia, token, dir_)
+    return lines[n - 1] if 1 <= n <= len(lines) else ""
 
 
 def _comentari(fitxer: str, linia: int, dir_=_DIS, token: Optional[str] = None) -> str:
@@ -2363,7 +2378,7 @@ def _errors_peca_tub(t: Dict[str, Any], rt: str) -> List[str]:
         par = [x for x in pcs if peces[x].parella]
         esp = q.get("espai_parella_cm")
         lin = f"{GENERADORS_PY}:{_troba(GENERADORS_PY, PECA_ESPAI_PISTA, 'def _espais_peces')}"
-        if esp is not None and not par:
+        if esp is not None and not par and not (q.get("parella") is True and not pcs):   # `parella: true` de tubs: `_errors_parella`
             e.append(f"{ra}.espai_parella_cm: cap tipus és una peça amb parella ({', '.join(tp) or 'cap tipus'}); {lin}")
         if esp is not None and par:
             er = _errors_rang(esp, f"{ra}.espai_parella_cm", "l'espai de la parella")
@@ -2378,7 +2393,7 @@ def _errors_peca_tub(t: Dict[str, Any], rt: str) -> List[str]:
     return e
 
 
-def _errors_font(pos: Any, ruta: str, inventari: bool = False, total: Optional[int] = None) -> List[str]:
+def _errors_font(pos: Any, ruta: str, inventari: bool = False, total: Optional[int] = None, amb_peca: bool = False) -> List[str]:
     if not isinstance(pos, dict):
         return [f"{ruta}: cal un diccionari amb `font`"]
     f = pos.get("font")
@@ -2466,7 +2481,7 @@ def _errors_font(pos: Any, ruta: str, inventari: bool = False, total: Optional[i
                 e += _errors_rang(a["n"], f"{ra}.n", f"tubs de l'anell {i + 1}", enter=True, maxim=nt)
             if "phi" in a and a["phi"] != "mig_pas" and not _valor_o_rang(a["phi"]):
                 e.append(f"{ra}.phi: graus (un valor, llista o rang) o «mig_pas»")
-            e += _errors_parella(a, ra, i)
+            e += _errors_parella(a, ra, i, amb_peca or _te_peca(a))
             e += _errors_atributs(a, ra)
     elif f == "dat":
         if not isinstance(pos.get("dat"), str) or not pos["dat"].strip():
@@ -2474,7 +2489,18 @@ def _errors_font(pos: Any, ruta: str, inventari: bool = False, total: Optional[i
     return e
 
 
-def _errors_parella(a: Dict[str, Any], ra: str, i: int) -> List[str]:
+def _te_peca(q: Any) -> bool:
+    """Alguns dels `tipus` (text o llista) és una peça del catàleg. Sense catàleg (neudet no present), no."""
+    try:
+        es_peca = _peces_neudet().es_peca
+    except (DES.DesignError, AttributeError):
+        return False
+    tips = q.get("tipus") if isinstance(q, dict) else q
+    tips = tips if isinstance(tips, list) else [tips]
+    return any(isinstance(x, str) and es_peca(x) for x in tips)
+
+
+def _errors_parella(a: Dict[str, Any], ra: str, i: int, amb_peca: bool = False) -> List[str]:
     """MB01-PARELLES (neudet, `generadors._parella_anell`, `fitxa.falten`): `parella: true` (bool) = cada lloc és un forat amb DOS
     tubs coaxials invertits; cal `buit_parella_cm` (valor, llista o {de, a, pas}, ≥ 0, **sense valor per defecte**: l'espai entre els
     tubs, 0 = es toquen), la `z` en surt (no es posa) i, sense parella, la clau és un error (neudet no la llegeix en silenci).
@@ -2488,7 +2514,7 @@ def _errors_parella(a: Dict[str, Any], ra: str, i: int) -> List[str]:
     if p is not None and not isinstance(p, bool):
         return e + [f"{ra}.parella: {p!r} (cal true o false; {GENERADORS_PY}:{PARELLA_LINIA})"]
     if not p:
-        if bp is not None:
+        if bp is not None and not amb_peca:         # amb peces, l'espai és de la peça (PECA-TUB), no de `parella` (generadors._parella_anell)
             e.append(f"{ra}.{PARELLA_CLAU}: sense `parella: true` neudet ho refusa ({GENERADORS_PY}:{PARELLA_LINIA})")
         return e
     if bp is None:
@@ -2797,7 +2823,8 @@ def _errors_tongades(ts: Any, ruta: str, dom: Optional[Dict[str, Any]] = None) -
         inv_t = t.get("inventari")
         tot_inv = (sum(r.get("quantitat") or 0 for r in inv_t if isinstance(r, dict) and _enter(r.get("quantitat")))
                    if isinstance(inv_t, list) else sum(v for v in inv_t.values() if _enter(v)) if isinstance(inv_t, dict) else None)
-        e += _errors_font(pos, f"{rt}.posicions", inventari=inv_t is not None, total=tot_inv or None)
+        e += _errors_font(pos, f"{rt}.posicions", inventari=inv_t is not None, total=tot_inv or None,
+                      amb_peca=_te_peca(t) or any(_te_peca({"tipus": r.get("tipus")}) for r in (inv_t if isinstance(inv_t, list) else []) if isinstance(r, dict)))
         if isinstance(pos, dict) and pos.get("font") == "tpe_lliure":
             e += _errors_tpe_lliure(t, rt, dom)
         if isinstance(pos, dict) and pos.get("font") == "c1":
