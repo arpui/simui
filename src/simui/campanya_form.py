@@ -1923,8 +1923,14 @@ def _schema_peca_tub() -> Dict[str, Any]:
     _linia(GENERADORS_PY, PECA_PARELLA_PISTA, "`parella: true` amb una peça")
     llista = [{"nom": n, "tipus_tub": p.tipus_tub, "parella": bool(p.parella),
                "espai_cm": list(p.espai_cm) if p.espai_cm is not None else None,
-               "empremta_cm": list(p.empremta_cm), "llarg_cm": p.llarg_cm} for n, p in CP.PECES.items()]
-    return {"disponible": True, "llista": llista, "girs": list(CP.GIRS), "fitxer": CATALEG_PECES_PY,
+               "empremta_cm": list(p.empremta_cm), "llarg_cm": p.llarg_cm,
+               "parametres": dict(p.defecte)} for n, p in CP.PECES.items()]       # UNIFICAR-PECES: els paràmetres i el seu valor per defecte, tal com els dona el catàleg
+    try:
+        from neudet.disseny import peces as _pc
+        simetries = [k for k in _pc.MIRALLS if k != "cap"]
+    except ImportError:
+        simetries = []
+    return {"disponible": True, "llista": llista, "girs": list(CP.GIRS), "simetries_anell": simetries, "fitxer": CATALEG_PECES_PY,
             "ruta": str(CP.RUTA), "motiu": ""}
 
 
@@ -2433,8 +2439,22 @@ def _errors_font(pos: Any, ruta: str, inventari: bool = False, total: Optional[i
             if not isinstance(a, dict):
                 e.append(f"{ra}: cal un diccionari amb r i n")
                 continue
+            sim = a.get("simetria")                        # UNIFICAR-PECES (neudet 9a197fb0): `simetria` dona el nombre de tubs
+            if sim is not None:
+                try:
+                    DES._neudet()
+                    from neudet.disseny import peces as _pc_mirall          # UNA font d'ordre i de noms: peces.MIRALLS (neudet)
+                    valides = tuple(k for k in _pc_mirall.MIRALLS if k != "cap")
+                except (DES.DesignError, ImportError):
+                    valides = ("x", "y", "xy")
+                if sim not in valides:
+                    e.append(f"{ra}.simetria: {sim!r} (cal {' | '.join(valides)}; sense simetria, treu la clau; {GENERADORS_PY})")
+                if a.get("n") is not None:
+                    e.append(f"{ra}.n: `simetria` ja dona el nombre de tubs (un lloc base i les seves còpies); treu `n` ({GENERADORS_PY})")
+                if a.get("phi") == "mig_pas":
+                    e.append(f"{ra}.phi: `mig_pas` no té sentit amb `simetria` (φ és l'angle del lloc base, un nombre; {GENERADORS_PY})")
             for k in ("r", "n"):
-                if k == "n" and inventari:                 # INV: amb inventari, sense `n` = lliure
+                if k == "n" and (inventari or sim is not None):   # INV: sense `n` = lliure; simetria: el nombre surt de la simetria
                     continue
                 if k not in a:
                     e.append(f"{ra}.{k}: falta «{k}» (anell {i + 1})")

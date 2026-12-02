@@ -108,8 +108,13 @@ def test_anells_amb_mostres_no_es_congela_ni_es_converteix(nom):
     form = CF.de_fitxer(p, marca=True)
     cv = form.get(CF.CONVERSIO) or {}
     assert not cv.get("nomes_lectura"), cv
-    t = next(t for e in form["etapes"].values() for t in e["tongades"] if "mostres" in (t.get("seleccio") or {}))
-    assert "inventari" not in t and t["posicions"]["font"] == "anells"
+    ts = [t for e in form["etapes"].values() for t in e["tongades"]
+          if "mostres" in (t.get("seleccio") or {}) and t["posicions"]["font"] == "anells"]
+    if not ts:                                   # B01b: les seves tongades són `font: peces` (domini.peces, només lectura des d'UNIFICAR-PECES)
+        assert nom == "mb10a_B01b"
+        return
+    t = ts[0]
+    assert "inventari" not in t
     assert yaml.safe_load(CF.to_yaml(form))["etapes"]["S1"]["tongades"][0]["seleccio"] == t["seleccio"]
 
 

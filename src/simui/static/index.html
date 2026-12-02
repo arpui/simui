@@ -1250,7 +1250,7 @@ function cAnellsHtml(p, pos, inv){
   const blocs = anells.map((a, i) => {
     const ap = `${p}.anells.${i}`;
     const R = cEsRang(a.r) ? a.r : {de: a.r, a: a.r}, N = cEsRang(a.n) ? a.n : {de: a.n, a: a.n};
-    const okR = cRngOk(a.r), okN = cRngOk(a.n);
+    const okR = cRngOk(a.r), okN = a.n === undefined || cRngOk(a.n);      // sense `n` (p. ex. en treure la simetria) es pot escriure
     const phiMig = a.phi === 'mig_pas';
     const rngHtml = (k, lab, V, ok) => ok
       ? `<div class="row3">${cLab(lab + ' de', cNumIn(`${ap}.${k}.de`, V.de))}${cLab(lab + ' a', cNumIn(`${ap}.${k}.a`, V.a))}${cLab('pas', cNumIn(`${ap}.${k}.pas`, V.pas, {ph: '1'}))}</div>`
@@ -1258,10 +1258,11 @@ function cAnellsHtml(p, pos, inv){
     return `<div class="anell"><div class="anell-h"><b>Anell ${i + 1}</b>
         <button type="button" class="ghost del" data-act="anell-" data-p="${escD(p + '.anells')}" data-i="${i}" ${anells.length < 2 ? 'disabled title="cal almenys un anell"' : 'title="esborra aquest anell"'}>× treu</button></div>
       ${rngHtml('r', 'r (cm)', R, okR)}
-      ${inv ? '' : rngHtml('n', `n (${a.parella ? 'forats' : 'tubs'}; 0 = anell buit)`, N, okN)}
+      ${cLab('simetria (UNIFICAR-PECES: un lloc base a (r, φ) i les còpies per mirall; neudet les fa)', cSel(`${ap}.simetria`, [{valor: '', text: 'cap: n llocs repartits a l\'anell'}, ...((CP.schema.peca_tub || {}).simetries_anell || []).map(v => ({valor: v}))], a.simetria ?? '', 'ostr', 'data-simsel="1"'))}
+      ${inv || (a.simetria && a.n === undefined) ? (a.simetria ? '<div class="hint">El nombre de tubs el dona la simetria (xy 4, x o y 2; sobre un eix, menys): no hi ha «n».</div>' : '') : (a.simetria ? '<div class="panel warn">Amb simetria neudet refusa «n»: buida-la o treu la simetria.</div>' : '') + rngHtml('n', `n (${a.parella ? 'forats' : 'tubs'}; 0 = anell buit)`, N, okN)}
       <div class="row">${cLab('φ (graus, o mig pas)', `<select data-phisel="${ap}.phi">
           <option value="graus" ${phiMig ? '' : 'selected'}>graus (número)</option>
-          <option value="mig_pas" ${phiMig ? 'selected' : ''}>mig pas (180/n)</option></select>`)}
+          ${a.simetria ? '' : `<option value="mig_pas" ${phiMig ? 'selected' : ''}>mig pas (180/n)</option>`}</select>`)}
         ${phiMig ? '' : cLab('φ (°)', cNumIn(`${ap}.phi`, a.phi === undefined ? undefined : a.phi, {ph: '0'}))}</div>
       ${cPecesDe(ap, a).length ? '' : cParellaHtml(ap, a)}
       ${inv ? cEixHtml(ap, a) : `<div class="hint">Els tubs d'aquest anell (tot el que posis aquí és només per a l'anell ${i + 1}):</div>${cAtrsHtml(ap, a, true, false)}`}${cPecaCamps(ap, a)}</div>`;
@@ -2823,6 +2824,7 @@ function cEdita(el, change){
     }
     return;
   }
+  if(el.dataset.simsel !== undefined){ if(change){ cSet(CP.f, el.dataset.p, el.value === '' ? undefined : el.value); if(el.value && cGetS(CP.f, el.dataset.p.replace(/\.simetria$/, '')).phi === 'mig_pas') cSet(CP.f, el.dataset.p.replace(/simetria$/, 'phi'), 0); cPintaForm(); cYaml(); } return; }
   if(el.dataset.phisel !== undefined){ if(change){ cSet(CP.f, el.dataset.phisel, el.value === 'mig_pas' ? 'mig_pas' : 0); cPintaForm(); cYaml(); } return; }
   if(el.dataset.energsel !== undefined){
     if(change){ cSet(CP.f, 'objectius.energies_MeV', el.value === 'totes' ? 'totes' : CP.f.domini.energies_MeV.slice()); cPintaForm(); cYaml(); }
