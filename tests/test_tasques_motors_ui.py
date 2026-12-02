@@ -1,0 +1,119 @@
+"""«Tasques» i «Motors: límits i discrepàncies» (coordinador amb Albert, 2-12): només lectura, res copiat.
+
+Test bessó: es llegeixen els TAULER i el backlog/discrepancies/limits de neudet reals; el tros de JS es corre amb node.
+Una font que falta peta dient on buscar-la (MAI INVENTIS).
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from simui import motors as MOT
+from simui import tasques as TQ
+from simphy.mcgen import design as DES
+
+ROOT = Path(__file__).resolve().parents[1]
+INDEX = (ROOT / "src" / "simui" / "static" / "index.html").read_text(encoding="utf-8")
+node = pytest.mark.skipif(shutil.which("node") is None, reason="cal node")
+
+
+def _neudet() -> Path:
+    try:
+        DES._neudet()
+    except DES.DesignError as e:
+        pytest.skip(f"neudet no és present: {e}")
+    return Path(DES.neudet_root())
+
+
+def test_tasques_llegeix_els_tauler_reals_i_cada_fila_porta_la_linia():
+    _neudet()
+    try:
+        t = TQ.tasques()
+    except RuntimeError as e:
+        pytest.skip(str(e))
+    assert t["repos"] == ["neudet", "simnet", "simphy", "simui"]
+    for x in t["actives"]:
+        assert x["estat"] in ("▶", "⏳")
+    for x in t["bloqueja"]:
+        assert x["estat"] == "⛔"
+    for x in t["actives"] + t["bloqueja"] + t["espera_albert"]:       # `fitxer:línia` real: la línia conté l'id
+        l = Path(t["fonts"][x["repo"]]).read_text(encoding="utf-8").splitlines()[x["linia"] - 1]
+        assert x["id"] in l.replace("**", "") or "ALBERT:" in l, x
+    b = t["backlog"]
+    assert b["files"] and set(b["quis"]) <= set(TQ.QUIS)
+    ids = [r["id"] for r in b["files"]]
+    assert all(r["repetit"] == (ids.count(r["id"]) > 1) for r in b["files"])   # un id repetit es marca, no s'unifica
+
+
+def test_cel_les_respecta_codi_i_barra_escapada():
+    assert TQ._cel_les("| a | `x|y` | b \\| c |") == ["a", "`x|y`", "b | c"]
+
+
+def test_font_que_falta_diu_on_buscar_la(tmp_path, monkeypatch):
+    monkeypatch.setattr(DES, "neudet_root", lambda: tmp_path)
+    with pytest.raises(RuntimeError, match="backlog de millores de neudet"):
+        TQ.backlog()
+    with pytest.raises(Exception, match="discrepancies.yaml"):
+        MOT.discrepancies()
+    with pytest.raises(Exception, match="limits_motors.md"):
+        MOT.limits()
+
+
+def test_motors_llegeix_neudet_real():
+    _neudet()
+    m = MOT.motors()
+    L, D = m["limits"], m["discrepancies"]
+    assert L["cap"] == MOT.CAP_LIMITS and L["files"]
+    assert D["entrades"] and set(e["estat"] for e in D["entrades"]) <= set(MOT.ESTATS)
+    ids = [e["id"] for e in D["entrades"]]
+    assert len(ids) == len(set(ids))
+    for e in D["entrades"]:
+        assert e["sense_energia"] or e["energia_MeV"][0] <= e["energia_MeV"][1]
+
+
+def test_rutes_i_pagines_hi_son():
+    srv = (ROOT / "src" / "simui" / "server.py").read_text(encoding="utf-8")
+    assert '"/api/tasques"' in srv and '"/api/motors"' in srv
+    for marca in ('data-tab="tasques"', 'data-tab="motors"', 'id="pg-tasques"', 'id="pg-motors"',
+                  "// TASQUES-DEF-BEGIN", "// MOTORS-DEF-BEGIN"):
+        assert marca in INDEX, marca
+
+
+def _js(bloc: str, expr: str, dades):
+    blk = INDEX[INDEX.index(f"// {bloc}-DEF-BEGIN"):INDEX.index(f"// {bloc}-DEF-END")]
+    pre = "const escD = s => String(s ?? '').replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));"
+    if bloc == "MOTORS":
+        blk = INDEX[INDEX.index("// TASQUES-DEF-BEGIN"):INDEX.index("// TASQUES-DEF-END")] + blk
+    js = pre + blk + "const D = " + json.dumps(dades) + "; console.log(JSON.stringify(" + expr + "));"
+    p = subprocess.run(["node", "-e", js], capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr[-600:]
+    return json.loads(p.stdout)
+
+
+@node
+def test_filtre_d_energia_i_de_backlog_amb_dades_reals():
+    _neudet()
+    D = MOT.discrepancies()
+    for e in (0.5, 8.0, 10.0, 99.0):
+        got = _js("MOTORS", "mtFiltra(D.entrades, {e: %s}).map(x => x.id)" % e, D)
+        want = [x["id"] for x in D["entrades"] if not x["sense_energia"] and x["energia_MeV"][0] <= e <= x["energia_MeV"][1]]
+        assert got == want, e
+    assert len(_js("MOTORS", "mtFiltra(D.entrades, {e: ''})", D)) == len(D["entrades"])   # sense energia: totes
+    for est in D["estats"]:
+        assert all(x["estat"] == est for x in _js("MOTORS", "mtFiltra(D.entrades, {estat: %s})" % json.dumps(est), D))
+    try:
+        B = TQ.backlog()
+    except RuntimeError as e:
+        pytest.skip(str(e))
+    for q in B["quis"]:
+        got = _js("TASQUES", "tqFiltraBacklog(D.files, %s, '', '')" % json.dumps(q), B)
+        assert [r["id"] for r in got] == [r["id"] for r in B["files"] if q in r["quis"]]
+
+
+@node
+def test_markdown_en_linia_escapa_abans_de_formatar():
+    assert _js("TASQUES", "tqMd(D)", "<b>x</b> `a<b` **n**") == "&lt;b&gt;x&lt;/b&gt; <code>a&lt;b</code> <b>n</b>"

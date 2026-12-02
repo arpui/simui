@@ -140,6 +140,10 @@ class Handler(BaseHTTPRequestHandler):
             self._fitxer_campanya(parse_qs(url.query))
         elif path == "/api/inventari/tubs":                    # només lectura (GET): l'inventari de neudet, tal com és
             self._tracta(api.inventari_tubs)
+        elif path == "/api/tasques":                           # només lectura (GET): els TAULER i el backlog de neudet
+            self._tracta(api.tasques)
+        elif path == "/api/motors":                            # només lectura (GET): límits dels motors i discrepàncies de neudet
+            self._tracta(api.motors)
         elif path == "/api/inventari/fitxa":                   # el .md que anomena validacions.json per un tub del catàleg
             self._fitxa_inventari(parse_qs(url.query))
         else:

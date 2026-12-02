@@ -43,6 +43,8 @@ from . import campanya_vista as CV
 from . import campanya_llindar as LL
 from . import campanya_desa as CD
 from . import inventari as INV
+from . import motors as MOT
+from . import tasques as TSQ
 
 EXAMPLES = Path(_mcgen.__file__).resolve().parent / "examples"   # els exemples són del paquet simphy
 
@@ -221,6 +223,16 @@ def design_meta() -> Dict[str, Any]:
 def inventari_tubs() -> Dict[str, Any]:
     """L'inventari de tubs d'He-3 de neudet (INVENTARI-UI): llegit, no copiat — vegeu `inventari.py`."""
     return INV.inventari()
+
+
+def tasques() -> Dict[str, Any]:
+    """Els TAULER dels quatre repos i el backlog de neudet (només lectura): vegeu `tasques.py`."""
+    return TSQ.tasques()
+
+
+def motors() -> Dict[str, Any]:
+    """`limits_motors.md` i `discrepancies.yaml` de neudet (només lectura): vegeu `motors.py`."""
+    return MOT.motors()
 
 
 def design_load(body: Dict[str, Any]) -> Dict[str, Any]:

@@ -1,0 +1,60 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "simui",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "NEUDET_ROOT=/home/albert/projects/neudet",
+        "SIMNET_ROOT=/home/albert/projects/simnet",
+        "PATH=/home/albert/envs/simneu/bin:/usr/bin:/bin",
+        "python",
+        "scripts/serve.py",
+        "--host",
+        "127.0.0.1,192.168.192.66",
+        "--port",
+        "8765",
+        "--restart"
+      ],
+      "port": 8765
+    },
+    {
+      "name": "simui-copia",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "NEUDET_ROOT=/home/albert/projects/wt/neudet_UI-COST",
+        "SIMNET_ROOT=/home/albert/projects/simnet",
+        "PATH=/home/albert/envs/simneu/bin:/usr/bin:/bin",
+        "python",
+        "scripts/serve.py",
+        "--port",
+        "8767",
+        "--restart"
+      ],
+      "port": 8767
+    },
+    {
+      "name": "simui-attach",
+      "url": "http://localhost:8765"
+    },
+    {
+      "name": "simui-motors",
+      "url": "http://localhost:8799"
+    },
+    {
+      "name": "simui-local",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "NEUDET_ROOT=/home/albert/projects/neudet",
+        "SIMNET_ROOT=/home/albert/projects/simnet",
+        "PATH=/home/albert/envs/simneu/bin:/usr/bin:/bin",
+        "python",
+        "scripts/serve.py",
+        "--port",
+        "8766",
+        "--restart"
+      ],
+      "port": 8766
+    }
+  ]
+}

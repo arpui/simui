@@ -106,6 +106,14 @@ table.tbl th{background:var(--panel);font-weight:700}
 table.tbl td.hl,table.tbl th.hl{background:#dbeaf1}
 #pg-inventari tr.i-rep td{background:#fbeeee}   // serial repetit: la ratlla a més de la marca, per veure-ho d'un cop d'ull
 #pg-inventari td.wrap{white-space:normal;min-width:200px;overflow-wrap:anywhere}   // comentari i «interpretat…» són text llarg
+#pg-tasques td.wrap,#pg-motors td.wrap{white-space:normal;min-width:180px;max-width:520px;overflow-wrap:anywhere}
+.cl{max-height:4.6em;overflow:hidden;cursor:pointer;position:relative}
+.cl.obert{max-height:none}
+.cl:not(.obert)::after{content:"…";position:absolute;right:0;bottom:0;background:#fff;padding-left:6px;color:var(--muted)}
+.t-repo{background:#e8eef3;color:#2c4a5e}
+#pg-tasques tr.t-resolta td{color:var(--muted)}
+.f-fila{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:6px 0}
+.f-fila label{margin:0}
 .chips{display:flex;flex-wrap:wrap;gap:6px;padding:8px 14px 0}
 .chip{font-size:12px;color:var(--muted);background:var(--panel);padding:2px 7px;border-radius:4px}
 .chip b{color:var(--ink);font-weight:700}
@@ -243,6 +251,8 @@ background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:4px;
     <button class="ptab on" data-tab="sim">Simulació</button>
     <button class="ptab" data-tab="neudet">Neudet</button>
     <button class="ptab" data-tab="inventari">Inventari de tubs</button>
+    <button class="ptab" data-tab="tasques">Tasques</button>
+    <button class="ptab" data-tab="motors">Motors: límits i discrepàncies</button>
   </nav>
 </header>
 
@@ -493,6 +503,66 @@ background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:4px;
 </section>
 </main>
 </div>
+<div class="pg" id="pg-tasques" hidden>
+<div id="t-err"></div>
+<main>
+<aside>
+  <h2>Font</h2>
+  <div class="hint" id="t-font">llegint els TAULER…</div>
+  <h2>Què és</h2>
+  <div class="hint">Els <code>TAULER.md</code> dels quatre repos i el backlog de neudet, llegits a cada visita. Només lectura:
+    res no es copia ni es desa aquí; per canviar una fila, al seu TAULER.</div>
+  <div class="hint">Estats del TAULER: ⏳ a punt · ▶ en curs · ⛔ aturat · ✅ fet · ⏸ espera.<br>
+    Backlog: 🔴 per demanar · ▶ demanat · ⏳ en espera · ✅ fet.</div>
+  <div class="hint">La secció «Decisions pendents d'Albert» dels TAULER no es buida mai: una decisió només es dona per resolta si
+    la fila ho diu amb paraules (✅, resolt, tancada, decidida, aplicada…). Cada fila porta <code>TAULER.md:línia</code>.</div>
+</aside>
+<section class="out">
+  <article class="card"><header><h3>Espera Albert</h3><span class="hint" id="t-esp-comte"></span></header>
+    <div class="tblwrap" id="t-esp-alb"></div>
+    <div class="f-fila"><label class="hint"><input type="checkbox" id="t-esp-res"> mostra també les decisions marcades com a resoltes</label></div>
+    <div class="tblwrap" id="t-esp-dec"></div></article>
+  <article class="card"><header><h3>Bloqueja (⛔)</h3><span class="hint" id="t-blo-comte"></span></header>
+    <div class="tblwrap" id="t-blo"></div></article>
+  <article class="card"><header><h3>Files actives (▶ / ⏳)</h3><span class="hint" id="t-act-comte"></span></header>
+    <div class="f-fila"><label>repo<select id="t-act-repo"></select></label>
+      <label>estat<select id="t-act-estat"><option value="">tots</option><option value="▶">▶ en curs</option><option value="⏳">⏳ a punt</option></select></label></div>
+    <div class="tblwrap" id="t-act"></div></article>
+  <article class="card"><header><h3>Backlog de neudet</h3><span class="hint" id="t-bk-comte"></span></header>
+    <div class="f-fila"><label>qui<select id="t-bk-qui"></select></label>
+      <label>estat<select id="t-bk-estat"></select></label>
+      <label>text<input type="search" id="t-bk-text" placeholder="id, què, on…"></label></div>
+    <div class="tblwrap" id="t-bk"></div></article>
+</section>
+</main>
+</div>
+
+<div class="pg" id="pg-motors" hidden>
+<div id="m-err"></div>
+<main>
+<aside>
+  <h2>Font</h2>
+  <div class="hint" id="m-font">llegint neudet…</div>
+  <h2>Filtres · discrepàncies</h2>
+  <label>motor<select id="m-f-motor"></select></label>
+  <label>material<select id="m-f-material"></select></label>
+  <label>energia (MeV)<input type="number" step="any" min="0" id="m-f-e" placeholder="p. ex. 8"></label>
+  <label>estat<select id="m-f-estat"></select></label>
+  <div class="hint">L'energia deixa les entrades l'interval <code>energia_MeV</code> de les quals conté el valor; les que
+    neudet escriu sense energia (<code>[0, 0]</code>) només surten sense aquest filtre. Els motors i materials són els que
+    diuen les entrades, tal com els escriu neudet.</div>
+  <h2>Què és</h2>
+  <div class="hint">La taula de límits és <code>limits_motors.md</code> i el registre és <code>discrepancies.yaml</code>
+    (neudet, <code>docs/site/detector/</code>). Només lectura: per afegir-hi una cosa, a neudet.</div>
+</aside>
+<section class="out">
+  <article class="card"><header><h3>Límits dels motors per energia</h3></header>
+    <div class="tblwrap" id="m-limits"></div><div class="hint" id="m-notes"></div></article>
+  <article class="card"><header><h3>Discrepàncies i deficiències</h3><span class="hint" id="m-comte"></span></header>
+    <div class="tblwrap" id="m-disc"></div></article>
+</section>
+</main>
+</div>
 <script>
 // ── Inventari de tubs (INVENTARI-UI, encàrrec del coordinador 2026-11-25) · NOMÉS LECTURA ──────
 // El que surt és el JSON de neudet (`disseny/inventari/inventari_tubs.json`), fila per fila: aquí no es
@@ -597,6 +667,131 @@ function invFitxa(rel, nom){
     .catch(e => Q('#i-err').innerHTML = `<div class="panel bad pre">${escD(e.message)}</div>`);
 }
 // INVENTARI-DEF-END
+// ── Tasques (coordinador amb Albert, 2-12) · NOMÉS LECTURA: el que surt és el que diuen els TAULER i el backlog de neudet ──
+// TASQUES-DEF-BEGIN  (el tros pur: `tests/test_tasques_motors_ui.py` l'executa amb node i dades reals)
+let TQ = null;
+// Markdown en línia mínim (`codi` i **negreta**), sobre text ja escapat: les files dels TAULER en porten.
+function tqMd(t){
+  return escD(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+}
+function tqCl(t){ return `<div class="cl" data-cl>${tqMd(t)}</div>`; }          // text llarg: plegat, es desplega clicant
+function tqRepo(r, l){ return `<span class="tag t-repo">${escD(r)}</span> <span class="hint">TAULER.md:${l}</span>`; }
+function tqTaula(cols, files, cel, atr){
+  if(!files.length) return '<div class="panel">Cap fila.</div>';
+  return '<table class="tbl"><thead><tr>' + cols.map(c => `<th>${escD(c)}</th>`).join('') + '</tr></thead><tbody>' +
+    files.map(r => `<tr${atr ? atr(r) : ''}>${cel(r)}</tr>`).join('') + '</tbody></table>';
+}
+function tqFila(r){
+  return `<td>${tqRepo(r.repo, r.linia)}</td><td><b>${escD(r.id)}</b></td><td>${escD(r.estat || '')} ${escD(r.estat_nom || '')}</td>` +
+    `<td class="wrap">${tqCl(r.que)}</td><td class="wrap">${tqMd(r.qui || '')}</td>`;
+}
+function tqFiltraBacklog(files, qui, estat, text){
+  const t = (text || '').trim().toLowerCase();
+  return files.filter(r => (!qui || r.quis.includes(qui)) && (!estat || r.estat_emoji === estat) &&
+    (!t || [r.id, r.que, r.on, r.qui].join(' ').toLowerCase().includes(t)));
+}
+function tqPinta(){
+  const alb = TQ.espera_albert.filter(x => x.origen === 'ALBERT:');
+  const dec = TQ.espera_albert.filter(x => x.origen === 'decisions');
+  const veure = Q('#t-esp-res').checked;
+  const decV = dec.filter(x => veure || !x.resolt);
+  Q('#t-esp-comte').textContent = `${alb.length} línies «ALBERT:» · ${dec.filter(x => !x.resolt).length} decisions sense marca de resolta` +
+    ` (${dec.filter(x => x.resolt).length} marcades com a resoltes)`;
+  Q('#t-esp-alb').innerHTML = tqTaula(['on', 'fila', 'què demana'], alb,
+    r => `<td>${tqRepo(r.repo, r.linia)}</td><td><b>${escD(r.id)}</b></td><td class="wrap">${tqCl(r.que)}</td>`);
+  Q('#t-esp-dec').innerHTML = tqTaula(['on', 'decisió', 'què', 'opcions'], decV,
+    r => `<td>${tqRepo(r.repo, r.linia)}${r.resolt ? ' <span class="tag t-ok">marcada resolta</span>' : ''}</td><td><b>${escD(r.id)}</b></td>` +
+         `<td class="wrap">${tqCl(r.que)}</td><td class="wrap">${r.opcions ? tqCl(r.opcions) : '<span class="hint">—</span>'}</td>`,
+    r => r.resolt ? ' class="t-resolta"' : '');
+  Q('#t-blo-comte').textContent = `${TQ.bloqueja.length} files`;
+  Q('#t-blo').innerHTML = tqTaula(['on', 'fila', 'estat', 'què', 'qui'], TQ.bloqueja, r =>
+    `<td>${tqRepo(r.repo, r.linia)}</td><td><b>${escD(r.id)}</b></td><td>${escD(r.estat)} ${escD(r.estat_nom)}</td>` +
+    `<td class="wrap">${tqCl(r.que)}</td><td class="wrap">${tqMd(r.qui)}</td>`);
+  const rp = Q('#t-act-repo').value, es = Q('#t-act-estat').value;
+  const act = TQ.actives.filter(x => (!rp || x.repo === rp) && (!es || x.estat === es));
+  Q('#t-act-comte').textContent = `${act.length} de ${TQ.actives.length} files`;
+  Q('#t-act').innerHTML = tqTaula(['on', 'fila', 'estat', 'què', 'qui'], act, r =>
+    `<td>${tqRepo(r.repo, r.linia)}</td><td><b>${escD(r.id)}</b></td><td>${escD(r.estat)} ${escD(r.estat_nom)}</td>` +
+    `<td class="wrap">${tqCl(r.que)}</td><td class="wrap">${tqMd(r.qui)}</td>`);
+  const bk = tqFiltraBacklog(TQ.backlog.files, Q('#t-bk-qui').value, Q('#t-bk-estat').value, Q('#t-bk-text').value);
+  Q('#t-bk-comte').textContent = `${bk.length} de ${TQ.backlog.files.length} files · ${TQ.backlog.font.split('/').slice(-4).join('/')}`;
+  Q('#t-bk').innerHTML = tqTaula(['id', 'què', 'on es va veure', 'qui', 'estat'], bk, r =>
+    `<td><b>${escD(r.id)}</b>${r.repetit ? ' <span class="tag t-wa" title="aquest id surt més d\'una vegada al backlog">id repetit</span>' : ''}` +
+    `<div class="hint">línia ${r.linia}</div></td><td class="wrap">${tqCl(r.que)}</td><td class="wrap">${tqCl(r.on)}</td>` +
+    `<td class="wrap">${tqMd(r.qui)}</td><td class="wrap">${tqMd(r.estat)}</td>`);
+}
+async function tqInicia(){
+  TQ = await api('/api/tasques');
+  Q('#t-err').innerHTML = '';
+  Q('#t-font').innerHTML = TQ.repos.map(r => `<div><span class="tag t-repo">${escD(r)}</span> <code>${escD(TQ.fonts[r])}</code></div>`).join('') +
+    `<div><span class="tag t-repo">backlog</span> <code>${escD(TQ.backlog.font)}</code></div>`;
+  const omplir = (sel, vals, tots, etq) => {
+    const el = Q(sel), abans = el.value;
+    el.innerHTML = `<option value="">${tots}</option>` + vals.map(v => `<option value="${escD(v)}">${escD(etq ? etq(v) : v)}</option>`).join('');
+    el.value = vals.includes(abans) ? abans : '';
+  };
+  omplir('#t-act-repo', TQ.repos, 'tots els repos');
+  omplir('#t-bk-qui', TQ.backlog.quis, 'tothom');
+  omplir('#t-bk-estat', TQ.backlog.estats, 'tots els estats', e => e + ' ' + (TQ.backlog.llegenda[e] || 'sense nom a la llegenda'));
+  tqPinta();
+}
+function tqEscolta(){
+  ['#t-esp-res', '#t-act-repo', '#t-act-estat', '#t-bk-qui', '#t-bk-estat'].forEach(s => Q(s).onchange = () => TQ && tqPinta());
+  Q('#t-bk-text').oninput = () => TQ && tqPinta();
+}
+// TASQUES-DEF-END
+// ── Motors: límits i discrepàncies (coordinador amb Albert, 2-12) · NOMÉS LECTURA ──
+// MOTORS-DEF-BEGIN  (el tros pur: `tests/test_tasques_motors_ui.py` l'executa amb node i dades reals)
+let MT = null;
+const M_ESTAT = {obert: 't-no', explicat: 't-wa', corregit: 't-ok', acceptat: 't-nt'};
+function mtFiltra(entrades, f){
+  const e = (f.e === '' || f.e === null || f.e === undefined) ? null : Number(f.e);
+  return entrades.filter(x => (!f.motor || x.motors_norm.includes(f.motor)) &&
+    (!f.material || x.materials_norm.includes(f.material)) && (!f.estat || x.estat === f.estat) &&
+    (e === null || (!x.sense_energia && x.energia_MeV[0] <= e && e <= x.energia_MeV[1])));
+}
+function mtEnergia(x){
+  return x.sense_energia ? '<span class="hint">sense energia</span>' : `${escD(x.energia_MeV[0])} – ${escD(x.energia_MeV[1])}`;
+}
+function mtPinta(){
+  const D = MT.discrepancies;
+  const fil = mtFiltra(D.entrades, {motor: Q('#m-f-motor').value, material: Q('#m-f-material').value,
+                                    e: Q('#m-f-e').value, estat: Q('#m-f-estat').value});
+  Q('#m-comte').textContent = `${fil.length} de ${D.entrades.length} entrades`;
+  const c = v => v === undefined || v === null || v === '' ? '<span class="hint">—</span>' : tqCl(String(v));
+  Q('#m-disc').innerHTML = !fil.length ? '<div class="panel">Cap entrada amb aquests filtres.</div>' :
+    '<table class="tbl"><thead><tr>' + ['id', 'estat', 'motors', 'contra', 'material', 'E (MeV)', 'on es veu', 'magnitud', 'causa', 'impacte', 'acció', 'font']
+      .map(h => `<th>${h}</th>`).join('') + '</tr></thead><tbody>' + fil.map(x =>
+      `<tr><td><b>${escD(x.id)}</b><div class="hint">${escD(x.data)}</div></td>` +
+      `<td><span class="tag ${M_ESTAT[x.estat] || 't-nt'}">${escD(x.estat)}</span></td>` +
+      `<td class="wrap">${escD(x.motors.join(', '))}</td><td class="wrap">${c(x.referencia)}</td><td class="wrap">${escD(x.material || '—')}</td>` +
+      `<td>${mtEnergia(x)}</td><td class="wrap">${c(x.geometria)}</td><td class="wrap">${c(x.magnitud)}</td><td class="wrap">${c(x.causa)}</td>` +
+      `<td class="wrap">${c(x.impacte)}</td><td class="wrap">${c(x.accio)}</td><td class="wrap">${c(x.font)}</td></tr>`).join('') + '</tbody></table>';
+}
+async function mtInicia(){
+  MT = await api('/api/motors');
+  Q('#m-err').innerHTML = '';
+  const L = MT.limits, D = MT.discrepancies;
+  Q('#m-font').innerHTML = `<div><code>${escD(L.font)}</code></div><div><code>${escD(D.font)}</code></div>`;
+  Q('#m-limits').innerHTML = '<table class="tbl"><thead><tr>' + L.cap.map(h => `<th>${escD(h)}</th>`).join('') + '</tr></thead><tbody>' +
+    L.files.map(r => '<tr>' + L.cap.map((h, i) => i < 3 ? `<td>${tqMd(r[h])}</td>` : `<td class="wrap">${tqCl(r[h])}</td>`).join('') + '</tr>').join('') +
+    '</tbody></table>';
+  Q('#m-notes').innerHTML = L.notes.map(n => `<div>${tqMd(n)}</div>`).join('');
+  const omplir = (sel, vals, tots) => {
+    const el = Q(sel), abans = el.value;
+    el.innerHTML = `<option value="">${tots}</option>` + vals.map(v => `<option value="${escD(v)}">${escD(v)}</option>`).join('');
+    el.value = vals.includes(abans) ? abans : '';
+  };
+  omplir('#m-f-motor', D.motors, 'tots els motors');
+  omplir('#m-f-material', D.materials, 'tots els materials');
+  omplir('#m-f-estat', D.estats, 'tots els estats');
+  mtPinta();
+}
+function mtEscolta(){
+  ['#m-f-motor', '#m-f-material', '#m-f-estat'].forEach(s => Q(s).onchange = () => MT && mtPinta());
+  Q('#m-f-e').oninput = () => MT && mtPinta();
+}
+// MOTORS-DEF-END
 </script>
 <script>
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -4658,6 +4853,8 @@ const NZ = {sel: null, dis: null, ultima: null};
 const HEAD = {
   sim: ['', "Genera els fitxers d'entrada de FLUKA, MCNP, OpenMC i Geant4 des d'un mateix spec. No executa cap simulació."],
   neudet: ['Neudet', "Campanyes, dissenys i resultats tal com els deixa neudet. Cada xifra porta la seva procedència; res no es recalcula aquí."],
+  tasques: ['Tasques', "El que espera Albert i el que bloqueja, les files actives dels TAULER dels quatre repos i el backlog de neudet. Només lectura: es llegeix a cada visita."],
+  motors: ['Motors: límits i discrepàncies', "La taula de límits dels motors i el registre de discrepàncies, tal com els té neudet. Només lectura."],
   inventari: ['Inventari de tubs', "Els tubs d'He-3 de l'Excel del laboratori, llegits de neudet a cada visita. Només lectura: no es recompta ni es desa res."]};
 // Els enllaços antics (#campanya, #campanyes, #disseny, #resultats) obren el nivell que els tocava.
 const VELL = {campanya: ['neudet', 'nova'], campanyes: ['neudet', null], disseny: ['neudet', 'solt'], resultats: ['neudet', 'solt']};
@@ -4677,6 +4874,8 @@ function showTab(name, sub){
   if(name === 'sim') history.replaceState(null, '', '#sim');
   // l'inventari es torna a llegir de neudet a cada visita: no se'n guarda cap còpia
   else if(name === 'inventari'){ history.replaceState(null, '', '#inventari'); invInicia().catch(e => invErr(e.message)); }
+  else if(name === 'tasques'){ history.replaceState(null, '', '#tasques'); tqInicia().catch(e => Q('#t-err').innerHTML = `<div class="panel bad pre">${escD(e.message)}</div>`); }
+  else if(name === 'motors'){ history.replaceState(null, '', '#motors'); mtInicia().catch(e => Q('#m-err').innerHTML = `<div class="panel bad pre">${escD(e.message)}</div>`); }
   else nzInicia(sub).catch(e => nzErr(e.message));
 }
 function fmtNum(x){
@@ -5659,6 +5858,9 @@ Q('#r-energia').onchange = () => rVista().catch(e => rErr(e.message));
 Q('#r-go').onclick = () => rVista().catch(e => rErr(e.message));
 
 invEscolta();                                     // Inventari de tubs: els filtres i els enllaços de les files
+tqEscolta(); mtEscolta();                         // Tasques i Motors: els filtres
+// el text llarg de les cel·les va plegat; clicar-lo el desplega (delegat: les taules es repinten amb cada filtre)
+document.addEventListener('click', e => { const c = e.target.closest('[data-cl]'); if(c) c.classList.toggle('obert'); });
 QA('.ptab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 // S8: la ruta porta els segments sencers (`neudet/<camp>`, `neudet/<camp>/full/<hash>`, `neudet/solt`…).
 const ruta0 = (location.hash || '#sim').slice(1).split('/');
