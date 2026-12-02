@@ -1,8 +1,7 @@
 """Divergència fixada (coordinador, 2-12; Albert veu B01): `peces_dibuix` de neudet (escenari_cossos.py, branca «anells») posa cada peça
 a `phi + 360·i/n` (rotació) i ignora `simetria: x|y|xy`, però els tubs es generen amb els miralls (`generadors._simetria_anell`).
 A B01 (a0 i a1 amb `simetria: xy`) dues peces (tPE1_1 i tPE1_3) cauen on no hi ha cap tub, i tPE1_5 i tPE1_7 hi cauen per casualitat.
-La UI només dibuixa el que neudet diu (no calcula): el cas es resol a neudet. Quan ho arreglin, aquest test deixarà de ser xfail
-(strict) i caldrà treure la marca."""
+Resolt a neudet (ca8d17d0, DIBUIX-SIM): ara cada peça dibuixada conté algun tub. Test bessó que ho manté."""
 from __future__ import annotations
 
 import os
@@ -37,11 +36,6 @@ def _sense_tub(r):
     return out
 
 
-@pytest.mark.xfail(strict=True, reason="neudet escenari_cossos.peces_dibuix: rota (360·i/n) en lloc d'aplicar `simetria` (miralls)")
 def test_cada_peca_dibuixada_conte_algun_tub_b01():
     assert _sense_tub(_escenari()) == []
 
-
-def test_la_divergencia_es_les_dues_peces_de_l_anell_0():
-    """El que es veu avui: tPE1_1 i tPE1_3 (anell 0) no contenen cap tub; les 6 restants sí (tPE1_5/7 per casualitat de mida)."""
-    assert _sense_tub(_escenari()) == ["tPE1_1", "tPE1_3"]
