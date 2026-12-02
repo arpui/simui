@@ -110,8 +110,7 @@ def test_anells_amb_mostres_no_es_congela_ni_es_converteix(nom):
     assert not cv.get("nomes_lectura"), cv
     ts = [t for e in form["etapes"].values() for t in e["tongades"]
           if "mostres" in (t.get("seleccio") or {}) and t["posicions"]["font"] == "anells"]
-    if not ts:                                   # B01b: les seves tongades són `font: peces` (domini.peces, només lectura des d'UNIFICAR-PECES)
-        assert nom == "mb10a_B01b"
+    if not ts:                                   # B01b: `font: peces`; B01 (neudet 50562631): anells amb `simetria` i `exhaustiu`, també editable (test_anells_editables_ui)
         return
     t = ts[0]
     assert "inventari" not in t

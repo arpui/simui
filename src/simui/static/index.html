@@ -1126,7 +1126,7 @@ function cCdHtml(p, cd, senseAjuda = false){
     if(Array.isArray(v)) return cNumList(q, v, lab, o.ph === '360' ? 360 : 0);
     if(v === undefined || typeof v === 'number')
       return cLab(lab, cNumIn(q, v, o) + `<button class="ghost" data-act="nl+" data-p="${escD(q)}" data-d="${o.ph === '360' ? 360 : 0}" title="Provar diversos valors: neudet genera una opció per cada valor">+ valor</button>`);
-    return cLab(lab, `${cRO(v)} <span class="hint">rang: es canvia a neudet</span>`);
+    return cCoordHtml(q, v, lab, o.min);                                    // ANELLS-EDITABLES (2-12): el rang també s'edita (de, a, pas)
   };
   return `<div class="row3">${camp('fraction', 'Cd fracció (0 = sense Cd)', {min: 0, max: 1, ph: '0'})}${camp('arc', 'Cd arc (°)', {min: 0, max: 360, ph: '360'})}${camp('centre', 'Cd centre (°)', {ph: '0'})}</div>
   ${senseAjuda ? '' : `<div class="hint">Fracció en [0, 1]: neudet la llegeix a ${escD(cSrc(CP.schema.cd.fraccio.fitxer, CP.schema.cd.fraccio.linia))}; arc en (0, 360] a ${escD(cSrc(CP.schema.cd.arc.fitxer, CP.schema.cd.arc.linia))}.
@@ -1135,12 +1135,12 @@ function cCdHtml(p, cd, senseAjuda = false){
   0 = el costat del tub que mira cap a l'eix del bloc (la font, si és al centre); els angles creixen en sentit antihorari vist des de +z
   (Geant4, <code>counterUPC.cc</code>: φ = atan2(−y, −x) + centre). La fracció és el tram axial cobert, centrat al gas.</div>`}`;
 }
-// Llista de números editable (x i y de la graella, r i θ del polar). Un rang {de, a, pas} és de només lectura.
+// Llista de números editable (x i y de la graella, r i θ del polar). Un rang {de, a, pas} s'edita amb cCoordHtml.
 // PARELLES: el nom de la clau de l'espai entre els tubs el diu el servidor (`schema.parella`, llegit de neudet); aquí no es fixa.
 // Sense schema (o sense clau) no es llegeix res: mai una clau inventada.
 const cClauParella = () => (CP.schema && CP.schema.parella && CP.schema.parella.clau) || null;
 function cNumList(p, v, lab, d = 0, min){
-  if(cEsRang(v)) return `<div class="nl">${cLab(lab, `${cRO(v)} <span class="hint">rang: es canvia a neudet</span>`)}</div>`;
+  if(cEsRang(v)) return cCoordHtml(p, v, lab, min);                          // ANELLS-EDITABLES (2-12): un rang també s'edita (de, a, pas) o passa a llista
   const arr = v === undefined ? [] : (Array.isArray(v) ? v : [v]);
   return `<div class="nl"><div class="nl-h">${escD(lab)}</div>${arr.map((x, i) =>
     `<span class="nlc">${cNumIn(`${p}.${i}`, x, {min})}<button class="x" data-act="nl-" data-p="${escD(p)}" data-i="${i}">×</button></span>`).join('')}
@@ -1249,21 +1249,18 @@ function cAnellsHtml(p, pos, inv){
   const anells = pos.anells || [];
   const blocs = anells.map((a, i) => {
     const ap = `${p}.anells.${i}`;
-    const R = cEsRang(a.r) ? a.r : {de: a.r, a: a.r}, N = cEsRang(a.n) ? a.n : {de: a.n, a: a.n};
-    const okR = cRngOk(a.r), okN = a.n === undefined || cRngOk(a.n);      // sense `n` (p. ex. en treure la simetria) es pot escriure
     const phiMig = a.phi === 'mig_pas';
-    const rngHtml = (k, lab, V, ok) => ok
-      ? `<div class="row3">${cLab(lab + ' de', cNumIn(`${ap}.${k}.de`, V.de))}${cLab(lab + ' a', cNumIn(`${ap}.${k}.a`, V.a))}${cLab('pas', cNumIn(`${ap}.${k}.pas`, V.pas, {ph: '1'}))}</div>`
-      : `<div class="row">${cLab(lab, cRO(a[k]) + ' <span class="hint">llista o rang: a neudet</span>')}</div>`;
+    // ANELLS-EDITABLES (2-12): r, n i φ = un valor, una llista o un rang {de, a, pas}, com els punts (el validador ja ho accepta: `_errors_rang`)
+    const rngHtml = (k, lab, min) => `<div class="row">${cCoordHtml(`${ap}.${k}`, a[k], lab, min)}</div>`;
     return `<div class="anell"><div class="anell-h"><b>Anell ${i + 1}</b>
         <button type="button" class="ghost del" data-act="anell-" data-p="${escD(p + '.anells')}" data-i="${i}" ${anells.length < 2 ? 'disabled title="cal almenys un anell"' : 'title="esborra aquest anell"'}>× treu</button></div>
-      ${rngHtml('r', 'r (cm)', R, okR)}
+      ${rngHtml('r', 'r (cm)', 0)}
       ${cLab('simetria (UNIFICAR-PECES: un lloc base a (r, φ) i les còpies per mirall; neudet les fa)', cSel(`${ap}.simetria`, [{valor: '', text: 'cap: n llocs repartits a l\'anell'}, ...((CP.schema.peca_tub || {}).simetries_anell || []).map(v => ({valor: v}))], a.simetria ?? '', 'ostr', 'data-simsel="1"'))}
-      ${inv || (a.simetria && a.n === undefined) ? (a.simetria ? '<div class="hint">El nombre de tubs el dona la simetria (xy 4, x o y 2; sobre un eix, menys): no hi ha «n».</div>' : '') : (a.simetria ? '<div class="panel warn">Amb simetria neudet refusa «n»: buida-la o treu la simetria.</div>' : '') + rngHtml('n', `n (${a.parella ? 'forats' : 'tubs'}; 0 = anell buit)`, N, okN)}
+      ${inv || (a.simetria && a.n === undefined) ? (a.simetria ? '<div class="hint">El nombre de tubs el dona la simetria (xy 4, x o y 2; sobre un eix, menys): no hi ha «n».</div>' : '') : (a.simetria ? '<div class="panel warn">Amb simetria neudet refusa «n»: buida-la o treu la simetria.</div>' : '') + rngHtml('n', `n (${a.parella ? 'forats' : 'tubs'}; 0 = anell buit)`, 0)}
       <div class="row">${cLab('φ (graus, o mig pas)', `<select data-phisel="${ap}.phi">
           <option value="graus" ${phiMig ? '' : 'selected'}>graus (número)</option>
           ${a.simetria ? '' : `<option value="mig_pas" ${phiMig ? 'selected' : ''}>mig pas (180/n)</option>`}</select>`)}
-        ${phiMig ? '' : cLab('φ (°)', cNumIn(`${ap}.phi`, a.phi === undefined ? undefined : a.phi, {ph: '0'}))}</div>
+        ${phiMig ? '' : cCoordHtml(`${ap}.phi`, a.phi, 'φ (°)')}</div>
       ${cPecesDe(ap, a).length ? '' : cParellaHtml(ap, a)}
       ${inv ? cEixHtml(ap, a) : `<div class="hint">Els tubs d'aquest anell (tot el que posis aquí és només per a l'anell ${i + 1}):</div>${cAtrsHtml(ap, a, true, false)}`}${cPecaCamps(ap, a)}</div>`;
   }).join('');

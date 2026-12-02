@@ -563,6 +563,9 @@ def a_inventari(form: Dict[str, Any]) -> Dict[str, Any]:
                 continue
             if font == "anells" and isinstance(t.get("seleccio"), dict) and "mostres" in t["seleccio"]:
                 continue                                    # PECA-TUB (coordinador, 2-12): anells amb mostreig és legítim (B01): no s'hi converteix (un inventari canviaria el sorteig) però tampoc es congela
+            if font == "anells" and any(isinstance(x, dict) and x.get("simetria") is not None
+                                        for x in (t.get("posicions") or {}).get("anells") or []):
+                continue                                    # ANELLS-EDITABLES (2-12): anells amb `simetria` (B01, exhaustiu) no tenen `n`: el nombre de tubs surt de la simetria, no hi ha inventari a derivar; mai només lectura
             if isinstance(inv, dict):                       # INV-T: {tipus: n} → recursos amb nom = tipus
                 its = (t.get("posicions") or {}).get("anells") or (t.get("posicions") or {}).get("punts") or []
                 if not all(_cd_trivial(x.get("cd")) for x in [t] + list(its)):

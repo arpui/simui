@@ -55,7 +55,7 @@ def test_schema_porta_simetries_i_parametres_del_cataleg():
 
 def test_el_front_ofereix_la_simetria_per_anell_i_treure_la_deixa_escriure_n():
     assert "simetries_anell" in INDEX and "${ap}.simetria" in INDEX and "data-simsel" in INDEX
-    assert "okN = a.n === undefined ||" in INDEX          # sense `n` (en treure la simetria) el camp s'ofereix, no «llista o rang: a neudet»
+    assert "cCoordHtml(`${ap}.${k}`, a[k]" in INDEX       # r i n (sense `n` en treure la simetria) s'editen com els punts, no «llista o rang: a neudet»
 
 
 def test_el_front_mostra_els_parametres_del_cataleg_i_el_patro_fix():
