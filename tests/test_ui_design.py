@@ -103,8 +103,8 @@ def test_la_pagina_te_les_pestanyes_i_el_full_del_disseny(url):
     status, _, data = _get(url, "/")
     txt = data.decode()
     assert status == 200
-    assert txt.count('data-tab="') == 3
-    for tab in ("sim", "neudet"):
+    assert txt.count('data-tab="') == 5
+    for tab in ("sim", "neudet", "tasques", "motors"):
         assert f'data-tab="{tab}"' in txt
     for ident in ("n-bread", "d-status", "d-tanteja", "d-font", "d-def", "d-anells", "d-json", "d-visor",
                   "d-xy", "d-xz", "d-taula", "d-edit", "d-baixa", "d-fix", "d-cmp", "d-camp",

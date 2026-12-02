@@ -305,9 +305,9 @@ def test_el_cens_porta_el_mateix_joc_de_claus_que_el_flux():
         man = json.loads((d / "campanya_ui.json").read_text(encoding="utf-8"))
         for e in man["etapes"]:
             if "executada" not in e:                    # les CONF-PLA (`executada: false`) no surten d'`_etapa`
-                assert set(e) - {"espectro"} == CLAUS_ETAPA, (d, e["nom"])   # `espectro`: additiva (neudet §30, 30-11), només si hi ha directoris
+                assert set(e) - {"espectro", "informes"} == CLAUS_ETAPA, (d, e["nom"])   # `informes`: additiva (neudet §34); `espectro`: additiva (neudet §30, 30-11), només si hi ha directoris
         for c in man[CENS]:
-            assert set(c) - {"motiu_aturada", "espectro"} == CLAUS_ETAPA, (d, c["nom"])
+            assert set(c) - {"motiu_aturada", "espectro", "informes"} == CLAUS_ETAPA, (d, c["nom"])
             assert c["anterior"] is None, (d, c["nom"])
             # §6b: qui publica, publica la **carpeta**; els fitxers els posa la vista.
             assert c["figures"] is None or isinstance(c["figures"], str), (d, c["nom"])
