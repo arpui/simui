@@ -98,3 +98,28 @@ def test_pista_a_neudet_es_la_real():
     except DES.DesignError as e:
         pytest.skip(f"neudet no és present: {e}")
     assert CF._troba("generadors.py", CF.N_TUBS_PISTA, 'ctx.get("n_tubs")')
+
+
+@pytest.mark.parametrize("nom", ["mb10a_B01", "mb10a_B01b"])
+def test_anells_amb_mostres_no_es_congela_ni_es_converteix(nom):
+    """Coordinador 2-12: una tongada d'anells amb `seleccio: {mostres}` (B01 PECA-TUB) és legítima: `a_inventari` no la converteix ni
+    la declara «només lectura»; el formulari és editable i el yaml surt amb la mateixa selecció."""
+    p = _camp(nom)
+    form = CF.de_fitxer(p, marca=True)
+    cv = form.get(CF.CONVERSIO) or {}
+    assert not cv.get("nomes_lectura"), cv
+    t = next(t for e in form["etapes"].values() for t in e["tongades"] if "mostres" in (t.get("seleccio") or {}))
+    assert "inventari" not in t and t["posicions"]["font"] == "anells"
+    assert yaml.safe_load(CF.to_yaml(form))["etapes"]["S1"]["tongades"][0]["seleccio"] == t["seleccio"]
+
+
+def test_anells_amb_mostres_en_un_yaml_propi_i_l_exhaustiu_segueix_convertint():
+    f = _form_malla()
+    t = f["etapes"]["S1"]["tongades"][0]
+    t["posicions"] = {"font": "anells", "anells": [{"r": 10, "n": 2, "phi": 0}]}
+    t["seleccio"] = {"mostres": 50, "llavor": 1}
+    out = CF.a_inventari(f)
+    assert not (out.get(CF.CONVERSIO) or {}).get("nomes_lectura") and "inventari" not in out["etapes"]["S1"]["tongades"][0]
+    t["seleccio"] = "exhaustiu"                                           # sense mostreig, la conversió d'abans continua igual
+    out = CF.a_inventari(f)
+    assert "inventari" in out["etapes"]["S1"]["tongades"][0]

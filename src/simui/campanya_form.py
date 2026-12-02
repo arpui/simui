@@ -559,6 +559,8 @@ def a_inventari(form: Dict[str, Any]) -> Dict[str, Any]:
             inv = t.get("inventari")
             if isinstance(inv, list):
                 continue
+            if font == "anells" and isinstance(t.get("seleccio"), dict) and "mostres" in t["seleccio"]:
+                continue                                    # PECA-TUB (coordinador, 2-12): anells amb mostreig és legítim (B01): no s'hi converteix (un inventari canviaria el sorteig) però tampoc es congela
             if isinstance(inv, dict):                       # INV-T: {tipus: n} → recursos amb nom = tipus
                 its = (t.get("posicions") or {}).get("anells") or (t.get("posicions") or {}).get("punts") or []
                 if not all(_cd_trivial(x.get("cd")) for x in [t] + list(its)):
