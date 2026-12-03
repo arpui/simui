@@ -228,3 +228,30 @@ def test_un_json_trencat_es_un_avis_no_una_xifra(tmp_path):
 def test_les_etapes_de_xarxa_no_surten_a_composicions(tmp_path):
     y = {"etapes": {"S1": {"tongades": []}}}
     assert V._composicions(tmp_path, y, [], []) == []
+
+
+# ── neudet D01 (a1387567): `k_per_base` (bool) i `objectius_F5` (llista de F ≥ 1), opcionals i editables ───────────────
+def test_k_per_base_i_objectius_f5_valen_a_la_ui_i_a_neudet_i_es_conserven():
+    f = _form()
+    f["etapes"]["C1"]["composicio"].update(k_per_base=True, objectius_F5=[1.10, 1.15, 1.20])
+    assert CF._errors(f) == [] and _falten_neudet(f) == []
+    c = yaml.safe_load(CF.to_yaml(f))["etapes"]["C1"]["composicio"]
+    assert c["k_per_base"] is True and c["objectius_F5"] == [1.10, 1.15, 1.20]
+
+
+def test_k_per_base_i_objectius_f5_absents_no_s_escriuen():
+    c = yaml.safe_load(CF.to_yaml(_form()))["etapes"]["C1"]["composicio"]
+    assert "k_per_base" not in c and "objectius_F5" not in c
+
+
+@pytest.mark.parametrize("clau,dolent", [("objectius_F5", [0.9]), ("objectius_F5", []), ("objectius_F5", "1.1"), ("k_per_base", "si")])
+def test_valors_dolents_els_diu_neudet(clau, dolent):
+    f = _form()
+    f["etapes"]["C1"]["composicio"][clau] = dolent
+    assert any(clau in x for x in CF._errors(f)), dolent
+    assert any(clau in x for x in _falten_neudet(f)), dolent
+
+
+def test_el_front_edita_k_per_base_i_objectius_f5():
+    idx = (Path(__file__).resolve().parents[1] / "src" / "simui" / "static" / "index.html").read_text(encoding="utf-8")
+    assert "p('objectius_F5')" in idx and "p('k_per_base')" in idx

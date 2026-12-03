@@ -336,7 +336,7 @@ _EDITABLE: Dict[str, Any] = {
     "etapes": {"*": {
         "que": _L, "pregunta": _L, "de": _L, "n_tubs": _L, "cerca": _L, "generador": _L,
         "composicio": {"de": _L, "anells_cd": _L, "filtre_cm": _L, "objectius": _L, "candidats": _L, "k": _L,
-                       "max_combinacions": _L, "de_motor": _L},      # COMPOSICIO (neudet 27-11, contracte §30): composicio.py CLAUS_*
+                       "max_combinacions": _L, "de_motor": _L, "k_per_base": _L, "objectius_F5": _L},      # COMPOSICIO (neudet 27-11, contracte §30): composicio.py CLAUS_*
         "tongades": [{
             "nom": _L, "inventari": _L, "seleccio": _L, "eix": _L, "max_candidats": _L, "tipus": _L, "cd": _CD, "gir": _L,
             "posicions": {

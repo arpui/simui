@@ -1481,6 +1481,8 @@ function cComposicioHtml(E, et){
     <div class="row3">${cLab('k: quants es simulen amb Cd real', cNumIn(p('k'), c.k, {min: 1, ph: 'per defecte ' + S.k_defecte}))}
       ${cLab('max_combinacions', cNumIn(p('max_combinacions'), c.max_combinacions, {min: 1, ph: 'per defecte ' + S.max_combinacions_defecte}))}
       ${cLab('de_motor (si l\'etapa té diversos motors)', cIn(p('de_motor'), c.de_motor, 'ostr', 'opcional'))}</div>
+    <div class="row">${cLab('objectius_F5: F objectiu (≥ 1), un resultat per cadascun (opcional)', cIn(p('objectius_F5'), c.objectius_F5, 'llista_num', 'p. ex. 1.10, 1.15, 1.20'))}
+      <label class="chk"><input type="checkbox" data-p="${p('k_per_base')}" data-t="bool" ${c.k_per_base === true ? 'checked' : ''}> k_per_base: els <code>k</code> millors <b>per cada base</b> (opcional; neudet composicio.py)</label></div>
     <div class="hint">Els valors buits són els de neudet (entre parèntesis, el seu valor per defecte); els obligatoris que falten els diu «Comprova». El que surt: la predicció (<b>informativa, NO citable</b>) i, al final, els <code>k</code> millors simulats amb Cd real en bandes (això sí és citable): ho veuràs als resultats.</div>
     <div class="bar"><button class="ghost" data-act="comp-" title="treu aquesta etapa del yaml">treu l'etapa de composició</button></div>`;
 }
