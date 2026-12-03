@@ -356,7 +356,7 @@ _EDITABLE: Dict[str, Any] = {
                   "xarxa_per_energia": {"llindar_MeV": _L,
                                         "baix": {"ckpts": _L, "elastic_kin_mode": _L, "elastic_cm_taules": {"H": _L, "C": _L}},
                                         "alt": {"ckpts": _L, "elastic_kin_mode": _L, "elastic_cm_taules": {"H": _L, "C": _L}}}},
-    "verificacio": {"hits": _L, "mon_mig_cm": _L, "energies_MeV": _L},         # energies_MeV: VER-24E (contracte §31 v1.30)
+    "verificacio": {"hits": _L, "mon_mig_cm": _L, "energies_MeV": _L, "millors_F5": _L, "control": _L},         # energies_MeV: VER-24E (contracte §31 v1.30)
 }
 
 
@@ -1812,6 +1812,12 @@ def _schema_verificacio() -> Dict[str, Any]:
             "hits": {"llegit": True, "fitxer": FITXA_PY, "linia": 108,
                      "descripcio": "mode del bolcat de Geant4, obligatori (G4-COMPACT): «all» (tots els passos) o "
                                    "«detect» (només les files He3(n,p), ~60 vegades menys disc)"},
+            "millors_F5": {"llegit": True, "fitxer": VERIFICA_G4_PY, "linia": _troba(VERIFICA_G4_PY, 932, 'ver.get("millors_F5")', _SCRIPTS),
+                           "descripcio": "opcional (neudet de2289fe): enter ≥ 1, els N millors per F(5) de l'etapa que van a Geant4 (+ el control); "
+                                         "sense la clau, tot com abans (quants/frontera). --noms, --criteris i --sense-cerca manen"},
+            "control": {"llegit": True, "fitxer": VERIFICA_G4_PY, "linia": _troba(VERIFICA_G4_PY, 934, 'ver.get("control")', _SCRIPTS),
+                        "descripcio": "opcional: hash (o prefix ≥ 6) o nom d'un candidat de l'etapa que s'afegeix als millors si no hi és; "
+                                      "només té efecte amb `millors_F5`"},
             "mon_mig_cm": _mon_mig_cm(),
             "energies_MeV": _verif_energies(),
             "porta": {"llegit": False, "fitxer": FITXA_PY, "linia": 105,
@@ -3209,6 +3215,11 @@ def _errors(f: Any) -> List[str]:
     mm = (f.get("verificacio") or {}).get("mon_mig_cm") if isinstance(f.get("verificacio"), dict) else None
     if mm is not None and not _pos(mm):
         e.append("verificacio.mon_mig_cm: un número > 0 (cm) o buit (§17)")
+    ver = f.get("verificacio") if isinstance(f.get("verificacio"), dict) else {}
+    if "millors_F5" in ver and not _enter(ver["millors_F5"]):                     # neudet `millors_per_F`: «cal un enter > 0»
+        e.append("verificacio.millors_F5: un enter ≥ 1 (els N millors per F(5) que van a Geant4) o buit")
+    if "control" in ver and not (isinstance(ver["control"], str) and ver["control"].strip()):
+        e.append("verificacio.control: un hash o un nom de candidat (text) o buit")
     e += _errors_objectius(f)
     e += _errors_avaluacio(f)
     e += _errors_cerca(f)

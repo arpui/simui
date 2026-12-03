@@ -2270,11 +2270,11 @@ function cVerifHtml(f){
   const claus = [...Object.keys(V), ...Object.keys(ver).filter(k => !(k in V))];
   const items = claus.map(k => {
     const info = V[k];
-    const val = k === 'mon_mig_cm' ? cNumIn('verificacio.mon_mig_cm', ver.mon_mig_cm, {min: 0, ph: 'buit: el món de sempre'}) : k === 'hits' ? cSel('verificacio.hits', [{valor: 'all'}, {valor: 'detect'}], ver.hits, 'str') : k === 'energies_MeV' && info && info.llegit ? cVerEnergiesHtml(ver) : cRO(ver[k] ?? '—');     // UI-AFINA: l'únic que neudet llegeix, editable
+    const val = k === 'mon_mig_cm' ? cNumIn('verificacio.mon_mig_cm', ver.mon_mig_cm, {min: 0, ph: 'buit: el món de sempre'}) : k === 'hits' ? cSel('verificacio.hits', [{valor: 'all'}, {valor: 'detect'}], ver.hits, 'str') : k === 'millors_F5' ? cNumIn('verificacio.millors_F5', ver.millors_F5, {min: 1, ph: 'buit: tot com abans'}) : k === 'control' ? `<input type="text" data-p="verificacio.control" data-t="ostr" placeholder="buit: sense control" size="34" value="${escD(ver.control ?? '')}">` : k === 'energies_MeV' && info && info.llegit ? cVerEnergiesHtml(ver) : cRO(ver[k] ?? '—');     // UI-AFINA: l'únic que neudet llegeix, editable
     return `<div class="kv"><div><code>${escD(k)}</code> ${val}</div>
       <div class="hint">${info ? escD(info.descripcio) : 'clau que el formulari no coneix'}${info ? ` <span class="src">(${escD(cSrc(info.fitxer, info.linia))})</span>` : ''}</div></div>`;
   }).join('');
-  return `${items}<div class="hint">Només <code>hits</code>, <code>mon_mig_cm</code> i <code>energies_MeV</code> es poden canviar aquí; la resta és de lectura: per canviar-los, a neudet (<code>disseny/campanyes/&lt;id&gt;/campanya.yaml</code>).</div>`;
+  return `${items}<div class="hint">Només <code>hits</code>, <code>mon_mig_cm</code>, <code>energies_MeV</code>, <code>millors_F5</code> i <code>control</code> es poden canviar aquí; la resta és de lectura: per canviar-los, a neudet (<code>disseny/campanyes/&lt;id&gt;/campanya.yaml</code>).</div>`;
 }
 
 // Cerca de l'etapa: el tipus és una llista tancada (cerca.py), i cada tipus té els seus camps.
