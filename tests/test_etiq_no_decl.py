@@ -274,13 +274,13 @@ CLAUS_ETAPA = {"nom", "motor", "etapa_pla", "pla", "resposta", "candidats_csv", 
 
 
 def test_el_cens_porta_el_mateix_joc_de_claus_que_el_flux():
-    """Divergència tancada: el cens ja no és minimal. Sobre els 60 manifests reals (els 30 de `06de072` —entre ells `mb10a_01`
-    i `mb_01_10`, que abans es comptaven a part— i els 30 posteriors, llistats a `DESPRES_DE_06DE072`), cada entrada de cens porta
+    """Divergència tancada: el cens ja no és minimal. Sobre els 61 manifests reals (els 30 de `06de072` —entre ells `mb10a_01`
+    i `mb_01_10`, que abans es comptaven a part— i els 31 posteriors, llistats a `DESPRES_DE_06DE072`), cada entrada de cens porta
     el joc de 23 claus d'una entrada de flux (16 + les 4 additives de MAN-FORAT `6d06c41b` + les 3 de N5 `ab1e47cf`)
     — com a molt una de més, `motiu_aturada` (additiva, decret `7585843`) — i `anterior: null` sempre.
     Neudet se'n fixa el mateix a `test_v127_no_decl.py:46-51`."""
     ds = sorted(f.parent for f in _neudet().glob("disseny/**/campanya_ui.json") if ".claude" not in f.parts)
-    # Els 30 manifests que neudet ha afegit després de `06de072` (comprovat 30-11 contra `git ls-tree`): si en surt un de nou,
+    # Els 31 manifests que neudet ha afegit després de `06de072` (comprovat 30-11 contra `git ls-tree`): si en surt un de nou,
     # aquí s'hi escriu amb la seva comissió; mai un recompte mut.
     DESPRES_DE_06DE072 = {
         "mb10b_anells": "882facd7 (19-11)",
@@ -297,10 +297,11 @@ def test_el_cens_porta_el_mateix_joc_de_claus_que_el_flux():
         "mb10a_B01": "4f27b7f0 (1-12, esborrany de B amb DOMINI-PECES)", "mb10a_B01b": "35a0a80b (1-12, esborrany germà de B01)",
         "mb10a_03p_aire": "590a2490 (2-12)", "mb10a_B01_S2": "2ef8cf2f (2-12)", "mb10a_B01b_S2": "2ef8cf2f", "mb10a_C02": "2ef8cf2f",
         "mb10a_C03": "3e324866 (3-12, C03/C03d)", "mb10a_C03d": "3e324866",
+        "mb10a_D01": "7ac21736 (D01, 3-12)",
     }
     noms = {d.name for d in ds}
-    assert set(DESPRES_DE_06DE072) <= noms and len(DESPRES_DE_06DE072) == 30, set(DESPRES_DE_06DE072) - noms
-    assert len(ds) == 60, f"són {len(ds)} manifests, no 60 (30 de `06de072` + els 30 de DESPRES_DE_06DE072): " \
+    assert set(DESPRES_DE_06DE072) <= noms and len(DESPRES_DE_06DE072) == 31, set(DESPRES_DE_06DE072) - noms
+    assert len(ds) == 61, f"són {len(ds)} manifests, no 61 (30 de `06de072` + els 31 de DESPRES_DE_06DE072): " \
                           f"({len(noms - set(DESPRES_DE_06DE072))} fora de la llista); si n'hi ha de nous, afegeix-los a DESPRES_DE_06DE072 amb la seva comissió"
     n_cens = 0
     for d in ds:

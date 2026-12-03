@@ -356,7 +356,7 @@ _EDITABLE: Dict[str, Any] = {
                   "xarxa_per_energia": {"llindar_MeV": _L,
                                         "baix": {"ckpts": _L, "elastic_kin_mode": _L, "elastic_cm_taules": {"H": _L, "C": _L}},
                                         "alt": {"ckpts": _L, "elastic_kin_mode": _L, "elastic_cm_taules": {"H": _L, "C": _L}}}},
-    "verificacio": {"hits": _L, "mon_mig_cm": _L, "energies_MeV": _L, "millors_F5": _L, "control": _L},         # energies_MeV: VER-24E (contracte §31 v1.30)
+    "verificacio": {"hits": _L, "mon_mig_cm": _L, "energies_MeV": _L, "millors_F5": _L, "control": _L, "quants": _L, "n_per_energia": _L},         # energies_MeV: VER-24E (contracte §31 v1.30)
 }
 
 
@@ -1798,15 +1798,15 @@ def _errors_verif_energies(f: Dict[str, Any]) -> List[str]:
 
 
 def _schema_verificacio() -> Dict[str, Any]:
-    _linia(VERIFICA_G4_PY, 398, '"--aleatoris"', _SCRIPTS)
-    _linia(VERIFICA_G4_PY, 400, '"--n"', _SCRIPTS)
+    l_q = _troba(VERIFICA_G4_PY, 927, 'ver.get("quants")', _SCRIPTS)
+    l_n = _troba(VERIFICA_G4_PY, 926, 'ver.get("n_per_energia")', _SCRIPTS)
     _linia(FITXA_PY, 70, '"n_per_energia"')
     _linia(FITXA_PY, 105, '"n_per_energia"')
     _linia(FITXA_PY, 108, '"hits"')
-    return {"quants": {"llegit": True, "fitxer": VERIFICA_G4_PY, "linia": 398,
+    return {"quants": {"llegit": True, "fitxer": VERIFICA_G4_PY, "linia": l_q,
                        "descripcio": "quants candidats van a Geant4 (verifica_g4.py el llegeix del yaml; --quants el "
                                      "sobreescriu i el meta ho diu, AFINA-N)"},
-            "n_per_energia": {"llegit": True, "fitxer": VERIFICA_G4_PY, "linia": 400,
+            "n_per_energia": {"llegit": True, "fitxer": VERIFICA_G4_PY, "linia": l_n,
                               "descripcio": "primaris per energia a Geant4 (verifica_g4.py el llegeix del yaml; --n el "
                                             "sobreescriu i el meta ho diu, AFINA-N)"},
             "hits": {"llegit": True, "fitxer": FITXA_PY, "linia": 108,
@@ -3218,6 +3218,10 @@ def _errors(f: Any) -> List[str]:
     ver = f.get("verificacio") if isinstance(f.get("verificacio"), dict) else {}
     if "millors_F5" in ver and not _enter(ver["millors_F5"]):                     # neudet `millors_per_F`: «cal un enter > 0»
         e.append("verificacio.millors_F5: un enter ≥ 1 (els N millors per F(5) que van a Geant4) o buit")
+    for k_, txt_ in (("quants", "quants: un enter ≥ 1 (candidats que van a Geant4; `limita(quants)`) o buit"),
+                     ("n_per_energia", "n_per_energia: un enter ≥ 1 (primaris per energia a Geant4; verifica_g4 en fa `int(n)`) o buit")):
+        if k_ in ver and not _enter(ver[k_]):
+            e.append("verificacio." + txt_)
     if "control" in ver and not (isinstance(ver["control"], str) and ver["control"].strip()):
         e.append("verificacio.control: un hash o un nom de candidat (text) o buit")
     e += _errors_objectius(f)
