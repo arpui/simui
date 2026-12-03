@@ -32,8 +32,9 @@ from . import campanya_form as CF
 from . import campanya_git as CG
 from . import campanya_vista as CV
 
-#: l'id d'una campanya: com a nom de carpeta, sense camins ni majúscules
-ID_RE = re.compile(r"^[a-z0-9][a-z0-9_]{1,63}$")
+#: l'id d'una campanya: com a nom de carpeta, sense camins. Neudet no n'escriu cap regla (només el nom de carpeta; `fitxa.py` no el filtra) i
+#: les seves campanyes porten majúscules (mb10a_C03d, mb10a_B01): s'accepta [A-Za-z0-9_] (coordinador, 3-12)
+ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_]{1,63}$")
 ESTAT = CV.ESTAT_PROPOSTA
 FITXERS = ("campanya.yaml", "comprova.json")
 #: el text que Albert envia al planificador (flux, «Missatges»)
@@ -48,7 +49,7 @@ class DesaError(ValueError):
 
 def valida_id(id_: Any) -> str:
     if not isinstance(id_, str) or not ID_RE.match(id_):
-        raise DesaError(f"id de campanya no vàlid: {id_!r} (cal ^[a-z0-9][a-z0-9_]{{1,63}}$, p. ex. c05_prova)")
+        raise DesaError(f"id de campanya no vàlid: {id_!r} (cal ^[A-Za-z0-9][A-Za-z0-9_]{{1,63}}$, p. ex. c05_prova)")
     return id_
 
 
@@ -59,7 +60,7 @@ def id_derivat(id_: str, existents: Iterable[str] = ()) -> str:
     valida_id(id_)
     ocupats = set(existents)
     head, sep, tail = id_.partition("_")
-    base = head[:-1] if re.fullmatch(r"[a-z0-9]*\d[a-z]", head) else head
+    base = head[:-1] if re.fullmatch(r"[A-Za-z0-9]*\d[a-z]", head) else head
     for lletra in string.ascii_lowercase[1:]:               # b, c, d…; la «a» és la de l'original
         cand = f"{base}{lletra}{sep}{tail}"
         if cand not in ocupats and ID_RE.match(cand):

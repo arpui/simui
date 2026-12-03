@@ -3473,7 +3473,8 @@ async function kModifica(){
 // «Tanteja»: una proposta nova amb el contingut d'aquesta campanya (id derivat). L'original no es toca.
 function kAccions(){
   return '<div class="bar"><button class="ghost" data-k="tanteja" title="Una campanya nova (id derivat) amb el contingut d’aquesta, per modificar-la. L’original no es toca">Proposta</button>' +
-    '<span class="hint">Obre una proposta nova amb el contingut d\'aquesta campanya (id derivat). L\'original no es toca.</span></div>';
+    '<button class="ghost" data-k="congela" title="Veure la definició d’aquesta campanya (el formulari, només lectura). No en crea cap de nova">Veure definició</button>' +
+    '<span class="hint">«Proposta» obre una proposta nova amb el contingut d\'aquesta campanya (id derivat; l\'original no es toca). «Veure definició» només la mostra, en lectura.</span></div>';
 }
 function kDefinicio(v){
   const d = v.definicio || {};
@@ -3805,7 +3806,7 @@ function kParamsCandidats(v, clau){
 function kVariants(e){
   const vs = Array.isArray(e.motors) ? e.motors : [];
   if(!vs.length) return '';
-  return vs.map(v => `<details class="fold" data-kv="${escD(v.nom)}"><summary>vista normal de <code>${escD(v.nom)}</code> <span class="hint">(l'execució d'aquest motor: els fitxers d'una etapa normal a neudet)</span></summary>${kVariantCos(v)}</details>`).join('');
+  return vs.map(v => `<details class="fold" data-kv="${escD(v.nom)}"${e.comparacio ? '' : ' open'}><summary>vista normal de <code>${escD(v.nom)}</code> <span class="hint">(l'execució d'aquest motor: els fitxers d'una etapa normal a neudet)</span></summary>${kVariantCos(v)}</details>`).join('');
 }
 function kVariantCos(v){
   const eix = kVaAlPareto(KC.v, false) ? KC.v.pareto.eixos : null;

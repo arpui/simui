@@ -121,7 +121,7 @@ def test_desa_per_http_sense_certificacio_refusa_i_no_escriu(url, neudet_tmp):
     assert _arbre(neudet_tmp) == antes
 
 
-@pytest.mark.parametrize("id_", ["../x", "C05", "c"])
+@pytest.mark.parametrize("id_", ["../x", "c05-x", "c"])
 def test_desa_per_http_id_dolent_es_400(url, neudet_tmp, id_):
     antes = _arbre(neudet_tmp)
     code, body = _json(url, "/api/campanya/desa", {"form": _form(id_)})

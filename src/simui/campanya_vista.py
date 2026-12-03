@@ -877,25 +877,25 @@ def _motors(d: Path, ev: Dict[str, Any], avisos: List[str], ment: Optional[Dict[
     ev["comparacio"] = None
     ev["motors"] = []
     base = ev["fitxers"].get("dir")
-    if not base:                                    # etapa declarada que encara no ha corregut
-        return
-    rel = PurePosixPath(base) / "comparacio_motors.json"
-    if not (d / rel).is_file():
-        return
-    try:
-        cm = _json(_dins(d, rel.as_posix(), ev["nom"]))
-    except (ValueError, OSError, CampanyaError) as exc:
-        avisos.append(f"{ev['nom']}: no s'ha pogut llegir comparacio_motors.json: {exc}")
-        return
-    ev["comparacio"] = cm
-    for m in (cm.get("motors") or []):
-        nom = m.get("nom") if isinstance(m, dict) else None
-        if not nom or m.get("aplicable") is False:
-            continue                                # «no aplicable»: el motiu es mostra a la columna de la comparació
-        vdir = PurePosixPath(base) / "motors" / nom
+    rel = PurePosixPath(base) / "comparacio_motors.json" if base else None
+    if rel is None or not (d / rel).is_file():
+        # Sense comparació (mb10a_C03d: un sol motor `B1` a `etapes/S1/motors/B1/`, el manifest sense `dir`): les variants són les que
+        # el manifest de neudet declara amb `candidats_csv` (`etapes[].motors[]`); mai un camí endevinat. Sense això, la taula no hi era.
+        decl = [(x["nom"], PurePosixPath(x["candidats_csv"]).parent) for x in ((ment or {}).get("motors") or [])
+                if isinstance(x, dict) and x.get("nom") and isinstance(x.get("candidats_csv"), str)]
+    else:
+        try:
+            cm = _json(_dins(d, rel.as_posix(), ev["nom"]))
+        except (ValueError, OSError, CampanyaError) as exc:
+            avisos.append(f"{ev['nom']}: no s'ha pogut llegir comparacio_motors.json: {exc}")
+            return
+        ev["comparacio"] = cm
+        decl = [(m["nom"], PurePosixPath(base) / "motors" / m["nom"]) for m in (cm.get("motors") or [])
+                if isinstance(m, dict) and m.get("nom") and m.get("aplicable") is not False]   # «no aplicable»: el motiu és a la columna de la comparació
+    for nom, vdir in decl:
         csv_rel = (vdir / "candidats.csv").as_posix()
         if not (d / csv_rel).is_file():
-            avisos.append(f"{ev['nom']}: comparacio_motors.json diu el motor {nom} i {csv_rel} no hi és")
+            avisos.append(f"{ev['nom']}: el motor {nom} (comparacio_motors.json o manifest de neudet) i {csv_rel} no hi és")
             continue
         e2: Dict[str, Any] = {"nom": f"{ev['nom']} · {nom}", "motor": nom, "dir": vdir.as_posix(), "candidats": csv_rel}
         for clau, arxiu in (("resultats_tub", "resultats_tub.json"), ("meta", "meta.json")):

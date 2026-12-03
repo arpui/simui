@@ -135,7 +135,7 @@ def test_id_derivat_sense_guio_i_sense_prefix_numeric():
     assert CD.id_derivat("prova_draft", []) == "provab_draft"
 
 
-@pytest.mark.parametrize("bo", ["../c05", "c05/../../x", "C05_prova", "c", "x y", ".", "..", "c05_prova/", "", None, 7])
+@pytest.mark.parametrize("bo", ["../c05", "c05/../../x", "c05-prova", "c", "x y", ".", "..", "c05_prova/", "", None, 7])
 def test_valida_id_refusa_el_que_no_es_nom_de_carpeta(bo):
     with pytest.raises(CD.DesaError):
         CD.valida_id(bo)
@@ -256,7 +256,7 @@ def test_desa_com_a_nova_exigeix_id_diferent_i_original_real(neudet_tmp, cert_ok
     assert not (neudet_tmp / "disseny" / "campanyes" / "mb1_nova").exists()
 
 
-@pytest.mark.parametrize("bo", ["../c05", "c05/../../x", "C05_prova", "c", "x y", "."])
+@pytest.mark.parametrize("bo", ["../c05", "c05/../../x", "c05-prova", "c", "x y", "."])
 def test_desa_refusa_ids_dolents_i_no_escriu_res(neudet_tmp, cert_ok, bo):
     _real_c04()
     antes = _arbre(neudet_tmp)
