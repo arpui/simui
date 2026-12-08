@@ -52,6 +52,13 @@ font-size:13px;margin:8px 0}
 .panel.warn{border-left-color:var(--warn)}
 .panel.ok{border-left-color:var(--good)}
 .panel.bad{border-left-color:var(--bad)}
+/* INDICADOR-CARGA: spinner de càrrega (resultats/figures), amb el temps transcorregut si passa de 3 s */
+.carrega{display:flex;align-items:center;gap:10px;background:var(--panel);border-left:3px solid var(--accent);
+padding:10px 12px;font-size:13px;margin:8px 0}
+.carrega .spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);
+border-top-color:var(--accent);animation:spin .8s linear infinite;flex:0 0 auto}
+.carrega .carrega-s{color:var(--muted);font-size:12px;white-space:nowrap}
+@keyframes spin{to{transform:rotate(1turn)}}
 textarea.json{min-height:220px;font-size:12px;line-height:1.35;white-space:pre}
 textarea.prompt{min-height:62px}
 .err{color:var(--bad);font-size:12px;margin-top:4px}
@@ -3336,20 +3343,42 @@ function kTagEstat(e){
 // Una aprovada o executada sense manifest només mostra la definició i la certificació: els resultats
 // per etapa no existeixen fins que neudet publica el campanya_ui.json.
 function kBasica(v){ return ['aprovada', 'executada'].includes(v.estat_yaml) && !!v.provisional; }
+// CARGA-DEF-BEGIN
+// INDICADOR-CARGA: el spinner de càrrega de la zona on sortiran els resultats/figures — mai pantalla buida.
+// «S'estan carregant els resultats de X…»; si passa de CARGA_MAX_MS (3 s), el temps transcorregut. Cada crida
+// enllaça el cronòmetre a la zona que pinta; done() l'atura (quan la pinta nova substitueix el spinner).
+const CARGA_MAX_MS = 3000;
+function carrega(sel, text, maxMs = CARGA_MAX_MS){
+  const el = Q(sel), t0 = Date.now();
+  el.innerHTML = `<div class="carrega" role="status" data-carrega><span class="spin" aria-hidden="true"></span><span>${escD(text)}</span><span class="carrega-s" hidden></span></div>`;
+  const s = el.querySelector('.carrega-s');
+  const iv = setInterval(() => {
+    const ms = Date.now() - t0;
+    if(ms >= maxMs){ s.hidden = false; s.textContent = '· ' + Math.floor(ms / 1000) + ' s'; }
+  }, 250);
+  return {done(){ clearInterval(iv); }};
+}
+// CARGA-DEF-END
 async function kCarrega(id){
   const seq = ++KC.seq;                        // una resposta antiga no pot pintar una campanya que ja no és la seleccionada
   KC.id = id;
-  document.getElementById('k-out').innerHTML = '<div class="hint">Llegint la campanya de neudet…</div>';
-  const v = await api('/api/campanya/vista?id=' + kEnc(id));
-  if(seq !== KC.seq) return;
-  if(!CP.schema) CP.schema = await api('/api/campanya/schema');      // la clau del buit de parella (buit_parella_cm) la diu neudet
-  if(seq !== KC.seq) return;
-  KC.v = v;
-  KC.inf = null;
-  try{ KC.inf = await api('/api/campanya/informes?id=' + kEnc(id)); }
-  catch(e){ KC.inf = {error: e.message, id, etapes: [], conclusions: []}; }
-  if(seq !== KC.seq) return;
-  kPinta();
+  const car = carrega('#k-out', `S'estan carregant els resultats de ${id}…`);
+  try{
+    const v = await api('/api/campanya/vista?id=' + kEnc(id));
+    if(seq !== KC.seq) return;
+    if(!CP.schema) CP.schema = await api('/api/campanya/schema');      // la clau del buit de parella (buit_parella_cm) la diu neudet
+    if(seq !== KC.seq) return;
+    KC.v = v;
+    KC.inf = null;
+    try{ KC.inf = await api('/api/campanya/informes?id=' + kEnc(id)); }
+    catch(e){ KC.inf = {error: e.message, id, etapes: [], conclusions: []}; }
+    if(seq !== KC.seq) return;
+    kPinta();
+  } catch(e){
+    if(seq === KC.seq) kErr(e.message);        // l'error de neudet, tal com és, al mateix lloc del spinner
+  } finally{
+    car.done();
+  }
 }
 // DIAG-UI (contracte §18): l'avís fix de les campanyes de diagnòstic. El text és el de neudet quan el porta.
 const diagTxt = d => (d && d.text) || 'diagnòstic, no citable';
@@ -5577,7 +5606,7 @@ Q('#d-baixa').onclick = async () => {
 };
 
 // ── Resultats per tub: els de neudet per al disseny del full (dCtx) ───────────
-const RS = {entries: [], vista: null, comp: null, seq: 0};
+const RS = {entries: [], vista: null, comp: null, seq: 0, vseq: 0};
 
 function rErr(msg){ Q('#r-etapes').innerHTML = `<div class="panel bad">${escD(msg)}</div>`; }
 function rBuit(msg){
@@ -5593,6 +5622,7 @@ async function rLoad(){
     rBuit('Cap disseny carregat: obre un candidat d’una campanya, o carrega un disseny a «Obre un disseny».');
     return;
   }
+  const car = carrega('#r-etapes', `S'estan carregant els resultats de ${c.nom || c.hash}…`);
   try{
     const q = new URLSearchParams({hash: c.hash});
     const de = rCampDe();
@@ -5607,6 +5637,7 @@ async function rLoad(){
     rEnergies();
     await rVista();
   } catch(e){ if(seq === RS.seq) rErr(e.message); }
+  finally{ car.done(); }
   dTantejaEstat();
 }
 function rEnergies(){
@@ -5619,15 +5650,25 @@ function rEnergies(){
 }
 async function rVista(){
   const c = dCtx(); if(!c || !c.hash) return;
+  const seq = ++RS.vseq;                      // una resposta antiga no pot pintar una vista que la triada ja ha substituït
+  const st = Q('#r-stage').value, en = Q('#r-energia').value;
+  const e = RS.entries.find(x => x.path === st);
+  const car = carrega('#r-etapes', `S'estan carregant els resultats de ${e ? (e.retol || e.etapa) : (c.nom || c.hash)}…`);
   const q = new URLSearchParams({hash: c.hash});
   const de = rCampDe();
   if(de) q.set('campanya', de);
-  const st = Q('#r-stage').value, en = Q('#r-energia').value;
   if(st) q.set('stage', st);
   if(en) q.set('energia', en);
-  const r = await api('/api/results?' + q.toString());
-  RS.entries = r.entries; RS.vista = r.vista; RS.comp = r.comparativa;
-  rPinta();
+  try{
+    const r = await api('/api/results?' + q.toString());
+    if(seq !== RS.vseq) return;
+    RS.entries = r.entries; RS.vista = r.vista; RS.comp = r.comparativa;
+    rPinta();
+  } catch(err){
+    if(seq === RS.vseq) rErr(err.message);
+  } finally{
+    car.done();
+  }
 }
 function metricsHtml(m){
   const keys = ['eps_mitja','planor_f','cv','eps_min','res_E_k','err_grups','pareto_rang','robusta','ronda','n'];
