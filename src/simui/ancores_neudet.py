@@ -104,7 +104,9 @@ ANCORES: Dict[str, Anc] = {
 
 #: constants-diccionari `*_LINIA` {clau: línia}: la plantilla de l'àncora porta `{k}` (la clau, escapada)
 ANCORES_CLAU: Dict[str, Anc] = {
-    "METRIQUES_LINIA": _d("objectius.py", r'^\s+"{k}":\s*\('),            # el registre: «    "eps_mitja": (…»
+    # el registre: «    "eps_mitja": (…» — exactament 4 espais: `PAPER` també obre una línia amb «"eps5_eps1": (…» (neudet
+    # cceb0837, línia 36) i `\s+` agafava aquella, no el registre.
+    "METRIQUES_LINIA": _d("objectius.py", r'^    "{k}":\s*\('),
     "PESOS_LINIA": _d("objectius.py", r'w == "{k}"'),
     "CERQUES_LINIA": _d("cerca.py", r'registra\("{k}"\)'),
     "XARXES_LINIA": _d("avaluador.py", r"if xarxa not in \("),

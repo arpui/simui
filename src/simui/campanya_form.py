@@ -125,6 +125,7 @@ TUB = "__TUB__"                                                 # marca de la pl
 METRIQUES_LINIA: Dict[str, int] = {
     "eps_mitja": 71, "cv": 72, "rang": 73, "planor_f": 78, "eps_min": 80, "cd_cm2": 94, "eps_gamma": 95,   # METRIQUES
     "eps_av_10": 85, "eps_av_5": 89, "F_5": 91, "F_8": 92, "F_10": 93,                # PAPER (MB01-PARELLES P4; eps_av_5: COMPOSICIO, additiva)
+    "eps5_eps1": 96,                               # PAPER (tipus «q»): quocient ε(5 MeV)/ε(1 MeV), mbg_A02 — neudet cceb0837
     "q_rang": 123, "q_monoton": 124, "res_E": 125,                                    # METRIQUES_GRUP (MET2)
     "N_obj": 152, "sE_N": 153, "n_ef": 154,                                           # METRIQUES_GRUP2 (IND)
     "res_E_k": 193, "err_grups": 194,                                              # METRIQUES_GRUP3 (MET3)
@@ -2927,7 +2928,8 @@ def _nom_obj(x: Any, alies: Dict[str, str]) -> Any:
 
 
 def _errors_paper(noms: List[Any], graella: List[Any]) -> List[str]:
-    """MB01-PARELLES P4 (neudet, `objectius._punts_paper`): les mètriques del paper (`eps_av_10`, `F_5`, `F_8`, `F_10`) es calculen
+    """MB01-PARELLES P4 (neudet, `objectius._punts_paper`): les mètriques del paper (`ob.PAPER`: `eps_av_10`, `eps_av_5`, `F_5`,
+    `F_8`, `F_10` i `eps5_eps1`) es calculen
     sobre els 24 punts de `GRAELLA_PAPER_MEV` ≤ E_max; si al domini en falta un (o hi és repetit), neudet fa ⛔. Es diu abans,
     en paraules. Els punts i les E_max són de neudet (`_mods_neudet`), no una còpia."""
     ob = _mods_neudet()[0]

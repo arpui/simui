@@ -202,10 +202,11 @@ def test_eps_gamma_es_soroll_de_neudet_i_la_ui_no_la_deixa_decidir():
 
 
 def test_les_metriques_del_paper_son_de_neudet_poden_decidir_i_mai_s_afegeixen_soles():
-    """Bessó (neudet MB01-PARELLES P4, `97d8461a`): `eps_av_10`, `F_5`, `F_8`, `F_10` són a la taula de neudet amb el seu sentit
-    (`PAPER`), poden decidir (no són soroll), són a les `metriques` de la finalitat comptador i neudet no les afegeix mai soles
-    (`MAI_AUTO`): la UI no les posa a `informatives: auto` ni als noms per defecte, i una restricció o `pareto` que les citi
-    sense haver-les demanat a `metriques` rebota igual que qualsevol mètrica no calculada. La UI no en copia cap fórmula."""
+    """Bessó (neudet MB01-PARELLES P4, `97d8461a`; + `eps5_eps1`, `cceb0837`): les mètriques del paper (`O.PAPER`:
+    `eps_av_10`, `eps_av_5`, `F_5`, `F_8`, `F_10` i `eps5_eps1`) són a la taula de neudet amb el seu sentit, poden decidir
+    (no són soroll), són a les `metriques` de la finalitat comptador i neudet no les afegeix mai soles (`MAI_AUTO`): la UI no
+    les posa a `informatives: auto` ni als noms per defecte, i una restricció o `pareto` que les citi sense haver-les demanat a
+    `metriques` rebota igual que qualsevol mètrica no calculada. La UI no en copia cap fórmula."""
     _neudet()
     from neudet.disseny import objectius as O
     if not hasattr(O, "PAPER"):
@@ -217,12 +218,42 @@ def test_les_metriques_del_paper_son_de_neudet_poden_decidir_i_mai_s_afegeixen_s
         assert per_nom[nom]["decideix"] is True, nom
         assert nom in s["cicle_nou"]["finalitats"]["comptador"]["metriques"], nom
         assert nom not in CF.AUTO_NOMS and nom not in CF.DEFECTE_NOMS, nom
-    assert {n: per_nom[n]["sentit"] for n in O.PAPER} == {"eps_av_10": "max", "eps_av_5": "max", "F_5": "min", "F_8": "min", "F_10": "min"}
+    assert {n: per_nom[n]["sentit"] for n in O.PAPER} == {"eps_av_10": "max", "eps_av_5": "max", "F_5": "min", "F_8": "min",
+                                                           "F_10": "min", "eps5_eps1": "max"}
     # el cicle d'abans: sense demanar-la a `metriques`, una mètrica del paper al pareto rebota; demanada, passa
     ob = {"metriques": ["eps_mitja", "cv"], "pareto": [["eps_av_10", "max"], ["cv", "min"]]}
     assert any("eps_av_10" in e and "no és a objectius.metriques" in e for e in CF._errors_objectius(_form(ob)))
     ob["metriques"] = ["eps_mitja", "cv", "eps_av_10"]
     assert not any("eps_av_10" in e for e in CF._errors_objectius(_form(ob)))
+
+
+def test_eps5_eps1_cita_el_registre_de_neudet_i_neu_es_sobre_la_graella_del_paper():
+    """Bessó (neudet `cceb0837`, mbg_A02): `eps5_eps1` = ε(5 MeV)/ε(1 MeV) és al registre `METRIQUES` de neudet i a `PAPER`
+    (tipus «q», E_max 5 MeV). Les dues línies comencen per «"eps5_eps1": (», i la UI n'ha de citar el **registre**
+    (`METRIQUES_LINIA`), no el de `PAPER`. Sentit i frase són els de neudet (`PREGUNTES` / `METRIQUES`), pot decidir (no és
+    soroll), és `MAI_AUTO`, i com les altres del paper es calcula sobre `GRAELLA_PAPER_MEV` ≤ 5 MeV: si al domini en falta un
+    punt, la UI ho diu abans. Només per la finalitat comptador (l'espectrometre no en té). Cap fórmula còpia."""
+    root = _neudet()
+    from neudet.disseny import objectius as O
+    linies = root.joinpath(*CF._DIS, CF.OBJECTIUS_PY).read_text(encoding="utf-8").splitlines()
+    per_nom = {m["nom"]: m for m in CF.schema()["objectius"]["metriques"]}
+    m = per_nom["eps5_eps1"]
+    paper = next(i + 1 for i, l in enumerate(linies) if '"eps5_eps1": ("q"' in l)
+    assert m["linia"] != paper, f"la UI cita {CF.OBJECTIUS_PY}:{m['linia']} (la de PAPER) i no el registre"
+    assert linies[m["linia"] - 1].startswith('    "eps5_eps1": ('), f"{CF.OBJECTIUS_PY}:{m['linia']}: {linies[m['linia'] - 1]}"
+    assert m["sentit"] == O.PREGUNTES["eps5_eps1"]["sentit"] == "max"
+    assert m["descripcio"] == O.METRIQUES["eps5_eps1"][2]
+    assert m["decideix"] is True and "eps5_eps1" in O.MAI_AUTO and "eps5_eps1" not in O.SOROLL
+    assert "eps5_eps1" not in CF.AUTO_NOMS and "eps5_eps1" not in CF.DEFECTE_NOMS
+    # sobre la graella del paper (≤ E_max): amb la graella sencera de neudet no hi ha error; si en falta un punt, sí
+    graella = list(O.GRAELLA_PAPER_MEV)
+    assert CF._errors_paper(["eps5_eps1"], graella) == []
+    sense = [g for g in graella if g != graella[O.GRAELLA_PAPER_MEV.index(1.0)]]
+    assert "eps5_eps1" in CF._errors_paper(["eps5_eps1"], sense)[0]
+    assert CF._errors_paper(["eps_mitja"], sense) == []
+    # només comptador
+    f = CF.schema()["objectius"]["cicle_nou"]["finalitats"]
+    assert "eps5_eps1" in f["comptador"]["metriques"] and "eps5_eps1" not in f["espectrometre"]["metriques"]
 
 
 def _pagina_filtra_soroll(s):
