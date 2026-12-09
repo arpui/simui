@@ -21,6 +21,7 @@ from . import api
 from .api import ask, llm_status, meta, render_all
 from . import campanya_vista as CV
 from . import inventari as INV
+from . import motors as MOT
 
 PAGE_PATH = Path(__file__).resolve().parent / "static" / "index.html"   # es llegeix a cada petició: un canvi es veu recarregant, sense reiniciar
 PAGE = PAGE_PATH.read_text()   # només per compatibilitat (scripts/serve.py l'importa); el servidor no el fa servir
@@ -147,6 +148,8 @@ class Handler(BaseHTTPRequestHandler):
             self._tracta(api.tasques)
         elif path == "/api/motors":                            # només lectura (GET): límits dels motors i discrepàncies de neudet
             self._tracta(api.motors)
+        elif path == "/api/motors/doc":                        # documentació de referència de motors (llista blanca explícita)
+            self._doc_motors(parse_qs(url.query))
         elif path == "/api/inventari/fitxa":                   # el .md que anomena validacions.json per un tub del catàleg
             self._fitxa_inventari(parse_qs(url.query))
         else:
@@ -173,6 +176,23 @@ class Handler(BaseHTTPRequestHandler):
         if f.suffix.lower() == ".svg":
             extra["Content-Security-Policy"] = "sandbox"       # un SVG servit no executa res
         self._send(200, f.read_bytes(), CV.tipus_de(f), extra)
+
+    def _doc_motors(self, q: Dict[str, Any]) -> None:
+        """Documentació associada als motors (només lectura, llista blanca a `motors.DOCS_MOTORS`)."""
+        try:
+            f = MOT.doc_fitxer(q.get("rel", [""])[0])
+        except PermissionError as exc:
+            self._json({"error": str(exc)}, 403)
+            return
+        except FileNotFoundError as exc:
+            self._json({"error": str(exc)}, 404)
+            return
+        except _ERRORS_D_ENTRADA as exc:
+            self._json({"error": str(exc) or type(exc).__name__}, 400)
+            return
+        self._send(200, f.read_bytes(), CV.tipus_de(f),
+                   {"X-Content-Type-Options": "nosniff",
+                    "X-Cam-i": quote(str(f)), "X-Mtime": CV.mtime_iso(f)})
 
     def _fitxa_inventari(self, q: Dict[str, Any]) -> None:
         """La fitxa d'un tub del catàleg (INVENTARI-UI): el .md que anomena `validacions.json`.

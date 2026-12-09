@@ -548,6 +548,8 @@ background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:4px;
 <div id="m-err"></div>
 <main>
 <aside>
+  <h2>Documentació</h2>
+  <div class="hint" id="m-docs">—</div>
   <h2>Font</h2>
   <div class="hint" id="m-font">llegint neudet…</div>
   <h2>Filtres · discrepàncies</h2>
@@ -563,7 +565,7 @@ background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:4px;
     (neudet, <code>docs/site/detector/</code>). Només lectura: per afegir-hi una cosa, a neudet.</div>
 </aside>
 <section class="out">
-  <article class="card"><header><h3>Límits dels motors per energia</h3></header>
+  <article class="card"><header><h3>Límits dels motors per energia</h3><span class="hint" id="m-docs-bar"></span></header>
     <div class="tblwrap" id="m-limits"></div><div class="hint" id="m-notes"></div></article>
   <article class="card"><header><h3>Discrepàncies i deficiències</h3><span class="hint" id="m-comte"></span></header>
     <div class="tblwrap" id="m-disc"></div></article>
@@ -779,6 +781,13 @@ async function mtInicia(){
   MT = await api('/api/motors');
   Q('#m-err').innerHTML = '';
   const L = MT.limits, D = MT.discrepancies;
+  const docsHtml = (MT.docs || []).map(d =>
+    `<div><a href="#motors" data-mdoc="${escD(d.rel)}" data-titol="${escD(d.titol)}">${escD(d.titol)}</a></div>`
+  ).join('');
+  if(Q('#m-docs')) Q('#m-docs').innerHTML = docsHtml || '—';
+  if(Q('#m-docs-bar')) Q('#m-docs-bar').innerHTML = (MT.docs || []).map(d =>
+    `<a href="#motors" data-mdoc="${escD(d.rel)}" data-titol="${escD(d.titol)}">${escD(d.titol)}</a>`
+  ).join(' · ');
   Q('#m-font').innerHTML = `<div><code>${escD(L.font)}</code></div><div><code>${escD(D.font)}</code></div>`;
   Q('#m-limits').innerHTML = '<table class="tbl"><thead><tr>' + L.cap.map(h => `<th>${escD(h)}</th>`).join('') + '</tr></thead><tbody>' +
     L.files.map(r => '<tr>' + L.cap.map((h, i) => i < 3 ? `<td>${tqMd(r[h])}</td>` : `<td class="wrap">${tqCl(r[h])}</td>`).join('') + '</tr>').join('') +
@@ -794,9 +803,18 @@ async function mtInicia(){
   omplir('#m-f-estat', D.estats, 'tots els estats');
   mtPinta();
 }
+function mtDoc(rel, titol){
+  fxCarrega('/api/motors/doc?rel=' + kEnc(rel), rel, titol || rel)
+    .catch(e => Q('#m-err').innerHTML = `<div class="panel bad pre">${escD(e.message)}</div>`);
+}
 function mtEscolta(){
   ['#m-f-motor', '#m-f-material', '#m-f-estat'].forEach(s => Q(s).onchange = () => MT && mtPinta());
   Q('#m-f-e').oninput = () => MT && mtPinta();
+  const pg = Q('#pg-motors');
+  if(pg) pg.addEventListener('click', e => {
+    const a = e.target.closest('a[data-mdoc]');
+    if(a){ e.preventDefault(); mtDoc(a.dataset.mdoc, a.dataset.titol); }
+  });
 }
 // MOTORS-DEF-END
 </script>

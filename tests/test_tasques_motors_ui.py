@@ -77,10 +77,21 @@ def test_motors_llegeix_neudet_real():
 
 def test_rutes_i_pagines_hi_son():
     srv = (ROOT / "src" / "simui" / "server.py").read_text(encoding="utf-8")
-    assert '"/api/tasques"' in srv and '"/api/motors"' in srv
+    assert '"/api/tasques"' in srv and '"/api/motors"' in srv and '"/api/motors/doc"' in srv
     for marca in ('data-tab="tasques"', 'data-tab="motors"', 'id="pg-tasques"', 'id="pg-motors"',
-                  "// TASQUES-DEF-BEGIN", "// MOTORS-DEF-BEGIN"):
+                  'id="m-docs"', 'id="m-docs-bar"', "// TASQUES-DEF-BEGIN", "// MOTORS-DEF-BEGIN"):
         assert marca in INDEX, marca
+
+
+def test_motors_doc_llista_blanca():
+    _neudet()
+    m = MOT.motors()
+    rels = [d["rel"] for d in m["docs"]]
+    assert "docs/site/detector/estat_materials_B1.md" in rels
+    assert MOT.doc_fitxer("docs/site/detector/estat_materials_B1.md").is_file()
+    for dolent in ("", "../secrets", "docs/site/detector/limits_motors.md", "/etc/passwd"):
+        with pytest.raises(PermissionError):
+            MOT.doc_fitxer(dolent)
 
 
 def _js(bloc: str, expr: str, dades):

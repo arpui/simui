@@ -21,6 +21,9 @@ from simui import tasques as TQ
 
 LIMITS_REL = "docs/site/detector/limits_motors.md"
 DISCREP_REL = "docs/site/detector/discrepancies.yaml"
+DOCS_MOTORS: Dict[str, str] = {
+    "docs/site/detector/estat_materials_B1.md": "Estat dels materials i motors B1 (neutrons i gammes)",
+}
 CAP_LIMITS = ["motor", "fins a (MeV)", "avís a partir de (MeV)", "condició", "codi", "text de l'avís", "per què", "font"]
 ESTATS = ("obert", "explicat", "corregit", "acceptat")
 CAMPS_OBLIGATORIS = ("id", "data", "motors", "estat")
@@ -95,5 +98,18 @@ def discrepancies() -> Dict[str, Any]:
             "llegenda_estats": list(ESTATS)}
 
 
+def doc_fitxer(rel: str) -> Path:
+    """Camí segur d'un document de referència de motors dins neudet (només llista explícita)."""
+    rel = (rel or "").strip()
+    if rel not in DOCS_MOTORS:
+        raise PermissionError(f"Document de motors no autoritzat: {rel!r}")
+    f = Path(DES.neudet_root()) / rel
+    if not f.is_file():
+        raise FileNotFoundError(f"Falta {f} a neudet")
+    return f
+
+
 def motors() -> Dict[str, Any]:
-    return {"limits": limits(), "discrepancies": discrepancies()}
+    root = Path(DES.neudet_root())
+    docs = [{"rel": rel, "titol": titol} for rel, titol in DOCS_MOTORS.items() if (root / rel).is_file()]
+    return {"limits": limits(), "discrepancies": discrepancies(), "docs": docs}
