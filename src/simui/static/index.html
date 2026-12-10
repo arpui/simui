@@ -432,6 +432,7 @@ background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:4px;
     <div id="d-espectro"></div>
     <div id="d-informes"></div>
     <div id="d-dieaway"></div>
+    <div id="d-flu"></div>
 
     <div id="d-edit" hidden>
       <h2>Anells</h2>
@@ -4831,12 +4832,13 @@ const fxLlista = c => {
 // FITXERS-DEF-END
 // Markdown mínim per al judici: títols, llistes, negreta i codi. El text ja és escapat abans.
 // `base` (opcional): la carpeta de la campanya on viu el text; les figures `![x](a/b.png)` es resolen contra ella.
-function kMd(t, base){
+function kMd(t, base, campanya){
+  const fit = rel => campanya == null ? kFit(rel) : infFit(campanya, rel);
   const enll = (txt, h) => {            // enllaç relatiu dins la campanya → fitxer servit; la resta, el text i el camí (mai un enllaç fora)
     const rel = h.replace(/^\.\//, '');
     if(base == null || /^[a-z]+:|^\/|\.\.|#/i.test(rel)) return `${txt} <span class="hint">(${h})</span>`;
     const r = (base ? base + '/' : '') + rel;
-    return `<a href="${kFit(r)}" target="_blank" rel="noopener">${txt}</a>`;
+    return `<a href="${fit(r)}" target="_blank" rel="noopener">${txt}</a>`;
   };
   const inl = s => s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, a, b) => enll(a, b));
@@ -4867,7 +4869,7 @@ function kMd(t, base){
     if(taula.length) fin();
     if(base != null && (m = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(l))){
       fin(); const rel = (base ? base + '/' : '') + m[2];
-      out.push(`<a href="${kFit(rel)}" target="_blank" rel="noopener"><img loading="lazy" style="max-width:100%" src="${kFit(rel)}" alt="${m[1]}"></a>`); continue;
+      out.push(`<a href="${fit(rel)}" target="_blank" rel="noopener"><img loading="lazy" style="max-width:100%" src="${fit(rel)}" alt="${m[1]}"></a>`); continue;
     }
     if((m = /^&gt;\s?(.*)$/.exec(l))){ fin(); out.push(`<p class="hint">${inl(m[1])}</p>`); continue; }
     if((m = /^(#{1,3})\s+(.*)$/.exec(l))){ fin(); const h = m[1].length + 3; out.push(`<h${h}>${inl(m[2])}</h${h}>`); continue; }
@@ -5170,7 +5172,7 @@ function infUn(id, x){
     `<p class="hint">Informe: <a href="${infFit(id, x.fitxer)}" target="_blank" rel="noopener"><code>${escD(x.fitxer)}</code></a>` +
     (x.document ? ` · registra el document ${infCami(id, x.document)}` : '') + '</p>' +
     (dades ? `<details class="fold"><summary>Dades <span class="hint">(${(x.dades || []).length})</span></summary><ul>${dades}</ul></details>` : '') +
-    `<div class="kresp">${kMd(x.text, x.base)}</div></details>`;
+    `<div class="kresp">${kMd(x.text, x.base, id)}</div></details>`;
 }
 function infEtapaHtml(r, etapa){
   const e = (r.etapes || []).find(y => y.nom === etapa);
@@ -5239,6 +5241,353 @@ async function dDieaway(c){
   }
 }
 // DIEAWAY-END
+// FLUENCIA3D-BEGIN
+// La fluència 3D de neutrons del candidat (contracte de neudet `simphy_ui.md` §37, v1.45).
+// La dada és el `.npz` que produeix simphy: simui només el porta (endpoint amb `dades=1`), i el tall,
+// la descompressió i el dibuix els fa el navegador (decisió d'Albert, 9-12). La lògica de plànols,
+// contorns i comparació és la de neudet `disseny/estudis/fluencia_3d/visualitza.py`.
+// Aquí no es calcula física: si el `.npz` no hi és, es mostra el motiu de simphy tal com és.
+const FLU = {npz: new Map(), ctl: new Map()};
+const FLU_LINDAR = 0.25;                                   // σ_rel > 25 % → vòxel no pintat (visualitza.py)
+const FLU_EIXOS = {xy: ['x', 'y', 'z'], xz: ['x', 'z', 'y'], yz: ['y', 'z', 'x']};
+const FLU_INFERNO = [[13, 8, 4], [54, 9, 37], [118, 21, 79], [186, 54, 85], [241, 104, 25], [249, 174, 71], [252, 255, 196]];
+const FLU_DIV = [[5, 48, 97], [66, 146, 193], [179, 205, 227], [245, 245, 245], [244, 165, 130], [202, 78, 61], [103, 0, 31]];
+
+function fluTinta(a, t){
+  t = Math.max(0, Math.min(1, t));
+  const p = t * (a.length - 1), i = Math.min(a.length - 2, Math.floor(p)), f = p - i;
+  const c = k => Math.round(a[i][k] + (a[i + 1][k] - a[i][k]) * f);
+  return `rgb(${c(0)},${c(1)},${c(2)})`;
+}
+function fluErr(m){ return `<div class="panel bad" data-flu-error>Fluència 3D: ${escD(m)}</div>`; }
+
+// ── el `.npz` és un zip d'entrades `.npy`: es llegeix al navegador (sense cap llibreria) ──
+function fluZip(buf){
+  const dv = new DataView(buf), n = buf.byteLength;
+  let fi = -1;
+  for(let i = n - 22; i >= Math.max(0, n - 22 - 65535); i--){
+    if(dv.getUint32(i, true) === 0x06054b50){ fi = i; break; }
+  }
+  if(fi < 0) throw new Error('el fitxer no té el final de directori central: no és el `.npz` del §37e del contracte');
+  const total = dv.getUint16(fi + 10, true);
+  let p = dv.getUint32(fi + 16, true);                        // desplaçament del directori central (EOCD: +12 és la seva mida)
+  const z = new Map();
+  for(let i = 0; i < total; i++){
+    if(dv.getUint32(p, true) !== 0x02014b50) throw new Error('el directori central del `.npz` és ilegible');
+    const nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+    z.set(new TextDecoder().decode(new Uint8Array(buf, p + 46, nl)),
+           {metode: dv.getUint16(p + 10, true), mida: dv.getUint32(p + 20, true), cap: dv.getUint32(p + 42, true)});
+    p += 46 + nl + el + cl;
+  }
+  return z;
+}
+const FLU_TIPUS = {'<f4': [Float32Array, 4], '<f8': [Float64Array, 8], '<i4': [Int32Array, 4], '<u1': [Uint8Array, 1], '|u1': [Uint8Array, 1]};
+
+async function fluNpy(buf, z, nom){
+  const e = z.get(`${nom}.npy`);
+  if(!e) throw new Error(`el \`.npz\` no porta l'entrada «${nom}.npy»: cal el paquet del §37e del contracte simphy_ui.md`);
+  const dv = new DataView(buf), nl = dv.getUint16(e.cap + 26, true), el = dv.getUint16(e.cap + 28, true);
+  const brut = buf.slice(e.cap + 30 + nl + el, e.cap + 30 + nl + el + e.mida);
+  const ab = e.metode === 0 ? brut
+    : await new Response(new Blob([brut]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+  const h = new DataView(ab), mg = [0x93, 0x4e, 0x55, 0x4d, 0x50, 0x59];
+  for(let i = 0; i < 6; i++) if(h.getUint8(i) !== mg[i]) throw new Error(`«${nom}.npy» no té la marca \\x93NUMPY`);
+  const hl = h.getUint8(6) === 1 ? h.getUint16(8, true) : h.getUint32(8, true);
+  const cap = new TextDecoder().decode(ab.slice(10, 10 + hl));
+  const fluCamp = (clau) => {                                   // el dict de la capçalera .npy, sense regex: cap «/» enganyós
+    const i = cap.indexOf(clau);                              // la clau ve entre cometes: «'descr': '<f4'»
+    if(i < 0) throw new Error(`«${nom}.npy»: la capçalera no diu «${clau}». Busca-la a l'entrada «${nom}.npy» del \`fluencia_3d.npz\` (els camps són descr i shape, §37c del contracte simphy_ui.md)`);
+    const v = cap.slice(cap.indexOf(':', i + clau.length) + 1).trimStart();
+    if(v[0] === '(') return v.slice(1, v.indexOf(')'));
+    const t = v[0];
+    if(t !== "'" && t !== '"') throw new Error(`«${nom}.npy»: «${clau}» no és cadena ni parèntesi (${v.slice(0, 12)}): mira la capçalera npy de l'entrada`);
+    return v.slice(1, v.indexOf(t, 1));
+  };
+  const descr = fluCamp('descr');
+  const forma = fluCamp('shape').split(',').filter(s => s.trim()).map(s => +s.trim());
+  const n = forma.reduce((a, b) => a * b, 1), ini = 10 + hl;
+  if(descr.startsWith('<U')){                                   // cadena: n elements de <U<llarg> caràcters, UTF-32, zeros al final
+    const llarg = +descr.slice(descr.indexOf('U') + 1);
+    if(!(llarg > 0)) throw new Error(`«${nom}.npy»: «descr» diu «${descr}» sense longitud: mira la capçalera npy de l'entrada`);
+    const out = [];
+    for(let i = 0; i < n; i++){
+      let s = '';
+      for(let c = 0; c < llarg; c++){
+        const k = ini + (i * llarg + c) * 4;
+        const b = new Uint8Array(ab.slice(k, k + 4));
+        if(b.length < 4) break;
+        const cp = b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24);   // UTF-32, poc importatiu: els noms són ASCII
+        if(cp === 0) break;
+        s += String.fromCodePoint(cp);
+      }
+      out.push(s);
+    }
+    return out;
+  }
+  if(descr[0] === '|' && descr[1] === 'S'){                     // bytes: `contorns` i `meta` van com a cadena de bytes
+    return {forma, dades: new TextDecoder().decode(ab.slice(ini, ini + n * +descr.slice(2)))};
+  }
+  const t = FLU_TIPUS[descr];
+  if(!t) throw new Error(`«${nom}.npy» és de tipus «${descr}»: el navegador no el llegeix`);
+  return {forma, dades: new t[0](ab.slice(ini, ini + n * t[1]))};
+}
+
+async function fluCarrega(camp, hash, motor){
+  const k = `${camp}|${hash}|${motor || ''}`;
+  if(FLU.npz.has(k)) return FLU.npz.get(k);
+  const q = `id=${kEnc(camp)}&hash=${kEnc(hash)}${motor ? `&motor=${kEnc(motor)}` : ''}`;
+  const m = await api(`/api/campanya/fluencia_3d?${q}`);
+  if(!m.dades) throw new Error(m.error || m.motiu || 'sense càlcul de fluència 3D');
+  const r = await fetch(`/api/campanya/fluencia_3d?${q}&dades=1`);
+  if(!r.ok){
+    const j = await r.json().catch(() => ({}));
+    throw new Error(j.error || `HTTP ${r.status}`);
+  }
+  const buf = await r.arrayBuffer(), z = fluZip(buf);
+  const ctr = a => Array.from(a.dades).slice(0, -1).map((v, i) => (v + a.dades[i + 1]) / 2);   // les cares són les valls del npz: el centre de cada vòxel
+  const d = {
+    meta: m,
+    flux: await fluNpy(buf, z, 'flux'), sigma: await fluNpy(buf, z, 'sigma'),
+    ftot: await fluNpy(buf, z, 'flux_total'), stot: await fluNpy(buf, z, 'sigma_total'),
+    energies: Array.from((await fluNpy(buf, z, 'energies')).dades, Number),
+    grups: await fluNpy(buf, z, 'noms_grups'),
+    contorns: JSON.parse((await fluNpy(buf, z, 'contorns')).dades),
+    mnpz: JSON.parse((await fluNpy(buf, z, 'meta'))[0]),
+  };
+  const eix = {x: await fluNpy(buf, z, 'x'), y: await fluNpy(buf, z, 'y'), z: await fluNpy(buf, z, 'z')};
+  d.centres = {x: ctr(eix.x), y: ctr(eix.y), z: ctr(eix.z)};
+  d.rangs = {x: [eix.x.dades[0], eix.x.dades[eix.x.dades.length - 1]],
+             y: [eix.y.dades[0], eix.y.dades[eix.y.dades.length - 1]],
+             z: [eix.z.dades[0], eix.z.dades[eix.z.dades.length - 1]]};
+  d.n = {x: d.flux.forma[2], y: d.flux.forma[3], z: d.flux.forma[4]};
+  FLU.npz.set(k, d);
+  return d;
+}
+
+// ── tall i pintura: la mateixa lògica que `visualitza.py`, en JS ──
+// vòxel (e, G, ix, iy, iz): G = -1 → Total (la tally exacta del `.npz`). Torna log₁₀φ o φ, o NaN
+// si φ ≤ 0 o σ_rel > 25 % (aquests vòxels queden en blanc, mai un 0).
+function fluVox(d, e, G, ix, iy, iz, lin){
+  const [, nG, nx, ny, nz] = d.flux.forma, off = ix * ny * nz + iy * nz + iz;   // ordre C del npz: (E, G, x, y, z)
+  const i = G >= 0 ? (e * nG + G) * nx * ny * nz + off : e * nx * ny * nz + off;
+  const v = G >= 0 ? d.flux.dades[i] : d.ftot.dades[i];
+  const s = G >= 0 ? d.sigma.dades[i] : d.stot.dades[i];
+  if(!(v > 0) || s / Math.max(v, 1e-30) > FLU_LINDAR) return NaN;
+  return lin ? v : Math.log10(v);
+}
+function fluMatriu(d, e, G, planol, k, lin){
+  const [ah, av] = FLU_EIXOS[planol], Z = [];
+  for(let b = 0; b < d.n[av]; b++){
+    const fila = new Array(d.n[ah]).fill(null);
+    for(let a = 0; a < d.n[ah]; a++){
+      let ix, iy, iz;
+      if(planol === 'xy'){ ix = a; iy = b; iz = k; }
+      else if(planol === 'xz'){ ix = a; iy = k; iz = b; }
+      else { ix = k; iy = a; iz = b; }
+      const v = fluVox(d, e, G, ix, iy, iz, lin);
+      if(!isNaN(v)) fila[a] = v;
+    }
+    Z.push(fila);
+  }
+  return {Z, ah, av, an: FLU_EIXOS[planol][2]};
+}
+// Comparació de dos candidats sobre la mateixa malla: `lin` → B−A (φ lineal); sense ell, log₁₀(B/A).
+function fluComparacio(dA, dB, e, G, planol, k, lin){
+  const fa = dA.flux.forma.join('×'), fb = dB.flux.forma.join('×');
+  if(fa !== fb) throw new Error(`les dues malla no coincideixen (${fa} vs ${fb}): no es poden comparar`);
+  const mA = fluMatriu(dA, e, G, planol, k, lin).Z, mB = fluMatriu(dB, e, G, planol, k, lin).Z;
+  return {Z: mA.map((f, b) => f.map((v, a) => (v === null || mB[b][a] === null) ? null : mB[b][a] - v)),
+          ah: FLU_EIXOS[planol][0], av: FLU_EIXOS[planol][1], an: FLU_EIXOS[planol][2]};
+}
+
+// Els contorns del `.npz` projectats al plànol (polilínies en cm, com a `visualitza.py`).
+function fluRects(a0, a1, b0, b1){ return [[a0, b0], [a1, b0], [a1, b1], [a0, b1], [a0, b0]]; }
+function fluCercle(cx, cy, r, n = 48){
+  const p = [];
+  for(let i = 0; i <= n; i++){ const t = 2 * Math.PI * i / n; p.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]); }
+  return p;
+}
+function fluContours(d, planol, k){
+  const [ah, av, an] = FLU_EIXOS[planol], I = {x: 0, y: 1, z: 2};
+  const S = (typeof CP !== 'undefined' && CP && CP.schema && CP.schema.cossos) || null;   // el color surt de l'ordre viu dels materials a neudet
+  const zc = d.centres[an][k], zlo = d.rangs[an][0], zhi = d.rangs[an][1];
+  const toca = (lo, hi) => zc >= lo && zc <= hi;
+  const out = [];
+  for(const reg of (d.contorns || [])){
+    const col = cColMat(reg.material, S);
+    for(const s of (reg.solids || [])){
+      const c = s.centre, ext = s.semides || [0, 0, 0];
+      if(s.forma === 'Caixa'){
+        if(!toca(c[I[an]] - ext[I[an]], c[I[an]] + ext[I[an]])) continue;
+        out.push({col, pts: fluRects(c[I[ah]] - ext[I[ah]], c[I[ah]] + ext[I[ah]], c[I[av]] - ext[I[av]], c[I[av]] + ext[I[av]])});
+      } else if(s.forma === 'Cilindre' || s.forma === 'Tub'){
+        const kax = 'xyz'.indexOf(s.eix), hz = (s.alzada || 0) / 2;
+        const radi = s.forma === 'Tub' ? [s.radi_int, s.radi_ext] : [0, s.radi];
+        if(kax === I[an]){                                    // eix perpendicular al plànol: cercles
+          if(!toca(c[kax] - hz, c[kax] + hz)) continue;
+          for(const r of radi) if(r > 0) out.push({col, pts: fluCercle(c[I[ah]], c[I[av]], r)});
+        } else {                                              // eix dins el plànol: la projecció
+          if(!toca(c[I[an]] - radi[1], c[I[an]] + radi[1])) continue;
+          const a0 = kax === I[ah] ? c[kax] - hz : c[I[ah]] - radi[1];
+          const a1 = kax === I[ah] ? c[kax] + hz : c[I[ah]] + radi[1];
+          const b0 = kax === I[ah] ? c[I[av]] - radi[1] : c[I[av]] - hz;
+          const b1 = kax === I[ah] ? c[I[av]] + radi[1] : c[I[av]] + hz;
+          for(const r of radi) if(r > 0) out.push({col, pts: fluRects(a0, a1, b0, b1)});
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function fluSvg(m, d, o){
+  const {Z, ah, av, an} = m;
+  const na = Z[0].length, nb = Z.length;
+  const cel = 10, ML = 54, MB = 34, MT = 8, CB = 76, PW = na * cel, PH = nb * cel;
+  const W = ML + PW + CB, H = MT + PH + MB;
+  let lo = Infinity, hi = -Infinity;
+  for(const f of Z) for(const v of f) if(v !== null){ if(v < lo) lo = v; if(v > hi) hi = v; }
+  if(lo > hi) return `<p class="hint">cap vòxel pintable en aquest tall (φ = 0 o σ<sub>rel</sub> > 25 %).</p>`;
+  const ramp = o.div ? FLU_DIV : FLU_INFERNO;
+  const t = v => hi > lo ? (v - lo) / (hi - lo) : 0.5;
+  const rx = d.rangs[ah], ry = d.rangs[av];
+  const X = c => ML + (c - rx[0]) / (rx[1] - rx[0]) * PW;
+  const Y = c => MT + (ry[1] - c) / (ry[1] - ry[0]) * PH;
+  let s = `<rect x="${ML}" y="${MT}" width="${PW}" height="${PH}" fill="#ffffff"/>`;
+  for(let b = 0; b < nb; b++) for(let a = 0; a < na; a++){
+    const v = Z[b][a];
+    if(v === null) continue;
+    s += `<rect x="${ML + a * cel}" y="${MT + (nb - 1 - b) * cel}" width="${cel}" height="${cel}" fill="${fluTinta(ramp, t(v))}"/>`;
+  }
+  if(o.contorns) for(const c of fluContours(d, o.planol, o.k)){
+    s += `<polyline points="${c.pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ')}" fill="none" stroke="${c.col}" stroke-width="1.4" stroke-dasharray="4 2"/>`;
+  }
+  s += `<rect x="${ML}" y="${MT}" width="${PW}" height="${PH}" fill="none" stroke="#999999"/>`;
+  const bx = ML + PW + 12;
+  s += `<defs><linearGradient id="fluGrad" x1="0" y1="1" x2="0" y2="0">` +
+       [0, 0.25, 0.5, 0.75, 1].map(p => `<stop offset="${p}" stop-color="${fluTinta(ramp, p)}"/>`).join('') +
+       `</linearGradient></defs><rect x="${bx}" y="${MT}" width="14" height="${PH}" fill="url(#fluGrad)" stroke="#999999"/>`;
+  for(const p of [0, 0.5, 1]){
+    s += `<text x="${bx + 18}" y="${(MT + PH - p * PH + 4).toFixed(1)}" class="ax">${(lo + p * (hi - lo)).toFixed(1)}</text>`;
+  }
+  const marca = arr => [0, 1, 2, 3].map(i => arr[Math.round(i * (arr.length - 1) / 3)]);
+  for(const v of marca(d.centres[ah])) s += `<text x="${X(v).toFixed(1)}" y="${MT + PH + 16}" text-anchor="middle" class="ax">${v.toFixed(0)}</text>`;
+  for(const v of marca(d.centres[av])) s += `<text x="${ML - 6}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" class="ax">${v.toFixed(0)}</text>`;
+  s += `<text x="${(ML + PW / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle" class="ax2">${ah} [cm]</text>`;
+  s += `<text x="12" y="${(MT + PH / 2).toFixed(1)}" text-anchor="middle" class="ax2" transform="rotate(-90 12 ${(MT + PH / 2).toFixed(1)})">${av} [cm]</text>`;
+  s += `<text x="${bx - 2}" y="${MT - 0}" text-anchor="end" class="ax" style="font-size:10px">${escD(o.etiqueta)}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img">` + s + `</svg>`;
+}
+
+// ── la vista del candidat ──
+function fluAltres(de, hash){
+  const vistos = new Set();
+  return ((KC.v && KC.v.etapes) || [])
+    .flatMap(x => [...(x.candidats || []), ...(x.motors || []).flatMap(m => m.candidats || [])])
+    .filter(x => x.hash && x.hash !== hash && !vistos.has(x.hash) && vistos.add(x.hash))
+    .map(x => ({hash: x.hash, nom: x.nom || x.hash}));
+}
+function fluEstat(c){
+  const k = c.hash;
+  if(!FLU.ctl.has(k)) FLU.ctl.set(k, {planol: 'xy', k: -1, G: -1, e: 0, mode: 'A', b: '', lin: false, contorns: true});
+  return FLU.ctl.get(k);
+}
+function fluHtml(d, c, est, altres){
+  const m = d.meta, an = FLU_EIXOS[est.planol][2];
+  const grups = [...d.grups.map((g, i) => `<option value="${i}"${i === est.G ? ' selected' : ''}>${escD(g)}</option>`),
+                 `<option value="-1"${est.G === -1 ? ' selected' : ''}>Total (tally exacta del .npz)</option>`].join('');
+  const energies = d.energies.map((e, i) => `<option value="${i}"${i === est.e ? ' selected' : ''}>${e} MeV</option>`).join('');
+  const plans = Object.entries(FLU_EIXOS).map(([p, e]) => `<option value="${p}"${p === est.planol ? ' selected' : ''}>${e[0]}–${e[1]} (tall ${e[2]})</option>`).join('');
+  const modos = [['A', 'Aquest candidat'], ['RATIO', 'log₁₀(B/A)'], ['DIFF', 'B−A (lineal)']].map(([v, t]) => `<option value="${v}"${v === est.mode ? ' selected' : ''}>${t}</option>`).join('');
+  const bs = `<option value="">—</option>` + altres.map(x => `<option value="${escD(x.hash)}"${x.hash === est.b ? ' selected' : ''}>${escD(x.nom.slice(0, 12))}</option>`).join('');
+  return `<details class="fold" open data-flu="${escD(c.hash)}">
+    <summary>Fluència 3D de neutrons <span class="hint">(malla ${escD(d.flux.forma.join('×'))} · ${escD(m.motor || '—')} · ${escD(est.mode === 'A' ? 'A' : 'B')}${est.b ? ` ${escD(est.b.slice(0, 12))}` : ''})</span></summary>
+    ${m.citable === false ? `<div class="panel warn" data-flu-nocitable>Artefacte no citable: ${escD((m.motius || []).join(' · ') || m.motiu || 'sense motiu')}</div>` : ''}
+    <div class="bar" style="gap:12px;flex-wrap:wrap;align-items:center;margin:6px 0">
+      <label class="hint">Plànol <select id="flu-planol">${plans}</select></label>
+      <label class="hint">Grup <select id="flu-grup">${grups}</select></label>
+      <label class="hint">E font <select id="flu-e">${energies}</select></label>
+      <label class="hint">Mode <select id="flu-mode">${modos}</select></label>
+      <label class="hint">B <select id="flu-b">${bs}</select></label>
+      <label class="hint"><input type="checkbox" id="flu-cont" ${est.contorns ? 'checked' : ''}> contorns</label>
+      <span class="hint"><input type="range" id="flu-k" min="0" max="${d.n[an] - 1}" value="${Math.min(est.k, d.n[an] - 1)}" style="width:180px"> <b id="flu-kt"></b></span>
+    </div>
+    <div class="svgbox" id="flu-plot"></div>
+    <p class="hint" id="flu-nota"></p>
+    <details class="fold" data-flu-limits><summary>Límits declarats (contracte §37g) <span class="hint">(${(m['límits'] || []).length})</span></summary>
+      <ul>${(m['límits'] || []).map(l => `<li class="hint">${escD(l)}</li>`).join('')}</ul></details>
+    <p class="hint">Fitxer: <code>${escD(m.camí || m.npz || '—')}</code>${m.mida ? ` · ${(m.mida / 1e6).toFixed(1)} MB` : ''}${m.mtime ? ` · ${escD(m.mtime)}` : ''} · regle <code>${escD(m.regla || '—')}</code></p>
+  </details>`;
+}
+function fluPinta(c){
+  const box = Q('#flu-plot');
+  if(!box) return;
+  const est = FLU.ctl.get(c.hash), d = FLU.npz.get(`${c.de}|${c.hash}|`);
+  if(!est || !d) return;
+  const an = FLU_EIXOS[est.planol][2];
+  const K = Q('#flu-k');
+  if(est.k < 0) est.k = Math.floor((d.n[an] - 1) / 2);                     // primer tall: el mig de la malla
+  K.min = 0; K.max = d.n[an] - 1; K.value = Math.min(est.k, d.n[an] - 1); est.k = +K.value;
+  Q('#flu-kt').textContent = `${an} = ${d.centres[an][est.k].toFixed(1)} cm`;
+  let m, etiqueta;
+  if(est.mode === 'A' || !est.b){
+    if(est.mode !== 'A') est.mode = 'A';
+    m = fluMatriu(d, est.e, est.G, est.planol, est.k, false);
+    etiqueta = 'log₁₀ φ [cm⁻² n⁻¹]';
+  } else {
+    const dB = FLU.npz.get(`${c.de}|${est.b}|`);
+    if(!dB){ box.innerHTML = '<p class="hint">Carregant B…</p>'; return; }
+    est.lin = est.mode === 'DIFF';
+    m = fluComparacio(d, dB, est.e, est.G, est.planol, est.k, est.lin);
+    etiqueta = est.lin ? 'B − A [cm⁻² n⁻¹]' : 'log₁₀(B/A)';
+  }
+  try{
+    box.innerHTML = fluSvg(m, d, {planol: est.planol, k: est.k, div: est.mode !== 'A', contorns: est.contorns, etiqueta});
+  }catch(err){ box.innerHTML = fluErr(err.message); return; }
+  const g = est.G >= 0 ? d.grups[est.G] : 'Total';
+  Q('#flu-nota').innerHTML = `${escD(est.mode === 'A' ? 'Aquest candidat' : `A ${escD(c.hash.slice(0, 12))} vs B ${escD(est.b.slice(0, 12))}`)} · E font ${d.energies[est.e]} MeV · grup <b>${escD(g)}</b> · tall ${an} = ${d.centres[an][est.k].toFixed(1)} cm.` +
+    ` Vòxels amb σ<sub>rel</sub> &gt; 25 % i φ = 0 queden en blanc (mai un 0).${est.mode === 'A' ? ' Els valors són log₁₀φ.' : ''}`;
+}
+async function fluCarregaB(c){
+  const est = FLU.ctl.get(c.hash);
+  if(est.mode === 'A' || !est.b) return;
+  const k = `${c.de}|${est.b}|`;
+  if(FLU.npz.has(k)) return;
+  try{ await fluCarrega(c.de, est.b, null); }
+  catch(e){ Q('#flu-plot').innerHTML = fluErr(`B: ${e.message}`); }
+}
+function fluLliga(c){
+  for(const id of ['flu-planol', 'flu-grup', 'flu-e', 'flu-mode', 'flu-b', 'flu-cont']){
+    Q('#' + id).addEventListener('change', () => {
+      const est = FLU.ctl.get(c.hash);
+      if(id === 'flu-planol') est.planol = Q('#flu-planol').value;
+      if(id === 'flu-grup') est.G = +Q('#flu-grup').value;
+      if(id === 'flu-e') est.e = +Q('#flu-e').value;
+      if(id === 'flu-mode') est.mode = Q('#flu-mode').value;
+      if(id === 'flu-b') est.b = Q('#flu-b').value;
+      if(id === 'flu-cont') est.contorns = Q('#flu-cont').checked;
+      fluCarregaB(c).then(() => fluPinta(c));
+    });
+  }
+  Q('#flu-k').addEventListener('input', () => { FLU.ctl.get(c.hash).k = +Q('#flu-k').value; fluPinta(c); });
+}
+async function dFluencia(c){
+  const box = Q('#d-flu');
+  box.innerHTML = '';
+  if(!c.de || !c.hash) return;
+  let d;
+  try{ d = await fluCarrega(c.de, c.hash, null); }
+  catch(e){
+    if(NZ.dis && NZ.dis.hash === c.hash) box.innerHTML = fluErr(e.message);
+    return;
+  }
+  if(!NZ.dis || NZ.dis.hash !== c.hash) return;
+  const est = fluEstat(c);
+  box.innerHTML = fluHtml(d, c, est, fluAltres(c.de, c.hash));
+  fluLliga(c);
+  fluPinta(c);
+}
+// FLUENCIA3D-END
 // Nivell 2: el full d'un candidat. `c`: {hash, nom, de (campanya per a «Tanteja» i les energies), dat_text?, json_text?}.
 // Amb el .dat (el de la comprovació, o el de `export/` d'aquell hash) hi ha visor i inputs; sense ell, només resultats.
 async function nzObreCandidat(c){
@@ -5248,6 +5597,7 @@ async function nzObreCandidat(c){
   nzVeu();
   dInformes(c); dEspectro(c);                                                  // ESPECTRO-UI: en paral·lel, no bloqueja el visor
   dDieaway(c);                                                   // DIEAWAY: ídem (sense la clau de neudet, no surt res)
+  dFluencia(c);                                                  // FLUENCIA-3D: ídem (sense el .npz de simphy, el motiu)
   dEscenari(c);                                                  // FITXA-ESCENARI: el component únic del formulari, amb l'escenari de neudet
   await dInit();
   const vigent = () => NZ.dis && NZ.dis.hash === c.hash;
@@ -5407,7 +5757,7 @@ async function dCarrega(body){
 function dBuit(){
   DS.cur = null; DS.orig = null;
   Q('#d-status').innerHTML = '<span class="note">Tria un disseny per defecte, carrega’n un de fitxers o demana’n un en text.</span>';
-  ['#d-nota', '#d-viol', '#d-avisos', '#d-taula', '#d-xy', '#d-xz', '#d-yz', '#d-3d', '#d-esc', '#d-espectro', '#d-dieaway', '#c-o-xy', '#c-a-xy'].forEach(s => Q(s).innerHTML = '');
+  ['#d-nota', '#d-viol', '#d-avisos', '#d-taula', '#d-xy', '#d-xz', '#d-yz', '#d-3d', '#d-esc', '#d-espectro', '#d-dieaway', '#d-flu', '#c-o-xy', '#c-a-xy'].forEach(s => Q(s).innerHTML = '');
   Q('#d-compare').hidden = true; Q('#d-fixnote').textContent = '';
   dVisibilitat();
 }

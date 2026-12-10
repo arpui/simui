@@ -128,6 +128,8 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/campanya/dieaway":                  # només lectura (GET): DIEAWAY, contracte §33
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             self._tracta(api.campanya_dieaway, q.get("id", ""), q.get("hash", ""))
+        elif path == "/api/campanya/fluencia_3d":              # només lectura (GET): FLUENCIA-3D, contracte §37
+            self._fluencia_3d(parse_qs(url.query))
         elif path == "/api/campanya/formules":
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             self._tracta(api.campanya_formules, q.get("id", ""), q.get("etapa", ""), q.get("hash", ""))
@@ -176,6 +178,36 @@ class Handler(BaseHTTPRequestHandler):
         if f.suffix.lower() == ".svg":
             extra["Content-Security-Policy"] = "sandbox"       # un SVG servit no executa res
         self._send(200, f.read_bytes(), CV.tipus_de(f), extra)
+
+    def _fluencia_3d(self, q: Dict[str, Any]) -> None:
+        """La fluència 3D d'un candidat (§37e, v1.45): el veredicte com a JSON, o els bytes del `.npz`
+        amb `dades=1`. El tall i la quantització els fa el navegador: aquí no es calcula res.
+        Sense dades, un 404 amb el motiu (on s'ha buscat), no un forat."""
+        id_ = (q.get("id") or [""])[0]
+        hash_ = (q.get("hash") or [""])[0]
+        motor = (q.get("motor") or [""])[0]
+        try:
+            if (q.get("dades") or [""])[0]:
+                f = api.campanya_fluencia_fitxer(id_, hash_, motor or None)
+                if f is None:
+                    self._json({"error": f"no hi ha fluència 3D per a {id_}/{hash_}"}, 404)
+                    return
+                self._send(200, f.read_bytes(), "application/octet-stream",
+                           {"X-Content-Type-Options": "nosniff", "X-Cam-i": quote(str(f))})
+                return
+            e = api.campanya_fluencia(id_, hash_, motor or None)
+        except _ERRORS_D_ENTRADA as exc:
+            self._json({"error": str(exc) or type(exc).__name__}, 400)
+            return
+        except Exception as exc:                                # noqa: BLE001
+            self._json({"error": f"{type(exc).__name__}: {exc}", "forat": True}, 500)
+            return
+        if not e.get("dades"):
+            # §37e: sense dades, 404. El cos porta també `error` perquè `api()` del JS mostri el motiu
+            # (on s'ha buscat) i no «HTTP 404».
+            self._json({**e, "error": e.get("motiu") or f"sense càlcul de fluència 3D per a {id_}/{hash_}"}, 404)
+            return
+        self._json(e, 200)
 
     def _doc_motors(self, q: Dict[str, Any]) -> None:
         """Documentació associada als motors (només lectura, llista blanca a `motors.DOCS_MOTORS`)."""

@@ -585,6 +585,21 @@ def campanya_dieaway(id_: str, hash_: str) -> Dict[str, Any]:
     return DIE.de_candidat(CV.dir_de(id_), hash_)
 
 
+def campanya_fluencia(id_: str, hash_: str, motor: Optional[str] = None) -> Dict[str, Any]:
+    """FLUENCIA-3D (contracte §37, v1.45): l'entrada de fluència 3D del candidat `hash_` de la campanya
+    `id_`, tal com la dona el lector de simphy (`results_tub.fluencia`), amb els límits del §37g llegits
+    del contracte de neudet. Sense càlcul, `dades` és fals i el motiu diu on s'ha buscat. Només lectura."""
+    from . import campanya_fluencia as FLU
+    return FLU.entrada(id_, hash_, motor or None)
+
+
+def campanya_fluencia_fitxer(id_: str, hash_: str, motor: Optional[str] = None) -> Optional[Path]:
+    """El `.npz` de fluència del candidat, o `None` si no hi ha càlcul (§37e). El navegador el llegeix
+    (Albert, 9-12): simui no en talla ni en quantitza res. Només lectura."""
+    from . import campanya_fluencia as FLU
+    return FLU.fitxer(id_, hash_, motor or None)
+
+
 def campanya_fitxer(id_: str, rel: str) -> Path:
     """El fitxer `rel` de la campanya `id_` (o un report que llista el manifest). Un id que no és cap campanya és
     un 403: no hi ha res a servir fora de `disseny/campanyes/`."""
