@@ -5545,6 +5545,10 @@ function fluHtml(d, c, est, altres){
     <details class="fold" data-flu-limits><summary>Límits declarats (contracte §37g) <span class="hint">(${(m['límits'] || []).length})</span></summary>
       <ul>${(m['límits'] || []).map(l => `<li class="hint">${escD(l)}</li>`).join('')}</ul></details>
     <p class="hint">Fitxer: <code>${escD(m.camí || m.npz || '—')}</code>${m.mida ? ` · ${(m.mida / 1e6).toFixed(1)} MB` : ''}${m.mtime ? ` · ${escD(m.mtime)}` : ''} · regle <code>${escD(m.regla || '—')}</code></p>
+    <details class="fold"><summary>Com llançar la malla</summary>
+      <p class="hint" style="margin:6px 0"><code>NEUDET_ROOT=~/projects/neudet /home/albert/envs/simneu/bin/python ~/projects/simphy/scripts/mcgen/fluencia3d.py --campanya ${escD(c.de)} --candidat ${escD(c.hash)} --etapa S1 --energies 1</code></p>
+      <p class="hint">Canvia <code>--energies</code> per les fonts que vulguis (MeV). L'script és reprisable: les energies amb <code>.npz</code> ja fet se salten.</p>
+    </details>
   </details>`;
 }
 function fluPinta(c){
