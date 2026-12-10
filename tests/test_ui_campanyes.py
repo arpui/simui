@@ -11,6 +11,9 @@ Sense neudet, els tests amb dades reals es salten.
 from __future__ import annotations
 
 import json
+import re
+import shutil
+import subprocess
 import sys
 import threading
 import urllib.error
@@ -135,3 +138,48 @@ def test_vista_amb_id_no_valid_es_400(url):
     code, _, body = _get(url, "/api/campanya/vista?id=..%2Fx")
     assert code == 400
     assert "id de campanya" in json.loads(body)["error"]
+
+
+# ── la pilota d'estat del llistat (Albert 10-12: compacta, sense la paraula «estat») ──
+
+INDEX = (ROOT / "src" / "simui" / "static" / "index.html").read_text(encoding="utf-8")
+
+
+def _estats_de_neudet() -> set[str]:
+    """Els estats de què neudet en diu el nom, llegits dels seus propis documents: la taula del flux de
+    campanya i la porta de `comprova_campanya.py`. La llista és d'aquí per comprovar que la pilota en té
+    color i abreviació per a tots — mai a l'inrevés: la UI no en inventa cap."""
+    flux = D.neudet_root() / "docs" / "site" / "runbooks" / "_flux_campanya.md"
+    porta = D.neudet_root() / "scripts" / "disseny" / "comprova_campanya.py"
+    if not flux.is_file() or not porta.is_file():
+        pytest.skip(f"neudet sense {flux.name} o {porta.name}")
+    t = flux.read_text(encoding="utf-8")
+    estats = set(re.findall(r"^\|\s*\d+\s*\|\s*`([a-z_]+)`\s*\|", t, re.M))
+    for tuple_estats in re.findall(r'\.get\("estat"\)\s*in\s*\(([^)]*)\)', porta.read_text(encoding="utf-8")):
+        estats |= set(re.findall(r'"([a-z_]+)"', tuple_estats))
+    assert {"proposta", "executada", "jutjada"} <= estats, f"no n'he llegit cap: {estats}"
+    return estats
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="cal node per executar les funcions pures de la UI")
+def test_la_pilotadetassa_tots_els_estats_de_neudet_i_du_el_text_complit_al_titol():
+    """Cada estat que neudet nomena surt amb color i abreviació; qualsevol altre text (que hi ha, i és
+    llarg) surt sencer i gris. Cap dels dos porta la paraula «estat» a la vista: la diu el títol."""
+    escD = next(l for l in INDEX.splitlines() if l.startswith("const escD"))   # la real, no una còpia
+    bloc = "const K_ESTAT" + INDEX.split("const K_ESTAT", 1)[1].split("function kTagEstat", 1)[0]
+    dades = """
+    console.log(JSON.stringify({noms: Object.keys(K_ESTAT), prop: kTagYaml('proposta'),
+      judg: kTagYaml('jutjada'), llarg: kTagYaml('tancada (2026-10-19; frontera)'), buit: kTagYaml(null)}));"""
+    js = bloc + "\n" + escD + "\n" + dades
+    r = subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True)
+    got = json.loads(r.stdout)
+    noms, prop, judg, llarg, buit = got["noms"], got["prop"], got["judg"], got["llarg"], got["buit"]
+
+    manquen = _estats_de_neudet() - set(noms)
+    assert not manquen, f"la pilota no té color ni abreviació per a l'estat de neudet {sorted(manchquen)}"
+    for x in (prop, judg, llarg):
+        assert "estat:" not in re.sub(r'title="[^"]*"', "", x), x      # la paraula només al títol
+    assert 'title="estat: proposta"' in prop and ">prop<" in prop and "t-wa" in prop
+    assert 'title="estat: jutjada"' in judg and ">judg<" in judg and "t-ok" in judg
+    assert ">tancada (2026-10-19; frontera)<" in llarg and "t-nt" in llarg   # el text tal com és, sense abreviar
+    assert "sense estat" in buit

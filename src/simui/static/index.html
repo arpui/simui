@@ -88,6 +88,7 @@ border-radius:4px;font-size:11.5px;line-height:1.4;overflow:auto;max-height:340p
 .tag{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:4px;white-space:nowrap}
 .t-ok{background:#e2efe7;color:var(--good)}.t-wa{background:#f6ecd9;color:var(--warn)}
 .t-no{background:#f4e2df;color:var(--bad)}.t-nt{background:var(--panel);color:var(--muted)}
+.t-in{background:#e6ecf5;color:#3b5a8c}      /* estat intermedi: interpretada/aprovada/confirmada */
 .bar{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
 .bar .note{color:var(--muted);font-size:12.5px}
 .empty{color:var(--muted);padding:40px 0}
@@ -229,6 +230,18 @@ background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:4px;
 .cl.on{border-color:var(--accent);background:#eef5f8;font-weight:700}
 .cl.nova{color:var(--accent);font-weight:700;margin:0 0 10px}
 .cl .tag{font-size:10.5px;padding:1px 6px}
+/* La llista de campanyes, compacta (Albert 10-12): botons estrets i alts, text petit, i l'estat com una
+   pilota de color. Els enllaços de fitxers que hi havia sota cada botó ja es veuen a la vista de la
+   campanya (apartat «Fitxers»), i la paraula «estat» ja no cal: la diu el títol de la pilota. */
+#n-llista .cl{width:auto;max-width:100%;padding:2px 6px;margin:2px 0;font-size:11px;gap:6px}
+/* `flex:none`: dins d'un botó flex, una pilota llarga es mengeria fins a 0 i no se'n veuria cap paraula;
+   així es queda el seu `max-width`, i el text complert el duu el títol. */
+#n-llista .cl .tag{flex:none;font-size:10px;padding:0 5px;max-width:14ch;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+#n-llista h2{margin:12px 0 4px}
+#n-llista label.hint{font-size:11px;margin:6px 0 2px}
+/* El filtre d'estat llista estats de text lliure i llarg; sense un sostre, el desplegable faria tota la
+   columna amb l'estat més llarg. La llista desplegada no es retalla: només el camp. */
+#n-llista select{width:auto;max-width:16em;font-size:11px;padding:2px 6px}
 #h-title:empty{display:none}
 .nlc.fora{background:#fbeeea;color:var(--bad);text-decoration:line-through}
 .nlc.novalidat{background:#fbf3e3;color:var(--warn)}
@@ -236,8 +249,7 @@ background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:4px;
 .diag-av{border:2px solid var(--bad);background:#fbeeea;color:var(--bad);border-radius:6px;padding:6px 10px;margin:8px 0;font-weight:600}
 .diag-tag{display:inline-block;border:1px solid var(--bad);color:var(--bad);background:#fbeeea;border-radius:4px;padding:0 6px;font-size:.8em;font-weight:600;margin-left:6px;white-space:nowrap}
 /* FITXERS-UI (encàrrec 2026-11-19): enllaços «veure» i visor de fitxers de només lectura */
-.fxl{display:flex;flex-wrap:wrap;gap:2px 10px;margin:-2px 0 8px;padding:0 2px}
-.fxl a,a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline dotted}
+a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline dotted}
 .fxrow{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:3px 0;font-size:13px}
 .fxrow .hint{margin-top:0}
 #fx{position:fixed;inset:0;background:#0006;z-index:60;display:flex;align-items:center;justify-content:center}
@@ -3350,9 +3362,16 @@ const kEnc = encodeURIComponent;
 function kFit(rel){ return '/api/campanya/fitxer?id=' + kEnc(KC.id) + '&rel=' + kEnc(rel); }
 function kErr(msg){ document.getElementById('k-out').innerHTML = `<div class="panel bad pre">${escD(msg)}</div>`; }
 // Dos estats que NO són el mateix: el `estat:` del campanya.yaml (text tal com és) i el del manifest (draft/definitiva).
+// L'estat del yaml surt com una pilota curta: color i abreviació només per als estats de què neudet en diu el
+// nom — els quatre del flux (`neudet/docs/site/runbooks/_flux_campanya.md`, taula d'estats) més `interpretada`
+// i `confirmada` (`comprova_campanya.py`, el tuple de la porta). Qualsevol altre text, que hi ha i és llarg,
+// surt sencer i gris: la pilota no n'inventa cap abreviació. El text complit va sempre al títol.
+const K_ESTAT = {proposta: ['prop', 't-wa'], interpretada: ['intp', 't-in'], aprovada: ['aprv', 't-in'],
+                 confirmada: ['conf', 't-in'], executada: ['exec', 't-ok'], jutjada: ['judg', 't-ok']};
 function kTagYaml(e){
-  return e == null ? '<span class="tag t-nt" title="campanya.yaml sense estat">sense estat</span>'
-    : `<span class="tag ${e === 'proposta' ? 't-wa' : 't-nt'}" title="estat: del campanya.yaml">estat: ${escD(e)}</span>`;
+  if(e == null) return '<span class="tag t-nt" title="campanya.yaml sense estat">sense estat</span>';
+  const curt = K_ESTAT[String(e).trim()];
+  return `<span class="tag ${curt ? curt[1] : 't-nt'}" title="estat: ${escD(e)}">${curt ? curt[0] : escD(e)}</span>`;
 }
 function kTagEstat(e){
   return e === 'draft' ? '<span class="tag t-wa" title="estat del manifest (CAMP-2)">manifest: draft</span>'
@@ -4820,15 +4839,6 @@ const kFitxers = v => {
     `<span class="hint">${escD(x['camí'])} · modificat ${escD(x.mtime)}</span></div>`).join('');
   return '<h2>Fitxers</h2>' + motiu + (fils || '<div class="hint">`fitxers_veure` no ha tornat res.</div>');
 };
-// Al llistat, on només es coneix la carpeta: el que `llista()` diu que hi és (el yaml, que és el que la llista;
-// PLA.md i comprova.json a `fitxers`; el manifest a `manifest`). Sense obrir la campanya i sense endevinar.
-const fxLlista = c => {
-  const f = c.fitxers || {};
-  const fs = [['yaml', 'campanya.yaml'], f.pla && ['PLA.md', 'PLA.md'], f.comprova && ['comprova', 'comprova.json'],
-              c.manifest && ['ui.json', 'campanya_ui.json']].filter(Boolean);
-  return `<div class="fxl">${fs.map(([t, rel]) =>
-    `<a data-fx-id="${escD(c.id)}" data-fx-rel="${escD(rel)}" title="llegeix ${escD(rel)}, de només lectura">${t}</a>`).join('')}</div>`;
-};
 // FITXERS-DEF-END
 // Markdown mínim per al judici: títols, llistes, negreta i codi. El text ja és escapat abans.
 // `base` (opcional): la carpeta de la campanya on viu el text; les figures `![x](a/b.png)` es resolen contra ella.
@@ -5009,10 +5019,12 @@ function nzPintaLlista(){
   sel.value = NZ_ESTAT;
   Q('#n-estat-wrap').hidden = !KC.lista.length;
   const oberta = !!(Q('#n-altres') && Q('#n-altres').open);
+  // Un sol botó per campanya: la pilota d'estat ho diu tot (el títol duu el text complert de neudet). Els
+  // enllaços de fitxers que hi havia sota van fora (Albert 10-12): el yaml, el PLA.md, el comprova i el
+  // manifest ja es veuen i es poden obrir a la vista de la campanya, apartat «Fitxers».
   const item = c => `<button class="cl" data-id="${escD(c.id)}"><span>${escD(c.id)}</span>${kTagYaml(c.estat_yaml)}` +
     (c.estat_git === 'no comitada' ? `<span class="tag t-wa" data-git title="desada a neudet i encara sense comitar">local, no comitada</span>` : '') +
-    (c.substituïda ? `<span class="tag t-no" data-subst-a>substituïda${c.substituïda.per ? ' → ' + escD(c.substituïda.per) : ''}</span>` : '') + `</button>` +
-    fxLlista(c);   // FITXERS-UI: «veure» dels fitxers que hi són, sense obrir la campanya
+    (c.substituïda ? `<span class="tag t-no" data-subst-a>substituïda${c.substituïda.per ? ' → ' + escD(c.substituïda.per) : ''}</span>` : '') + `</button>`;
   const vistes = NZ_ESTAT ? KC.lista.filter(c => clau(c) === NZ_ESTAT) : KC.lista;
   const princ = vistes.filter(c => c.grup === 'principal'), altres = vistes.filter(c => c.grup !== 'principal');
   const selAltres = altres.some(c => c.id === (NZ.sel && NZ.sel.id));
@@ -5662,8 +5674,6 @@ async function nzTorna(){
   return nzCampanya(v.id);
 }
 Q('#n-llista').addEventListener('click', e => {
-  const fx = e.target.closest('a[data-fx-rel]');
-  if(fx){ fxObre(fx.dataset.fxId, fx.dataset.fxRel); return; }   // FITXERS-UI: el visor ja posa el rel com a títol
   const b = e.target.closest('button[data-id],button[data-k]');
   if(!b) return;
   if(b.dataset.k === 'nova') return nzNova().catch(err => cErr(err.message));

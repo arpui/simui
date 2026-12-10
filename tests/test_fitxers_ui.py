@@ -12,8 +12,10 @@ Què es fixa
   secció «Fitxers» de la pàgina, les mateixes dades per `fitxers_veure`: un sol formatador (`mtime_iso`).
 - **«altres» ho diu**: `llista()` dona `motiu_altres` (els seus propis criteris, escrits) només a les campanyes
   del grup «altres»; la pàgina el pinta a l'apartat «Fitxers».
-- **El mirall node** (marcadors `FITXERS-DEF-BEGIN/END`): `kFitxers` i `fxLlista` sobre dades reals — sense
-  obrir la campanya només surten els enllaços dels fitxers que `llista()` diu que hi són, i tot queda escapats.
+- **El mirall node** (marcadors `FITXERS-DEF-BEGIN/END`): `kFitxers` sobre dades reals — només surten els
+  enllaços dels fitxers que `llista()` diu que hi són, i tot queda escapats.
+- **Al llistat no hi ha enllaços de fitxers** (Albert 10-12): cada campanya és un sol botó, i el que es pot
+  obrir es veu a la vista de la campanya. Un llistat amb enllaços tornaria a fer-la alta.
 Sense neudet, els tests amb dades reals es salten.
 """
 from __future__ import annotations
@@ -152,26 +154,25 @@ def test_un_intent_de_sortir_ne_torna_un_403_amb_el_motiu(url):
     assert "error" in json.loads(body)                        # el motiu, tal com ho diu el filtre
 
 
-# ── el mirall node del tros pur (kFitxers i fxLlista) ─────────────────────────
+# ── el mirall node del tros pur (kFitxers) ────────────────────────────────────
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="cal node per executar les funcions pures de la UI")
-def test_el_llistat_i_la_pagina_pinten_el_que_llista_es_diu():
+def test_la_pagina_pinta_el_que_llista_es_diu():
     escD = next(l for l in INDEX.splitlines() if l.startswith("const escD"))   # la real, no una còpia
     dades = """
-    KC.lista = [{id: 'c04_draft', grup: 'principal', manifest: true, fitxers: {pla: true, comprova: true}},
-                {id: 'c01_vella', grup: 'altres', manifest: false, fitxers: {pla: false, comprova: false},
+    KC.lista = [{id: 'c04_draft', grup: 'principal', motiu_altres: null},
+                {id: 'c01_vella', grup: 'altres',
                  motiu_altres: 'no hi ha `campanya_ui.json`, l\\'`estat` del yaml no és `proposta` i no porta `fitxa: 1`'}];
     const fila = kFitxers({id: 'c04_draft', fitxers_veure: [
       {rel: 'campanya.yaml', nom: 'campanya.yaml', 'camí': 'X', mtime: '2026-11-20 09:00:00'},
       {rel: 'etapes/S1_draft/meta.json', nom: 'S1 · meta.json', 'camí': '/home/albert/projects/neudet/disseny/campanyes/c04_draft/etapes/S1_draft/meta.json', mtime: '2026-11-18 22:01:02'}]});
     const sense = kFitxers({id: 'c01_vella', fitxers_veure: [{rel: 'campanya.yaml', nom: 'campanya.yaml', 'camí': 'X', mtime: '2026-01-01 00:00:00'}]});
     const brutes = kFitxers({id: 'brutes', fitxers_veure: [{rel: '"><s', nom: '"><s', 'camí': '"><s', mtime: '2026-01-01 00:00:00'}]});
-    const l1 = fxLlista(KC.lista[0]), l2 = fxLlista(KC.lista[1]);
-    console.log(JSON.stringify([fila, sense, brutes, l1, l2]));"""
+    console.log(JSON.stringify([fila, sense, brutes]));"""
     js = (INDEX.split("// FITXERS-DEF-BEGIN")[1].split("\n", 1)[1].split("// FITXERS-DEF-END")[0] +
           "\n" + escD + "\nconst KC = {lista: []};\n" + dades)
     r = subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True)
-    fila, sense, brutes, l1, l2 = json.loads(r.stdout)
+    fila, sense, brutes = json.loads(r.stdout)
 
     assert "<h2>Fitxers</h2>" in fila
     assert 'data-fx-rel="etapes/S1_draft/meta.json"' in fila and "veure S1 · meta.json" in fila
@@ -181,21 +182,25 @@ def test_el_llistat_i_la_pagina_pinten_el_que_llista_es_diu():
 
     assert "«altres»" in sense and "no hi ha" in sense and "fitxa" in sense          # el motiu de llista(), escrit
     assert '&quot;&gt;&lt;s' in brutes and 'data-fx-rel="&quot;&gt;&lt;s"' in brutes   # tot escapats, també als atributs
-    assert l1.count("data-fx-id=") == 4 and "PLA.md" in l1 and "campanya_ui.json" in l1
-    assert l2.count("data-fx-id=") == 1 and "PLA.md" not in l2 and "comprova" not in l2
 
 
 # ── els punts de la pantalla, pins de text ────────────────────────────────────
 
 def test_la_pagina_munta_la_seccio_i_el_lector():
     assert "out.push(kFitxers(v));" in INDEX                          # l'apartat «Fitxers» de la vista
-    assert "fxLlista(c);" in INDEX                                    # els enllaços del llistat
     for ancora in ('id="fx"', 'id="fx-body"', 'id="fx-cru"', 'id="fx-form"', 'id="fx-tanca"'):
         assert ancora in INDEX, ancora
     assert INDEX.index('<div id="fx" hidden') < INDEX.index("async function fxObre")  # el markup, abans del script
     assert "fxObre(KC.id, fx.dataset.fxRel" in INDEX                   # clic a la pàgina
-    assert "fxObre(fx.dataset.fxId, fx.dataset.fxRel)" in INDEX        # clic al llistat (id de la fila)
     assert "obre al formulari" in INDEX and "FX.rel !== 'campanya.yaml'" in INDEX
+
+
+def test_al_llistat_cada_campanya_es_un_sols_boto_sense_enllacos_de_fitxers():
+    """Albert 10-12: la llista ha d'ocupar menys. Els enllaços yaml/PLA.md/comprova/ui.json ja no hi són —
+    el mateix fitxer s'obre a la vista de la campanya, apartat «Fitxers» — i la pilota d'estat ho diu tot."""
+    cos = INDEX.split("function nzPintaLlista", 1)[1].split("function nzMarcaLlista", 1)[0]
+    assert "fxLlista" not in INDEX and "data-fx-id" not in INDEX and ".fxl" not in INDEX
+    assert "<button" in cos and "kTagYaml(c.estat_yaml)" in cos        # el botó, amb la pilota
 
 
 def test_campanya_real_el_que_torna_la_vista_son_fitxers_que_hi_son_i_complets():
