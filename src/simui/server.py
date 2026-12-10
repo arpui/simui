@@ -180,7 +180,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, f.read_bytes(), CV.tipus_de(f), extra)
 
     def _fluencia_3d(self, q: Dict[str, Any]) -> None:
-        """La fluència 3D d'un candidat (§37e, v1.45): el veredicte com a JSON, o els bytes del `.npz`
+        """La fluència 3D d'un candidat (§37e): el veredicte com a JSON, o els bytes del `.npz`
         amb `dades=1`. El tall i la quantització els fa el navegador: aquí no es calcula res.
         Sense dades, un 404 amb el motiu (on s'ha buscat), no un forat."""
         id_ = (q.get("id") or [""])[0]

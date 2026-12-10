@@ -1,5 +1,5 @@
 """campanya_fluencia.py — la fluència 3D de neutrons d'un candidat (FLUENCIA-3D; contracte de neudet
-`simphy_ui.md` §37, v1.45).
+`simphy_ui.md` §37, v1.44–v1.47).
 
 La UI no calcula res i aquí **no es toquen les dades**: el `.npz` se'l porta el navegador (decisió
 d'Albert, 9-12), que en fa el tall i la quantització. Aquest mòdul només fa dues coses: cridar el
@@ -29,9 +29,8 @@ def _fluenta() -> Any:
     fn = getattr(RES, "fluencia", None)
     if not callable(fn):
         raise CV.CampanyaError(
-            "simphy no té el lector `fluencia()` del §37e del contracte simphy_ui.md (v1.45): "
-            "mira ~/projects/simphy/src/simphy/mcgen/results_tub.py (cal que la branca de "
-            "FLUENCIA-3D sigui a main de simphy)")
+            "simphy no té el lector `fluencia()` del §37e del contracte simphy_ui.md: "
+            "mira ~/projects/simphy/src/simphy/mcgen/results_tub.py (fusionat a main el 10-12, sha 6a9cc28)")
     return fn
 
 

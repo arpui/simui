@@ -1,4 +1,4 @@
-"""FLUENCIA-3D (§37 del contracte de neudet `simphy_ui.md`, v1.45): la UI pinta la fluència 3D del
+"""FLUENCIA-3D (§37 del contracte de neudet `simphy_ui.md`, v1.44–v1.47): la UI pinta la fluència 3D del
 candidat sense calcular res.
 
 Els tests bessó miren dues coses que es poden trencar en silenci:
@@ -6,8 +6,9 @@ Els tests bessó miren dues coses que es poden trencar en silenci:
 2. que el **navegador** fa el tall i la quantització: el JS de la pàgina porta les mateixes regles que
    `visualitza.py` de neudet (llindar σ_rel, plànols, comparació), i l'endpoint només porta bytes.
 
-L'endpoint es prova amb el servidor de veritat (`simui.server`) i, quan simphy main encara no té el
-lector `fluencia()` del §37e, amb un lector de prova: el que no hi és es mostra tal com el diu simphy.
+L'endpoint es prova amb el servidor de veritat (`simui.server`) i el **lector real** de simphy
+(`results_tub.fluencia`, fusionat el 10-12), amb una malla de prova sota `$SIMPHY_RESULTATS`: cap
+prova s'escriu a `data/resultats` de simphy, i el que no hi és es mostra tal com el diu simphy.
 """
 from __future__ import annotations
 
@@ -59,7 +60,7 @@ def test_els_limits_són_els_del_seccio_37g_de_neudet_tal_com_els_escriu():
     assert X.limits() == b
 
 
-def test_la_seccio_dels_limits_existeix_a_neidet_i_la_ui_lamenta_la_clau_limits():
+def test_la_seccio_dels_limits_existeix_a_neudet_i_la_ui_lamenta_la_clau_limits():
     """Mirall de clau: el servidor diu `límits` (amb accent) i el JS llegeix la mateixa clau."""
     p = Path(DES.neudet_root()) / X.LIMITS_REL
     if not p.is_file():
@@ -110,8 +111,10 @@ def test_el_js_no_cuida_el_npz_sin_cap_llibreria_externa():
 # ── l'endpoint: veredicte com a JSON, bytes amb `dades=1`, i motius tal com els diu simphy ──
 
 @pytest.fixture
-def campanya(tmp_path, monkeypatch):
-    """Una CÒPIA temporària de la campanya de neudet: cap prova s'escriu a neudet."""
+def malla(tmp_path, monkeypatch):
+    """La campanya de neudet (còpia temporària) i `$SIMPHY_RESULTATS` de prova: cap prova s'escriu a
+    neudet ni a `data/resultats` de simphy. L'`.npz` són bytes qualssevol: aquí el servidor només
+    porta bytes; el parseig el comprova el navegador (bloc FLUENCIA3D d'aquest mateix fitxer)."""
     try:
         arrel = DES.neudet_root()
     except DES.DesignError as e:
@@ -123,7 +126,9 @@ def campanya(tmp_path, monkeypatch):
     dest = tmp_path / "campanyes"
     shutil.copytree(origen, dest / CAMP)
     monkeypatch.setattr(CV, "campanyes_root", lambda: dest)
-    return dest / CAMP
+    res = tmp_path / "resultats"
+    monkeypatch.setenv("SIMPHY_RESULTATS", str(res))
+    return res / "malla" / CAMP / HASH / "openmc"
 
 
 def _servidor():
@@ -143,68 +148,88 @@ def _get(url):
         return e.code, e.read()
 
 
-def test_sense_el_lector_de_simphy_l_endpoint_diu_on_cal_buscar_el(campanya):
-    """MAI INVENTIS: simphy main encara no té `fluencia()`; el motiu diu el fitxer i la branca."""
-    if callable(getattr(RES, "fluencia", None)):
-        pytest.skip("simphy main ja té el lector `fluencia()` del §37e")
-    with pytest.raises(CV.CampanyaError) as e:
-        X.entrada(CAMP, HASH)
-    assert "results_tub.py" in str(e.value) and "fluencia" in str(e.value)
+def _escriu(d, npz=True, meta=True):
+    d.mkdir(parents=True, exist_ok=True)
+    if npz:
+        (d / "fluencia_3d.npz").write_bytes(b"PK\x05\x06" + bytes(18))
+    if meta:
+        (d / "fluencia_3d.meta.json").write_text(json.dumps({"git": {}, "warnings": []}), encoding="utf-8")
 
 
-def test_l_endpoint_torna_el_veredicte_i_els_limits(campanya, monkeypatch):
-    """Amb un lector de prova, el veredicte porta `dades`, el camí i els límits del §37g."""
-    b = _bullets_contracte()
-    monkeypatch.setattr(RES, "fluencia",
-                        lambda camp, hash_, motor=None: {"motor": "openmc", "status": "ok",
-                                                         "citable": False, "motius": ["prova"],
-                                                         "regla": "neudet.provenance.is_clean",
-                                                         "meta": {}, "npz": None}, raising=False)
-    e = X.entrada(CAMP, HASH)
-    assert e["dades"] is False and e["motius"] == ["prova"]
-    if b:
-        assert e["límits"] == b
+def test_sense_calcul_l_endpoint_dona_404_i_diu_on_ha_buscat(malla):
+    """MAI INVENTIS: el motiu és el de simphy, amb el camí on ha mirat (`malla/<c>/<h>/<motor>/`)."""
+    malla.mkdir(parents=True)
     srv, url = _servidor()
     try:
         st, cos = _get(f"{url}/api/campanya/fluencia_3d?id={CAMP}&hash={HASH}")
         assert st == 404
         j = json.loads(cos)
-        assert j["error"] and j["motius"] == ["prova"]   # el motiu de simphy, tal com és
-        assert j["dades"] is False and "citable" in j
+        assert j["dades"] is False and "fluencia_3d.npz" in j["error"]
+        assert f"malla/{CAMP}/{HASH}" in j["error"]          # els dos motors, en ordre
     finally:
         srv.shutdown()
 
 
-def test_l_error_de_entrada_torna_400_amb_el_motiu_de_simphy(campanya, monkeypatch):
-    def puja(camp, hash_, motor=None):
-        raise CV.CampanyaError("el hash 999 no és a candidats.csv de la campanya")
-    monkeypatch.setattr(RES, "fluencia", puja, raising=False)
+def test_amb_npz_l_endpoint_porta_el_veredicte_i_els_bytes(malla):
+    """El veredicte (§37e/f) com a JSON, i `dades=1` els bytes tal qual són: cap càlcul al servidor."""
+    _escriu(malla)
     srv, url = _servidor()
     try:
         st, cos = _get(f"{url}/api/campanya/fluencia_3d?id={CAMP}&hash={HASH}")
-        assert st == 400
-        assert "candidats.csv" in json.loads(cos)["error"]
+        assert st == 200
+        j = json.loads(cos)
+        assert j["dades"] is True and j["motor"] == "openmc"
+        assert j["mida"] == (malla / "fluencia_3d.npz").stat().st_size
+        assert j["regla"] == "neudet.provenance.is_clean"
+        assert isinstance(j["citable"], bool) and isinstance(j["motius"], list)
+        st2, cos2 = _get(f"{url}/api/campanya/fluencia_3d?id={CAMP}&hash={HASH}&dades=1")
+        assert st2 == 200 and cos2 == (malla / "fluencia_3d.npz").read_bytes()
     finally:
         srv.shutdown()
 
 
-def test_amb_npz_l_endpoint_porta_bytes_i_no_res_més(campanya, monkeypatch, tmp_path):
-    """`dades=1` porta els bytes tal qual són: cap tall ni quantització al servidor (§37, decisió 9-12)."""
-    npz = tmp_path / "fluencia_3d.npz"
-    npz.write_bytes(b"PK\x05\x06" + bytes(18))
-    monkeypatch.setattr(RES, "fluencia",
-                        lambda camp, hash_, motor=None: {"motor": "openmc", "status": "ok", "citable": True,
-                                                         "motius": [], "regla": "neudet.provenance.is_clean",
-                                                         "meta": {}, "npz": str(npz)}, raising=False)
+def test_un_motor_fora_de_els_dos_dona_400_amb_el_motiu_de_simphy(malla):
+    """`MOTORS_MALLA` de simphy és la llista que diu, tal com és: la UI no en té una còpia."""
     srv, url = _servidor()
     try:
-        st, cos = _get(f"{url}/api/campanya/fluencia_3d?id={CAMP}&hash={HASH}&dades=1")
-        assert st == 200 and cos.startswith(b"PK")
-        st2, cos2 = _get(f"{url}/api/campanya/fluencia_3d?id={CAMP}&hash={HASH}")
-        j = json.loads(cos2)
-        assert st2 == 200 and j["dades"] is True and j["mida"] == npz.stat().st_size
+        st, cos = _get(f"{url}/api/campanya/fluencia_3d?id={CAMP}&hash={HASH}&motor=mcnp")
+        assert st == 400
+        e = json.loads(cos)["error"]
+        assert "mcnp" in e and ", ".join(RES.MOTORS_MALLA) in e
     finally:
         srv.shutdown()
+
+
+def test_un_hash_de_males_format_dona_400(malla):
+    srv, url = _servidor()
+    try:
+        st, cos = _get(f"{url}/api/campanya/fluencia_3d?id={CAMP}&hash=zz")
+        assert st == 400
+        assert "12 hex" in json.loads(cos)["error"]
+    finally:
+        srv.shutdown()
+
+
+def test_els_limits_del_veredicte_són_els_punts_del_37g_de_neudet(malla):
+    """El veredicte porta `límits`: els punts reals del §37g, llegits cada petició (cap còpia)."""
+    b = _bullets_contracte()
+    if not b:
+        pytest.skip(f"neudet no té punts sota {X.SECCIÓ_LIMITS}")
+    _escriu(malla)
+    srv, url = _servidor()
+    try:
+        st, cos = _get(f"{url}/api/campanya/fluencia_3d?id={CAMP}&hash={HASH}")
+        assert st == 200 and json.loads(cos)["límits"] == b
+    finally:
+        srv.shutdown()
+
+
+def test_sense_el_lector_de_simphy_s_diu_on_buscar_lo(malla, monkeypatch):
+    """MAI INVENTIS, per a un simphy antic: el motiu diu el fitxer i que el lector és a main."""
+    monkeypatch.delattr(RES, "fluencia", raising=False)
+    with pytest.raises(CV.CampanyaError) as e:
+        X.entrada(CAMP, HASH)
+    assert "results_tub.py" in str(e.value) and "fluencia" in str(e.value)
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="cal node")
