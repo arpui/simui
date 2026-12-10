@@ -366,7 +366,6 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
   <label class="hint"><input type="checkbox" id="n-subst"> mostra les substituïdes</label>
   <h2>Disseny</h2>
   <button class="cl" data-k="solt">Obre un disseny</button>
-  <div class="hint">Un disseny sense campanya: un <code>export/</code> de neudet, un <code>.dat</code> amb el seu <code>.json</code>, o un text.</div>
 </aside>
 <section class="out">
   <div id="n-camp">
@@ -5005,7 +5004,8 @@ async function nzLlegeixLlista(){
   nzPintaLlista();
 }
 // DESA-NOVA (Albert 30-11): la llista surt de més nova a més vella (l'ordre és el de l'API: `creada` descendent, les sense data al final) i
-// es pot filtrar per estat (el del campanya.yaml, tal com és). Una campanya desada i encara sense comitar porta «local, no comitada».
+// es pot filtrar per estat (el del campanya.yaml, tal com és). Una campanya desada i encara sense comitar porta la pilota «local» (el
+// títol duu el text complert; Albert 10-12: la columna ha d'estrenyir-se).
 let NZ_ESTAT = '';
 const NZ_SENSE_ESTAT = '__sense_estat';
 function nzPintaLlista(){
@@ -5022,7 +5022,7 @@ function nzPintaLlista(){
   // enllaços de fitxers que hi havia sota van fora (Albert 10-12): el yaml, el PLA.md, el comprova i el
   // manifest ja es veuen i es poden obrir a la vista de la campanya, apartat «Fitxers».
   const item = c => `<button class="cl" data-id="${escD(c.id)}"><span>${escD(c.id)}</span>${kTagYaml(c.estat_yaml)}` +
-    (c.estat_git === 'no comitada' ? `<span class="tag t-wa" data-git title="desada a neudet i encara sense comitar">local, no comitada</span>` : '') +
+    (c.estat_git === 'no comitada' ? `<span class="tag t-wa" data-git title="desada a neudet i encara sense comitar">local</span>` : '') +
     (c.substituïda ? `<span class="tag t-no" data-subst-a>substituïda${c.substituïda.per ? ' → ' + escD(c.substituïda.per) : ''}</span>` : '') + `</button>`;
   const vistes = NZ_ESTAT ? KC.lista.filter(c => clau(c) === NZ_ESTAT) : KC.lista;
   const princ = vistes.filter(c => c.grup === 'principal'), altres = vistes.filter(c => c.grup !== 'principal');

@@ -245,4 +245,5 @@ def test_la_pagina_diu_on_ha_desat_i_si_es_comitat():
 
 def test_la_llista_te_filtre_per_estat_i_etiqueta_de_git():
     assert 'id="n-estat"' in INDEX and "NZ_ESTAT" in INDEX
-    assert "local, no comitada" in INDEX and "c.estat_git === 'no comitada'" in INDEX
+    assert ">local</span>" in INDEX and "c.estat_git === 'no comitada'" in INDEX
+    assert "local, no comitada" not in INDEX              # la pilota escurçada (Albert 10-12); el títol duu el text complert

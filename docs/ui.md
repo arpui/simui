@@ -292,7 +292,7 @@ que diu l'id. Ara:
 - **«Desa com a campanya nova…»** sempre visible (també en una campanya executada o congelada): demana un id nou, comprova que no existeixi, escriu
   la còpia (`deriva_de`, `estat: proposta`, `creada` = avui, **sense** `confirmacio`: el seu hash és el del yaml de l'original) i l'obre. L'original no es toca.
 - **Després de desar**: «desat a `disseny/campanyes/<id>/campanya.yaml` · no comitat» (`campanya_git`: `git status --porcelain` de neudet, només
-  lectura; «estat git desconegut» si neudet no és un repo). A la llista, les campanyes amb canvis sense comitar porten «local, no comitada».
+  lectura; «estat git desconegut» si neudet no és un repo). A la llista, les campanyes amb canvis sense comitar porten la pilota «local» (el títol duu el text complert).
 - **Llista de campanyes**: filtre per estat (els valors literals del yaml, amb el recompte) i ordenada de més nova a més vella (`creada`; les sense data, al final; empat per id descendent).
 - **Bessó**: `tests/test_desa_nova.py`: «Desa com a nova» des de la `mb10a_02` real no canvia cap byte de la seva carpeta; refusos de `id_obert`; estat git amb un repo temporal;
   ordre i `modificable` de la llista; el HTML (id bloquejat, `id_obert`, botó visible en congelar, filtre, etiqueta).
