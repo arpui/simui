@@ -148,12 +148,14 @@ def _get(url):
         return e.code, e.read()
 
 
-def _escriu(d, npz=True, meta=True):
+def _escriu(d, npz=True, meta=True, estat=None):
     d.mkdir(parents=True, exist_ok=True)
     if npz:
         (d / "fluencia_3d.npz").write_bytes(b"PK\x05\x06" + bytes(18))
     if meta:
         (d / "fluencia_3d.meta.json").write_text(json.dumps({"git": {}, "warnings": []}), encoding="utf-8")
+    if estat is not None:
+        (d / RES.ESTAT_MALLA).write_text(json.dumps(estat, ensure_ascii=False), encoding="utf-8")
 
 
 def test_sense_calcul_l_endpoint_dona_404_i_diu_on_ha_buscat(malla):
@@ -222,6 +224,84 @@ def test_els_limits_del_veredicte_són_els_punts_del_37g_de_neudet(malla):
         assert st == 200 and json.loads(cos)["límits"] == b
     finally:
         srv.shutdown()
+
+
+# ── el marcador «segon pla» del §37e: la UI ensenya l'estat que escriu simphy, no-en té cap còpia ──
+
+#: Els estats que escriu el backend de malla de simphy (§37e), llegits del seu propi codi: la llista
+#: és d'aquí per comprovar que la UI **no** en té una còpia, mai a l'inrevés.
+def _estats_del_backend() -> set[str]:
+    p = Path(RES.__file__).resolve().parents[2] / "scripts" / "mcgen" / "fluencia3d.py"
+    if not p.is_file():
+        pytest.skip(f"simphy no té {p}")
+    txt = p.read_text(encoding="utf-8")
+    escrits = set(re.findall(r'estat_escriu\(\s*[^,]+,\s*"([^"]*)"', txt))
+    de_retorn = set(re.findall(r'return "(fallit[^"]*|ok)"', txt))
+    if not escrits:
+        pytest.skip(f"{p}: cap `estat_escriu` amb un estat literal")
+    return escrits | de_retorn
+
+
+def test_el_marcador_passa_per_l_endpoint_tal_com_l_escriu_simphy(malla):
+    """«En cua» sense `.npz`: el 404 porta el marcador sencer, amb el motiu de simphy tal qual."""
+    _escriu(malla, npz=False, meta=False,
+            estat={"estat": "en cua", "motiu": "esperant places de CPU (g4slots 16, «N o res»)",
+                   "actualitzat": "2026-12-10T14:40:33", "energies": [1.0]})
+    srv, url = _servidor()
+    try:
+        st, cos = _get(f"{url}/api/campanya/fluencia_3d?id={CAMP}&hash={HASH}")
+        assert st == 404
+        j = json.loads(cos)
+        assert j["dades"] is False
+        assert j["estat"]["estat"] == "en cua"
+        assert j["estat"]["motiu"] == "esperant places de CPU (g4slots 16, «N o res»)"
+        assert j["estat"]["energies"] == [1.0]
+        assert j["estat"]["actualitzat"] == "2026-12-10T14:40:33"
+    finally:
+        srv.shutdown()
+
+
+def test_l_estat_es_consulta_també_quan_hi_ha_npz(malla):
+    """`fluencia()` només posa `estat` a l'entrada buida; un «en curs» damunt d'un `.npz` antic és el
+    cas que cal veure, i per això simui consulta `estat_malla` a part."""
+    _escriu(malla, estat={"estat": "en curs", "motiu": "E=1 MeV en curs", "energies": [1.0]})
+    srv, url = _servidor()
+    try:
+        st, cos = _get(f"{url}/api/campanya/fluencia_3d?id={CAMP}&hash={HASH}")
+        assert st == 200
+        j = json.loads(cos)
+        assert j["dades"] is True and j["estat"]["estat"] == "en curs"
+        assert j["estat"]["motor"] == "openmc"            # el posa `estat_malla`, no la UI
+    finally:
+        srv.shutdown()
+
+
+def test_sense_marcador_l_estat_és_none_i_no_s_inventa_res(malla):
+    _escriu(malla, npz=False, meta=False)
+    srv, url = _servidor()
+    try:
+        st, cos = _get(f"{url}/api/campanya/fluencia_3d?id={CAMP}&hash={HASH}")
+        assert st == 404 and json.loads(cos)["estat"] is None
+    finally:
+        srv.shutdown()
+
+
+def test_sense_estat_malla_de_simphy_s_diu_on_buscar_lo(malla, monkeypatch):
+    """MAI INVENTIS, per a un simphy sense el marcador: el motiu diu el fitxer i la funció."""
+    monkeypatch.delattr(RES, "estat_malla", raising=False)
+    with pytest.raises(CV.CampanyaError) as e:
+        X.entrada(CAMP, HASH)
+    assert "results_tub.py" in str(e.value) and "estat_malla" in str(e.value)
+
+
+def test_la_ui_ensenya_l_estat_que_hi_ha_i_no_hi_té_cap_llista_d_estats_propia():
+    """Els estats (§37e) els escriu simphy: si la seua llista aparegués a `index.html`, la UI els
+    traduiria o en filtraria cap, i es desincronitzaria del backend de malla."""
+    assert "fluMarcat" in INDEX and "m.estat" in INDEX
+    estats = _estats_del_backend()
+    assert "en cua" in estats and "fallit: memòria" in estats, f"no he llegit els estats de simphy: {estats}"
+    for e in estats:
+        assert e not in INDEX, f"index.html té una còpia de l'estat «{e}»: la UI no ha d'inventar-ne cap"
 
 
 def test_sense_el_lector_de_simphy_s_diu_on_buscar_lo(malla, monkeypatch):

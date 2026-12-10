@@ -5261,6 +5261,19 @@ function fluTinta(a, t){
 }
 function fluErr(m){ return `<div class="panel bad" data-flu-error>Fluència 3D: ${escD(m)}</div>`; }
 
+// El marcador «segon pla» del §37e (`fluencia_3d.estat.json`), tal com l'escriu el backend de malla de
+// simphy: la UI ensenya l'estat que hi ha, no en té cap llista pròpia ni el tradueix.
+const FLU_MARCAT = [['motor', 'motor'], ['energies', 'E font (MeV)'], ['actualitzat', 'actualitzat'],
+                    ['ram_pic_gb', 'pic de RAM (GB)'], ['npz_sha256', 'sha256(npz)']];
+function fluMarcat(m){
+  const e = m && m.estat;
+  if(!e) return '';
+  const camp = FLU_MARCAT.filter(([k]) => e[k] !== undefined && e[k] !== '').map(([k, t]) =>
+    ` · ${t} <code>${escD(Array.isArray(e[k]) ? e[k].join(', ') : String(e[k]))}</code>`).join('');
+  return `<div class="panel warn" data-flu-estat>Estat de la malla: <b>${escD(e.estat || '—')}</b>` +
+    `${e.motiu ? ` · ${escD(e.motiu)}` : ''}${camp}</div>`;
+}
+
 // ── el `.npz` és un zip d'entrades `.npy`: es llegeix al navegador (sense cap llibreria) ──
 function fluZip(buf){
   const dv = new DataView(buf), n = buf.byteLength;
@@ -5336,7 +5349,10 @@ async function fluCarrega(camp, hash, motor){
   const k = `${camp}|${hash}|${motor || ''}`;
   if(FLU.npz.has(k)) return FLU.npz.get(k);
   const q = `id=${kEnc(camp)}&hash=${kEnc(hash)}${motor ? `&motor=${kEnc(motor)}` : ''}`;
-  const m = await api(`/api/campanya/fluencia_3d?${q}`);
+  const rv = await fetch(`/api/campanya/fluencia_3d?${q}`);
+  const m = await rv.json().catch(() => ({}));
+  // El 404 del §37e també porta el veredicte (motiu + marcador): es guarda a l'error per a fluMarcat.
+  if(!rv.ok) throw Object.assign(new Error(m.error || m.motiu || ('HTTP ' + rv.status)), {veredicte: m});
   if(!m.dades) throw new Error(m.error || m.motiu || 'sense càlcul de fluència 3D');
   const r = await fetch(`/api/campanya/fluencia_3d?${q}&dades=1`);
   if(!r.ok){
@@ -5503,6 +5519,7 @@ function fluHtml(d, c, est, altres){
   return `<details class="fold" open data-flu="${escD(c.hash)}">
     <summary>Fluència 3D de neutrons <span class="hint">(malla ${escD(d.flux.forma.join('×'))} · ${escD(m.motor || '—')} · ${escD(est.mode === 'A' ? 'A' : 'B')}${est.b ? ` ${escD(est.b.slice(0, 12))}` : ''})</span></summary>
     ${m.citable === false ? `<div class="panel warn" data-flu-nocitable>Artefacte no citable: ${escD((m.motius || []).join(' · ') || m.motiu || 'sense motiu')}</div>` : ''}
+    ${fluMarcat(m)}
     <div class="bar" style="gap:12px;flex-wrap:wrap;align-items:center;margin:6px 0">
       <label class="hint">Plànol <select id="flu-planol">${plans}</select></label>
       <label class="hint">Grup <select id="flu-grup">${grups}</select></label>
@@ -5578,7 +5595,7 @@ async function dFluencia(c){
   let d;
   try{ d = await fluCarrega(c.de, c.hash, null); }
   catch(e){
-    if(NZ.dis && NZ.dis.hash === c.hash) box.innerHTML = fluErr(e.message);
+    if(NZ.dis && NZ.dis.hash === c.hash) box.innerHTML = fluErr(e.message) + fluMarcat(e.veredicte);
     return;
   }
   if(!NZ.dis || NZ.dis.hash !== c.hash) return;

@@ -30,7 +30,23 @@ def _fluenta() -> Any:
     if not callable(fn):
         raise CV.CampanyaError(
             "simphy no té el lector `fluencia()` del §37e del contracte simphy_ui.md: "
-            "mira ~/projects/simphy/src/simphy/mcgen/results_tub.py (fusionat a main el 10-12, sha 6a9cc28)")
+            "mira ~/projects/simphy/src/simphy/mcgen/results_tub.py (a main des del 10-12, "
+            "simphy 2c23fdc)")
+    return fn
+
+
+def _estat() -> Any:
+    """El lector del marcador d'estat de simphy, o un error que diu on buscar-lo.
+
+    Es consulta a part de `fluencia()` perquè simphy només hi posa `estat` a l'entrada **buida**:
+    un «en curs» o un «fallit: memòria» damunt d'un `.npz` antic és justament el cas que cal veure,
+    i `estat_malla()` el llegeix igual (mai llança: sense marcador, torna None)."""
+    fn = getattr(RES, "estat_malla", None)
+    if not callable(fn):
+        raise CV.CampanyaError(
+            "simphy no té `estat_malla()` del §37e del contracte simphy_ui.md (el marcador "
+            "fluencia_3d.estat.json del backend de malla): mira ~/projects/simphy/src/simphy/"
+            "mcgen/results_tub.py (a main des del 10-12, simphy d22043d)")
     return fn
 
 
@@ -39,17 +55,22 @@ def entrada(id_: str, hash_: str, motor: Optional[str] = None) -> Dict[str, Any]
     simphy, més el camí i la mida del `.npz` i els límits del §37g.
 
     Sense càlcul, `dades` és `False` (el servidor ho torna com a 404: §37e) i el motiu diu on ho ha
-    buscat. Un artefacte no citable **no es bloqueja**: ve amb `citable = False` i els `motius`.
+    buscat. `estat` és el marcador «segon pla» del §37e tal com l'escriu el backend de malla de
+    simphy («en cua», «en curs», «ok», «fallit: memòria», «fallit») o None si encara no n'hi ha:
+    la UI l'ensenya tal qual, no el tradueix. Un artefacte no citable **no es bloqueja**: ve amb
+    `citable = False` i els `motius`.
     Les claus (`id`, `hash`, `motor`) les valida el lector de simphy; aquí `id` es resol per clau amb
     `campanya_vista.dir_de`, mai es concatena a un camí tal com arriba.
     """
     d = CV.dir_de(id_)
     camp = d.name                                    # el segment de campanya del camí, resolt per clau
+    estat = _estat()(camp, hash_, motor)             # abans que el lector: si falta, es diu on buscar-lo
     e = _fluenta()(camp, hash_, motor)
     out: Dict[str, Any] = {"id": camp, "hash": hash_, "motor": e.get("motor"),
                            "status": e.get("status"), "motiu": e.get("motiu"),
                            "citable": e.get("citable"), "motius": e.get("motius") or [],
                            "regla": e.get("regla"), "meta": e.get("meta"),
+                           "estat": estat,
                            "dades": bool(e.get("npz")), "límits": limits()}
     if e.get("npz"):
         f = Path(e["npz"])
