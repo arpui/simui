@@ -6417,12 +6417,21 @@ async function fxCarrega(url, rel, nom, id = null){
 }
 function fxPinta(){
   const md = /\.md$/i.test(FX.rel);
-  const cru = Q('#fx-cru'); cru.hidden = !md;
-  if(md) cru.textContent = FX.cru ? 'renderit' : 'cru';   // el botó diu què obtindràs en prémer-lo
+  const html = /\.html$/i.test(FX.rel);
+  const cru = Q('#fx-cru'); cru.hidden = !(md || html);
+  if(md || html) cru.textContent = FX.cru ? 'renderit' : 'cru';   // el botó diu què obtindràs en prémer-lo
   Q('#fx-form').hidden = FX.rel !== 'campanya.yaml';
   // les figures del .md, si el visor és obert des de la mateixa campanya de la pàgina (si no, el text cru,
   // que muntar la figura contra una altra campanya seria inventar-se una imatge)
   const dir = FX.rel.slice(0, FX.rel.lastIndexOf('/'));
+  if(html && !FX.cru){
+    const ifr = document.createElement('iframe');
+    ifr.srcdoc = FX.text;
+    ifr.style.cssText = 'width:100%;height:76vh;border:0;border-radius:6px;background:#fff';
+    Q('#fx-body').innerHTML = '';
+    Q('#fx-body').appendChild(ifr);
+    return;
+  }
   Q('#fx-body').innerHTML = md && !FX.cru
     ? `<div>${kMd(FX.text, FX.id !== null && FX.id === KC.id && dir ? dir : null)}</div>`
     : `<pre>${escD(FX.text)}</pre>`;

@@ -90,6 +90,7 @@ TIPUS = {
     ".png": "image/png",
     ".svg": "image/svg+xml",
     ".pdf": "application/pdf",
+    ".html": "text/html; charset=utf-8",
     ".md": "text/plain; charset=utf-8",
     ".yaml": "text/plain; charset=utf-8",
     ".json": "application/json; charset=utf-8",
