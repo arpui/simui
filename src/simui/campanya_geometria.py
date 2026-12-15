@@ -148,6 +148,9 @@ def geometria_de_candidat(cand, tpe=None, peces_dibuix=None) -> Dict[str, Any]:
     import importlib
     cm = importlib.import_module("neudet.disseny.cossos")
     eff = list(cm.cossos_efectius(cand))
+    if (getattr(cand, "params", None) or {}).get("detectors_gamma") is not None:
+        from neudet.disseny.detectors_gamma import cossos_gamma
+        eff += cossos_gamma(cand)   # neudet motor.py:580: els cossos gamma van al final (manen)
     if b.forat_quadrat_cm is not None:
         forat = {"forma": "quadrat", "costat_cm": float(b.forat_quadrat_cm)}
     elif b.forat_cm and b.forat_cm > 0:

@@ -2038,7 +2038,9 @@ function cBlocXY(id = 'c-bloc', V0, D0, G, d0){
       : p.eix === 'y' ? `<rect x="${p.x - q.R}" y="${-p.y - q.zhi}" width="${2 * q.R}" height="${q.zhi - q.zlo}" fill="${c}" fill-opacity="0.55" stroke="${c}" stroke-width="${sw}"/>`
       : `<circle cx="${p.x}" cy="${-p.y}" r="${q.R}" fill="${c}" fill-opacity="${p.tenue ? 0.35 : 0.6}" stroke="${c}" stroke-width="${sw}"/>`;
     const num = p.num ? `<text x="${p.x + q.R + D.fs * 0.25}" y="${-p.y - q.R}" font-size="${D.fs}" fill="${p.rebutjat ? C_ROIG : '#222'}" font-weight="bold" pointer-events="none">${p.num}</text>` : '';
-    return `<g${dr}>${forma}${num}</g>`;
+    const mm = cMidesTub(p.tipus);                                                  // FITXA-TUB: el tipus del tub (i les seves dades del catàleg) al tooltip
+    const tip = p.tipus ? `<title>Tub ${p.num ?? ''} · ${escD(p.tipus)}${mm ? ` · gas actiu ${mm.llargada_activa_cm} cm${mm.pressio_atm ? ' · ' + mm.pressio_atm + ' atm' : ''}` : ' · sense mides al catàleg'}</title>` : '';
+    return `<g${dr}>${tip}${forma}${num}</g>`;
   }).join('');
   const cotes = cCota(-hx, hy + D.mc * 0.45, hx, hy + D.mc * 0.45, `${cG(m[0])} cm`, D, false) + cCota(hx + D.mc * 0.45, -hy, hx + D.mc * 0.45, hy, `${cG(m[1])} cm`, D, true);
   const E = cBlocExt(d), g = g10Vista(G, 'xy', D, m);                                          // DIBUIX: reflectors i barres
@@ -4537,13 +4539,27 @@ function escValorsHtml(r){
     <tbody>${ps.map((p, i) => `<tr data-esc-val-fila="${i}"><td>${i + 1}</td>${ks.map(k => `<td><input data-esc-val="${i}.${k}" size="${k === 'patro' ? 9 : 6}" value="${escD(p[k] === null || p[k] === undefined ? '' : p[k])}"></td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
 }
 const E_nominal = () => !escEst().valors;
+// FITXA-TUB-BEGIN: funció pura (la executa node al test bessó; no toca el DOM). Inventari dels tubs del candidat:
+// els tipus i les mides surten del catàleg de neudet (`midesDe` = `cMidesTub`, que llegeix `CP.schema.tipus_tub`); aquí només es recompta.
+const escInvTubs = (r, midesDe) => {
+  const tb = ((r.geometria || {}).tubs || []).map(t => t.tipus);
+  if(!tb.length) return '';
+  const grups = [...tb.reduce((M, x) => M.set(x, (M.get(x) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
+  const parts = grups.map(([nom, n]) => {
+    const mm = midesDe(nom);
+    return `${n} × <code>${escD(nom)}</code>${mm ? ` (${mm.llargada_activa_cm} cm${mm.pressio_atm ? ', ' + mm.pressio_atm + ' atm' : ''})` : ' (sense mides al catàleg)'}`;
+  });
+  return `<div class="hint" data-esc-inventari><b>Inventari de tubs:</b> ${tb.length} tubs: ${parts.join(' · ')}</div>`;
+};
+// FITXA-TUB-END
 function escResHtml(r, font, ro){
   const cnt = r.n_posicions !== null && r.n_posicions !== undefined ? `${r.n_posicions} posicions → ${r.n_peces} peces → ${r.n_tubs} tubs` : `${r.n_tubs ?? ((r.geometria || {}).tubs || []).length} tubs`;
   const fra = x => typeof x === 'string' ? x : JSON.stringify(x);
   const avisos = (r.avisos || []).length ? `<div class="panel warn" data-esc-avisos><b>Avisos de neudet:</b><ul class="msgs">${r.avisos.map(a => `<li>${escD(fra(a))}</li>`).join('')}</ul></div>` : '';
+  const inv = typeof cMidesTub === 'function' ? escInvTubs(r, cMidesTub) : '';   // FITXA-TUB: el mirall node de test_peces_form no carrega `cMidesTub`
   const viol = (r.violacions || []).length ? `<div class="panel bad" data-esc-violacions><b>Aquest candidat és invàlid (neudet):</b><ul class="msgs">${r.violacions.map(a => `<li>${escD(fra(a))}</li>`).join('')}</ul></div>` : '';
   return `<div class="hint" data-esc-fitxa>Escenari <code>${escD(r.nom)}</code> · hash <code>${escD(String(r.hash || '').slice(0, 12))}</code> · <b data-esc-compte>${escD(cnt)}</b> · font <code>${escD(r.font || font)}</code>${r.tongada ? ' · tongada <code>' + escD(r.tongada) + '</code>' : ''}${r.etapa ? ' · etapa <code>' + escD(r.etapa) + '</code>' : ''}${r.candidat_triat ? ' · candidat <code>' + escD(typeof r.candidat_triat === 'object' ? JSON.stringify(r.candidat_triat) : r.candidat_triat) + '</code>' : ''}</div>
-    ${viol}${avisos}<div data-esc-dib></div>${font === 'peces' && !ro ? escValorsHtml(r) : ''}${escCossosHtml(r.cossos)}`;
+    ${viol}${avisos}${inv}<div data-esc-dib></div>${font === 'peces' && !ro ? escValorsHtml(r) : ''}${escCossosHtml(r.cossos)}`;
 }
 function escVistaHtml(){
   const E = escEst(), font = escFont();
