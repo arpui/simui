@@ -1,16 +1,19 @@
-"""esp3_ui.py — ESP-3 · vistes de l'espectrometria sobre l'esquema `esp3_v1` (PROVISIONAL).
+"""esp3_ui.py — ESP-3 · vistes de l'espectrometria sobre l'esquema `esp3_v2` (PROVISIONAL).
 
-Font: la branca ESP-3 de neudet (commit `0025acb1`; worktree de sola lectura `~/projects/wt/neudet_ESP3_ui`,
-amb `NEUDET_ROOT` apuntant-hi). L'esquema `esp3_v1` és un JSON additiu apart del §30 (`espectro.json`, intacte),
-definit a `src/neudet/esp3/export.py`; és **provisional** (`provisional:true`) fins que el coordinador el revisi,
-i els camps poden canviar fins que tanqui la porta B de l'ESP-3.
+Font: `main` de neudet (l'esquema i l'exemple hi són des de la fusió de la branca ESP-3, `0025acb1`
+ancestre; v2 afegit a `main` el 17-12). L'esquema `esp3_v2` és un JSON additiu apart del §30
+(`espectro.json`, intacte), definit a `src/neudet/esp3/export.py`; és **provisional**
+(`provisional:true`) fins que tanqui la porta B de l'ESP-3. `esp3_v1` queda congelat a
+`exemple/esp3_v1_sintetic.json` (referència de la revisió); les vistes migren a `esp3_v2`.
 
 La UI no calcula res ni copia dades: llegeix els fitxers de neudet (l'exemple sintètic
-`disseny/experiments/esp3/exemple/esp3_v1_sintetic.json` + el seu `.meta.json`, i la porta A
+`disseny/experiments/esp3/exemple/esp3_v2_sintetic.json` + el seu `.meta.json`, i la porta A
 `disseny/experiments/esp3/resultats/porta_A/`) i els representa. El text del mètode
 (`docs/site/espectrometria/ESP3_metode.md`) es renderitza, no es copia. MAI INVENTIS: una clau que
-falta peta amb un missatge que diu on buscar-la; un valor `null` es mostra com a «no disponible»
-(`null` = no finit: `inf` = sostre infinit, `N_necessària` inassolible); les xifres no citables
+falta peta amb un missatge que diu on buscar-la; els valors tancats (`estat`, `N_tipus`,
+`sostre_tipus`, `G_fiable.estat`, `base_veredicte`) es validen contra `enums` del propi JSON —
+fora d'enum, error explícit, mai reinterpretació; un `null` es mostra amb el seu camp de tipus
+(`sostre_tipus`, `N_tipus`, `motiu`), mai ambigu ni com a zero; les xifres no citables
 (`sintetic:true`, sense `meta` o `meta` bruta) porten l'avís ben visible.
 """
 from __future__ import annotations
@@ -47,21 +50,26 @@ METODE_FITXER = "ESP3_metode.md"
 #: directori de l'experiment a neudet (un cop fusionada la branca; ara només al worktree).
 EXP_REL = "disseny/experiments/esp3/"
 
-#: contracte que l'`esp3_v1` ha d'ampliar de manera additiva (PROVISIONAL fins que el coordinador el revisi).
+#: contracte que l'`esp3_v2` ha d'ampliar de manera additiva (PROVISIONAL fins que tanqui la porta B).
 CONTRACTE_REL = "docs/site/contractes/simphy_ui.md"
 
 #: l'esquema que llegeix aquesta vista: qualsevol altre valor és un error clar, mai una reinterpretació.
-SCHEMA = "esp3_v1"
+SCHEMA = "esp3_v2"
 
 #: l'exemple sintètic de l'esquema (l'avaluació de referència per a les vistes i per al test bessó).
-EXEMPLE_REL = EXP_REL + "exemple/esp3_v1_sintetic.json"
+EXEMPLE_REL = EXP_REL + "exemple/esp3_v2_sintetic.json"
 
 #: la porta A de 3.1b (controls literals): `porta_A.json` + `meta.json` + `informe.md`.
 PORTA_A_REL = EXP_REL + "resultats/porta_A/"
 
 #: les claus que tot payload `esp3_v1` ha de portar (les de `export.valida_esquema`, de neudet).
-CLAUS_ARREL = ("schema_versio", "provisional", "sintetic", "demanda", "avaluacio", "definicions")
+CLAUS_ARREL = ("schema_versio", "provisional", "sintetic", "demanda", "avaluacio", "definicions", "enums")
 CLAUS_AVALUACIO = ("estat", "finestres", "cobertura_que_falta")
+
+#: camps de valor tancat que la UI valida contra `enums` del propi JSON (sense codi propi, MAI INVENTIS):
+#: (nom del camp, clau d'`enums`). Els de finestra es miren per cada finestra.
+ENUMS_GLOBAL = (("estat", "estat_global"), ("base_veredicte", "base_veredicte"))
+ENUMS_FINESTRA = (("estat", "estat_finestra"), ("N_tipus", "N_tipus"), ("sostre_tipus", "sostre_tipus"))
 
 
 class Esp3Error(ValueError):
@@ -70,10 +78,11 @@ class Esp3Error(ValueError):
 
 def _on_buscar() -> str:
     neu = DES.neudet_root()
-    return (f"NEUDET_ROOT={neu} apunta al repo de neudet; l'esp3_v1 només hi és a la branca ESP-3 "
-            f"(commit 0025acb1; worktree de lectura ~/projects/wt/neudet_ESP3_ui). Esquema: "
+    return (f"NEUDET_ROOT={neu} apunta al repo de neudet; l'esp3_v2 hi és a `main` "
+            f"(exemple: {neu / EXP_REL}exemple/). Esquema: "
             f"{neu}/src/neudet/esp3/export.py · experiment: {neu / EXP_REL} · "
-            f"contracte: {neu / CONTRACTE_REL} (§30 ESPECTRO-UI; l'esp3_v1 és additiu i PROVISIONAL)")
+            f"contracte: {neu / CONTRACTE_REL} (§30 ESPECTRO-UI; l'esp3_v2 és additiu i PROVISIONAL) · "
+            f"handoff de migració: {neu}/docs/site/handoff/2026-12-17_simui_esp3_v2.md")
 
 
 def _carrega_json(ruta: Path, qui: str) -> Dict[str, Any]:
@@ -108,10 +117,11 @@ def citable(p: Dict[str, Any], meta: Optional[Dict[str, Any]]) -> tuple:
 
 
 def carrega_avaluacio() -> Dict[str, Any]:
-    """L'avaluació `esp3_v1` de l'exemple sintètic, validada d'estructura. Peta si l'esquema no és `esp3_v1`."""
+    """L'avaluació `esp3_v2` de l'exemple sintètic, validada d'estructura i contra `enums` del payload.
+    Peta si l'esquema no és `esp3_v2` o si un valor tancat és fora d'enum."""
     neu = DES.neudet_root()
     ruta = neu / EXEMPLE_REL
-    p = _carrega_json(ruta, "l'exemple esp3_v1")
+    p = _carrega_json(ruta, "l'exemple esp3_v2")
     versio = p.get("schema_versio")
     if versio != SCHEMA:
         raise Esp3Error(
@@ -120,16 +130,30 @@ def carrega_avaluacio() -> Dict[str, Any]:
         )
     falta = [k for k in CLAUS_ARREL if k not in p]
     if falta:
-        raise Esp3Error(f"esp3_ui: {ruta} no és un esp3_v1 complet: falten {falta}. {_on_buscar()}")
+        raise Esp3Error(f"esp3_ui: {ruta} no és un esp3_v2 complet: falten {falta}. {_on_buscar()}")
     a = p["avaluacio"]
     falta = [k for k in CLAUS_AVALUACIO if k not in a]
     if falta:
         raise Esp3Error(f"esp3_ui: {ruta} · avaluacio sense {falta}. {_on_buscar()}")
+    en = p["enums"]
+    for nom, clau in ENUMS_GLOBAL:
+        v = a.get(nom)
+        if v is not None and v not in en[clau]:
+            raise Esp3Error(f"esp3_ui: {ruta} · avaluacio.{nom} «{v}» fora d'enums.{clau} {en[clau]}. {_on_buscar()}")
+    gf = a.get("G_fiable")
+    if gf is not None and (not isinstance(gf, dict) or gf.get("estat") not in en["G_fiable_estat"]):
+        raise Esp3Error(f"esp3_ui: {ruta} · G_fiable ha de ser {{estat ∈ {en['G_fiable_estat']}, …}} "
+                        f"(hi ha {gf!r}). {_on_buscar()}")
     for f in a.get("finestres", []):
         if f.get("G_min") is not None and "limitant" not in f:
             raise Esp3Error(f"esp3_ui: {ruta} · finestra {f.get('finestra')} numèrica sense «limitant». {_on_buscar()}")
         if f.get("G_min") is None and "motiu" not in f:
             raise Esp3Error(f"esp3_ui: {ruta} · finestra {f.get('finestra')} no numèrica sense «motiu». {_on_buscar()}")
+        for nom, clau in ENUMS_FINESTRA:
+            v = f.get(nom)
+            if v is not None and v not in en[clau]:
+                raise Esp3Error(f"esp3_ui: {ruta} · finestra {f.get('finestra')}.{nom} «{v}» "
+                                f"fora d'enums.{clau} {en[clau]}. {_on_buscar()}")
     return p
 
 

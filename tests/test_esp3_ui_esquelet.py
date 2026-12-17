@@ -1,7 +1,7 @@
 """test_esp3_ui_esquelet.py — ESP-3 · estructura del recorregut (esquelet, 17-12-2026).
 
-Font: `UI.md` de la branca ESP-3 de neudet (worktree `~/projects/wt/neudet_ESP3`, encara fora de main), que
-amplia additivament el §30 de `docs/site/contractes/simphy_ui.md`.
+Font: `UI.md` de neudet (`main`; ja fus de la branca ESP-3), que amplia additivament el §30 de
+`docs/site/contractes/simphy_ui.md`.
 
 Què es fixa
 -----------
@@ -9,7 +9,7 @@ Què es fixa
   la selecció comuna i els estats de finestra també (ordre i paraules exactes).
 - El text del mètode viu a `docs/site/espectrometria/` de neudet (s'ha de renderitzar, no copiar).
 
-Les vistes (Mètode, Avaluació, Comparació, Validació) i el lector de l'`esp3_v1` es construeixin el 17-12
+Les vistes (Mètode, Avaluació, Comparació, Validació) i el lector de l'`esp3_v2` es construeixin el 17-12
 sobre la branca `agent/ESP3` (commit 0025acb1): els té `tests/test_esp3_ui_vistes.py`.
 Sense el worktree de la branca ESP-3, els tests que llegeixen el `UI.md` es salten.
 """
@@ -26,9 +26,9 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from simui import esp3_ui as E3  # noqa: E402
 
-_ESP3 = Path(os.environ.get("NEUDET_ESP3_ROOT", Path.home() / "projects" / "wt" / "neudet_ESP3"))
+_ESP3 = Path(os.environ.get("NEUDET_ESP3_ROOT", Path.home() / "projects" / "neudet"))
 _UI_MD = _ESP3 / "disseny" / "experiments" / "esp3" / "UI.md"
-worktree = pytest.mark.skipif(not _UI_MD.is_file(), reason="no hi ha el worktree de la branca ESP-3 de neudet")
+worktree = pytest.mark.skipif(not _UI_MD.is_file(), reason="no hi ha neudet amb disseny/experiments/esp3/UI.md")
 
 _TEXT = _UI_MD.read_text(encoding="utf-8") if _UI_MD.is_file() else ""
 
@@ -64,7 +64,7 @@ def test_el_text_del_metode_viu_a_neudet_i_no_es_copia_aqui():
 
 
 def test_l_estructura_sense_dades_no_inventa_res():
-    # el mòdul guardà l'estructura del UI.md; les dades les llegeix `test_esp3_ui_vistes.py` (esp3_v1, branch ESP-3)
-    assert E3.SCHEMA == "esp3_v1"
-    assert E3.EXEMPLE_REL == E3.EXP_REL + "exemple/esp3_v1_sintetic.json"
+    # el mòdul guardà l'estructura del UI.md; les dades les llegeix `test_esp3_ui_vistes.py` (esp3_v2, main de neudet)
+    assert E3.SCHEMA == "esp3_v2"
+    assert E3.EXEMPLE_REL == E3.EXP_REL + "exemple/esp3_v2_sintetic.json"
     assert E3.PORTA_A_REL == E3.EXP_REL + "resultats/porta_A/"

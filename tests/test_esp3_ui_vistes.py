@@ -1,20 +1,23 @@
-"""test_esp3_ui_vistes.py — ESP-3 · les quatre vistes sobre l'esquema `esp3_v1` (PROVISIONAL).
+"""test_esp3_ui_vistes.py — ESP-3 · les quatre vistes sobre l'esquema `esp3_v2` (PROVISIONAL).
 
-Font: la branca `agent/ESP3` de neudet (commit 0025acb1; worktree de sola lectura
-`~/projects/wt/neudet_ESP3_ui`, amb `NEUDET_ROOT` apuntant-hi). Esquema definit a `src/neudet/esp3/export.py`;
-exemple sintètic a `disseny/experiments/esp3/exemple/`; porta A a `resultats/porta_A/`.
+Font: `main` de neudet (l'esquema i l'exemple v2 hi són des del 17-12; handoff de migració
+`docs/site/handoff/2026-12-17_simui_esp3_v2.md`). Esquema definit a `src/neudet/esp3/export.py`;
+exemple sintètic a `disseny/experiments/esp3/exemple/esp3_v2_sintetic.json`; porta A a `resultats/porta_A/`.
 
 Què es fixa
 -----------
 - `carrega_avaluacio()` llegix l'exemple real i valida l'estructura (l'exemple compleix l'esquema).
-- Si `schema_versio` no és «esp3_v1» (o falta el fitxer, o falten claus), peta amb un missatge clar que diu
-  on buscar (MAI INVENTIS); mai no reinterpretà un esquema altres versió.
-- Citabilitat: `sintetic:true` o `meta` bruta/portant avis → avís ben visible; `null` → «no disponible» (mai 0).
+- Si `schema_versio` no és «esp3_v2» (o falta el fitxer, o falten claus), peta amb un missatge clar que diu
+  on buscar (MAI INVENTIS); mai no reinterpretà un esquema altres versió. Un valor tancat fora d'`enums`
+  (estat, N_tipus, sostre_tipus, G_fiable.estat, base_veredicte) també peta: cap reinterpretació.
+- Citabilitat: `sintetic:true` o `meta` bruta/portant avis → avís ben visible; nulls tipats de v2
+  (`sostre_tipus`, `N_tipus`) es mostren amb el seu tipus («sense límit», «inassolible», «límit numèric»).
 - **Test bessó:** el tros pur de la pàgina (`ESP3-UI-BEGIN/END`) s'executa amb node sobre l'exemple sintètic
-  real i cada vista hi renderitza: l'Avaluació porta els G de les finestres tal com els escriu neudet, la
-  Comparació diu «Pendent» i la Validació la taula de la porta A (els 10 controls) amb la porta B «Pendent».
+  real i cada vista hi renderitza: l'Avaluació porta els G de les finestres tal com els escriu neudet
+  (G_min = veredicte sobre G_rec, G_dir_min descriptiu), la Comparació diu «Pendent» i la Validació la
+  taula de la porta A (els 10 controls) amb la porta B «Pendent».
 - L'endpoint `/api/esp3` existeix i el full l'usa (`e3Inicia`, `data-tab="esp3"`).
-Sense el worktree de la branca ESP-3, els tests amb dades reals es salten.
+Sense neudet amb l'exemple v2, els tests amb dades reals es salten.
 """
 from __future__ import annotations
 
@@ -33,14 +36,14 @@ sys.path.insert(0, str(ROOT / "src"))
 from simui import esp3_ui as E3  # noqa: E402
 
 INDEX = (ROOT / "src" / "simui" / "static" / "index.html").read_text(encoding="utf-8")
-_ESP3 = Path(os.environ.get("NEUDET_ESP3_ROOT", Path.home() / "projects" / "wt" / "neudet_ESP3_ui"))
+_ESP3 = Path(os.environ.get("NEUDET_ESP3_ROOT", Path.home() / "projects" / "neudet"))
 _EXEMPLE = _ESP3 / E3.EXEMPLE_REL
-real = pytest.mark.skipif(not _EXEMPLE.is_file(), reason="no hi ha el worktree de la branca ESP-3 (neudet_ESP3_ui)")
+real = pytest.mark.skipif(not _EXEMPLE.is_file(), reason="no hi ha neudet amb l'exemple esp3_v2")
 node = pytest.mark.skipif(shutil.which("node") is None, reason="cal node")
 
 
 def _faux_neudet(tmp_path: Path, payload=None, amb_fitxer: bool = True) -> Path:
-    """Un arbre mínim de neudet (el que demana `DES.neudet_root()`) amb l'exemple `esp3_v1` que calgui."""
+    """Un arbre mínim de neudet (el que demana `DES.neudet_root()`) amb l'exemple `esp3_v2` que calgui."""
     neu = tmp_path / "neudet"
     (neu / "src" / "neudet" / "disseny").mkdir(parents=True)
     if amb_fitxer:
@@ -54,21 +57,22 @@ def _faux_neudet(tmp_path: Path, payload=None, amb_fitxer: bool = True) -> Path:
 def test_l_exemple_sintetic_compleix_l_esquema(monkeypatch):
     monkeypatch.setenv("NEUDET_ROOT", str(_ESP3))
     p = E3.carrega_avaluacio()
-    assert p["schema_versio"] == "esp3_v1" and p["provisional"] is True and p["sintetic"] is True
+    assert p["schema_versio"] == "esp3_v2" and p["provisional"] is True and p["sintetic"] is True
+    assert "enums" in p and p["enums"]["estat_finestra"]                       # els enums viuen dins del JSON
     a = p["avaluacio"]
     assert a["estat"] and a["finestres"] and "cobertura_que_falta" in a
     for f in a["finestres"]:                       # la condició de `export.valida_esquema`, verificada aquí mateix
         assert (f["G_min"] is not None) == ("limitant" in f) or f.get("motiu") is not None
 
 
-def test_si_el_schema_no_es_esp3_v1_peta_dient_on_buscar(tmp_path, monkeypatch):
+def test_si_el_schema_no_es_esp3_v2_peta_dient_on_buscar(tmp_path, monkeypatch):
     p = json.loads(_EXEMPLE.read_text(encoding="utf-8")) if _EXEMPLE.is_file() else {"schema_versio": "esp3_v0"}
     p["schema_versio"] = "esp3_v0"
     monkeypatch.setenv("NEUDET_ROOT", str(_faux_neudet(tmp_path, p)))
     with pytest.raises(E3.Esp3Error) as e:
         E3.carrega_avaluacio()
     miss = str(e.value)
-    assert "esp3_v0" in miss and "esp3_v1" in miss and "PROVISIONAL" in miss
+    assert "esp3_v0" in miss and "esp3_v2" in miss and "PROVISIONAL" in miss
     assert "export.py" in miss and E3.EXP_REL.rstrip("/") in miss
 
 
@@ -77,7 +81,7 @@ def test_sense_fitxer_peta_dient_on_buscar(tmp_path, monkeypatch):
     with pytest.raises(E3.Esp3Error) as e:
         E3.carrega_avaluacio()
     miss = str(e.value)
-    assert E3.EXEMPLE_REL in miss and "branca ESP-3" in miss and "neudet_ESP3_ui" in miss
+    assert E3.EXEMPLE_REL in miss and "export.py" in miss and "handoff" in miss
 
 
 @real
@@ -88,6 +92,17 @@ def test_un_payload_incomplet_peta_dient_què_falta(tmp_path, monkeypatch):
     with pytest.raises(E3.Esp3Error) as e:
         E3.carrega_avaluacio()
     assert "avaluacio" in str(e.value)
+
+
+@real
+def test_un_valor_fora_d_enums_peta_i_no_es_reinterpreta(tmp_path, monkeypatch):
+    p = json.loads(_EXEMPLE.read_text(encoding="utf-8"))
+    p["avaluacio"]["finestres"][0]["estat"] = "apotxic"
+    monkeypatch.setenv("NEUDET_ROOT", str(_faux_neudet(tmp_path, p)))
+    with pytest.raises(E3.Esp3Error) as e:
+        E3.carrega_avaluacio()
+    miss = str(e.value)
+    assert "apotxic" in miss and "enums.estat_finestra" in miss    # diu el valor i la llista permesa
 
 
 @real
@@ -113,7 +128,7 @@ def _js(expr: str, r: dict, tmp_path: Path = Path("/tmp")):
           + INDEX[a:b].split("\n", 1)[1]
           + "const R = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'));"
           "console.log(JSON.stringify(" + expr + "));")
-    fit = tmp_path / "esp3_v1.json"                                  # el payload és gran: va per fitxer, no per argv
+    fit = tmp_path / "esp3_v2.json"                                  # el payload és gran: va per fitxer, no per argv
     fit.write_text(json.dumps(r), encoding="utf-8")
     p = subprocess.run(["node", "-e", js, str(fit)], capture_output=True, text=True)
     assert p.returncode == 0, p.stderr[-800:]
@@ -142,11 +157,33 @@ def test_besso_les_quatre_vistes_renderitzen_sobre_l_exemple_sintetic():
     for f in a["finestres"]:                                     # cada G_min de cada finestra, a 4 xifres
         assert f["G_min"] is None or f"{f['G_min']:.4g}" in html.replace(",", "")
     assert "no_calculat" in html and "R per canal" in html      # el que no exporta, ho diu; mai s'inventa
-    # un null (p. ex. una N necessària inassolible) es mostra «no disponible», mai 0 ni «—» sec
+    # v2: G_min és el veredicte (base G_rec) i G_dir només descriptiu; els nous blocs surten
+    assert "G_dir_min" in html and "base del veredicte" in html and "grau_global_dir" in html
+    assert "Control hipòtesi b" in html and "Què canvia respecto d'esp3_v1" in html
+    assert "frontera" in html                                    # la finestra w3 de l'exemple és «frontera»
+    # un null sense tipus es mostra «no disponible», mai 0 ni «—» sec
     import copy
     vn = copy.deepcopy(v)
     vn["avaluacio"]["avaluacio"]["finestres"][0]["N_necessaria"] = None
     assert "no disponible" in _js("e3Avaluacio(R)", vn)
+    # els nulls tipats de v2 es mostren amb el seu tipus, mai com a «no disponible» ni com a zero
+    vs = copy.deepcopy(v)
+    ws = vs["avaluacio"]["avaluacio"]["finestres"][0]
+    ws["Z2_sostre"], ws["sostre_tipus"] = None, "sense_limit"
+    assert "sense límit" in _js("e3Avaluacio(R)", vs)
+    vl = copy.deepcopy(v)
+    vl["avaluacio"]["avaluacio"]["finestres"][0]["N_tipus"] = "limit_numeric"
+    assert "límit numèric" in _js("e3Avaluacio(R)", vl)
+    vi_ = copy.deepcopy(v)
+    ai = vi_["avaluacio"]["avaluacio"]
+    ai["estat"], ai["grau_global"] = "incomplet", None
+    ai["grau_parcial_minim"] = ai["finestres"][0]["G_min"]
+    ai["finestres_pendents"] = [ai["finestres"][1]["finestra"]]
+    hi = _js("e3Avaluacio(R)", vi_)
+    assert "incomplet" in hi and "no comparable" in hi           # «incomplet»: no és una nota ni un zero
+    vp = copy.deepcopy(v)
+    vp["avaluacio"]["avaluacio"]["G_fiable"] = {"estat": "parcial", "sense_terra": [["zona", 1.0, 2.0]]}
+    assert "parcial" in _js("e3Avaluacio(R)", vp)
     comp = _js("e3Comparacio()", v)
     assert "Pendent" in comp and "G_min, G_10, G_mitjà" in comp
     val = _js("e3Validacio(R)", v)
