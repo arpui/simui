@@ -4,7 +4,8 @@ Rutes: `/` (la pàgina), `/api/meta`, `/api/llm`, `/api/render`, `/api/ask` (Sim
 `/api/design/{meta,load,check,view,export,ask}` + `/api/results` (el full de disseny) i
 `/api/campanya/{schema,defaults,yaml,comprova,compta,objectius,desa,confirma,tanteig}` (Definició de campanya) i
 `/api/campanyes`, `/api/campanya/{vista,carrega,fitxer}` (Campanyes: la campanya com a conjunt) i
-`/api/inventari/{tubs,fitxa}` (Inventari de tubs: només lectura del que n'hi ha a neudet).
+`/api/inventari/{tubs,fitxa}` (Inventari de tubs: només lectura del que n'hi ha a neudet) i
+`/api/esp3` (Espectrometria ESP-3: l'exemple `esp3_v1` provisional i la porta A, només lectura).
 Els errors d'un disseny o d'un resultat són un 400 amb el motiu (`{"error": …}`), no un
 forat: el que la pàgina ha de dir és què falta.
 """
@@ -119,6 +120,8 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/campanya/candidat_escenari":        # RESULTATS-ESCENARI: l'escenari expandit del candidat (només lectura)
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             self._tracta(api.campanya_candidat_escenari, q.get("id", ""), q.get("hash", ""), q.get("etapa") or None)
+        elif path == "/api/esp3":                               # només lectura (GET): ESP-3, esquema esp3_v1 (provisional)
+            self._tracta(api.esp3)
         elif path == "/api/campanya/espectro":                 # només lectura (GET): ESPECTRO-UI, contracte §30
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             self._tracta(api.campanya_espectro, q.get("id", ""), q.get("hash", ""))

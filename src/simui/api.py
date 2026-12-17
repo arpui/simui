@@ -571,6 +571,13 @@ def campanya_espectro(id_: str, hash_: str) -> Dict[str, Any]:
     return ESP.de_candidat(CV.dir_de(id_), hash_)
 
 
+def esp3() -> Dict[str, Any]:
+    """ESP-3 (branca agent/ESP3 de neudet): l'exemple `esp3_v1` (PROVISIONAL), la seva provenance, la porta A i
+    el text del mètode, per a les quatre vistes d'experiment. Només lectura; vegeu `esp3_ui.py`."""
+    from . import esp3_ui as E3
+    return E3.vista()
+
+
 def campanya_informes(id_: str, hash_: str = "") -> Dict[str, Any]:
     """INFORMES-UI (contracte §34): els informes per etapa (`etapes[].informes`) i les conclusions (`conclusions`) de la campanya `id_`;
     amb `hash_`, només els informes que en parlen. Sense les claus al manifest, res i cap error. Només lectura."""

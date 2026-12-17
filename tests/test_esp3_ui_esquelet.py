@@ -1,4 +1,4 @@
-"""test_esp3_ui_esquelet.py — ESP-3 · esquelet de la integració amb SimUI (primera pasada, 17-12-2026; cap vista encara).
+"""test_esp3_ui_esquelet.py — ESP-3 · estructura del recorregut (esquelet, 17-12-2026).
 
 Font: `UI.md` de la branca ESP-3 de neudet (worktree `~/projects/wt/neudet_ESP3`, encara fora de main), que
 amplia additivament el §30 de `docs/site/contractes/simphy_ui.md`.
@@ -7,11 +7,10 @@ Què es fixa
 -----------
 - Cada pas de `esp3_ui.PASSOS` surt, títol literal, a la taula «Recorregut per entendre el mètode» del `UI.md`;
   la selecció comuna i els estats de finestra també (ordre i paraules exactes).
-- `avaluacio()` peta amb `Esp3Error` dient on buscar l'`esp3_v1` (MAI INVENTIS): la UI no s'inventa la forma
-  de les dades ni renderitza cap vista sense l'esquema i l'exemple sintètic.
 - El text del mètode viu a `docs/site/espectrometria/` de neudet (s'ha de renderitzar, no copiar).
-- Cap vista ni endpoint encara: «esp3» no apareix a `api.py`, `server.py` ni a `index.html` (quan es
-  construeixin les vistes, aquest test esdevé el bessó de cadascuna).
+
+Les vistes (Mètode, Avaluació, Comparació, Validació) i el lector de l'`esp3_v1` es construeixin el 17-12
+sobre la branca `agent/ESP3` (commit 0025acb1): els té `tests/test_esp3_ui_vistes.py`.
 Sense el worktree de la branca ESP-3, els tests que llegeixen el `UI.md` es salten.
 """
 from __future__ import annotations
@@ -64,14 +63,8 @@ def test_el_text_del_metode_viu_a_neudet_i_no_es_copia_aqui():
     assert "Q_{0.10}(s)" not in src and "multinomial" not in src  # cap física ni fórmula copiada al mòdul
 
 
-def test_l_avaluacio_peta_dient_on_buscar_l_esp3_v1():
-    with pytest.raises(E3.Esp3Error) as e:
-        E3.avaluacio()
-    miss = str(e.value)
-    assert "esp3_v1" in miss and "3.1b" in miss
-    assert E3.CONTRACTE_REL in miss and E3.EXP_REL.rstrip("/") in miss
-
-
-def test_cap_vista_i_cap_endpoint_encara():
-    for rel in ("src/simui/api.py", "src/simui/server.py", "src/simui/static/index.html"):
-        assert "esp3" not in (ROOT / rel).read_text(encoding="utf-8").lower(), rel
+def test_l_estructura_sense_dades_no_inventa_res():
+    # el mòdul guardà l'estructura del UI.md; les dades les llegeix `test_esp3_ui_vistes.py` (esp3_v1, branch ESP-3)
+    assert E3.SCHEMA == "esp3_v1"
+    assert E3.EXEMPLE_REL == E3.EXP_REL + "exemple/esp3_v1_sintetic.json"
+    assert E3.PORTA_A_REL == E3.EXP_REL + "resultats/porta_A/"
