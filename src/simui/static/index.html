@@ -615,6 +615,8 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
     <button data-sub="diagnostic">Diagnòstic</button>
     <button data-sub="comparacio">Comparació</button>
     <button data-sub="validacio">Validació</button>
+    <button data-sub="recerca">Recerca</button>
+    <button data-sub="lab">Resposta · exemple</button>
   </div>
   <div class="panel" id="e-selbar" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:10px 0">
     <label>Demanda <select id="e-sel-demanda"></select></label>
@@ -633,6 +635,10 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
     <div id="e-comparacio"></div></article>
   <article class="card" data-e-sub="validacio" hidden><header><h3>Validació</h3><span class="hint" id="e-val-comte"></span></header>
     <div id="e-validacio"></div></article>
+  <article class="card" data-e-sub="recerca" hidden><header><h3>Recerca</h3><span class="hint" id="e-rec-comte"></span></header>
+    <div id="e-recerca"></div></article>
+  <article class="card" data-e-sub="lab" hidden><header><h3>Resposta · exemple 64550e</h3><span class="hint" id="e-lab-comte"></span></header>
+    <div id="e-laboratori"></div></article>
 </section>
 </main>
 </div>
@@ -945,7 +951,7 @@ async function e3Inicia(){
   Q('#e-val-comte').textContent = v.porta_a.dades ? `${(v.porta_a.dades.controls || []).length} controls` : 'porta A no llegible';
   Q('#e-validacio').innerHTML = e3Validacio(v);
   // ── LABORATORI F1: sub-pestanyes, selecció comuna i les vistes noves (Demanda, Diagnòstic) ──
-  QA('#e-sub button').forEach(b => b.onclick = () => e3SubActiva(b.dataset.sub));
+  QA('#e-sub button').forEach(b => b.onclick = () => { e3SubActiva(b.dataset.sub); if(b.dataset.sub === 'recerca') e3RecCarrega(); if(b.dataset.sub === 'lab') e3LabCarrega(); });
   const a = v.avaluacio.avaluacio || {};
   const selF = Q('#e-sel-finestra');
   selF.innerHTML = (a.finestres || []).map(f =>
@@ -968,6 +974,183 @@ function e3DiaPinta(){
   const a = (E3_V || {}).avaluacio || {};
   Q('#e-dia-comte').textContent = `finestra ${E3_FI} · demanda ${((a.demanda || {}).id) || '?'}`;
   Q('#e-diagnostic').innerHTML = e3Diagnostic(E3_V, E3_FI);
+}
+// ── LABORATORI F2: Recerca (l'estat de les investigacions ESP3-RES/F/F2, tal com neidet l'escriu) ──
+// Textos i veredictes literals (`no_valida`, `no_coherent`, `escenari_extrem`): la UI no els reinterpretà
+// i no presenta res com a rànquing — neidet no n'ha generat cap (portes `G8_sense_rànquing`, literal).
+let E3_REC = null, E3_REC_ERR = null;
+async function e3RecCarrega(){
+  if(E3_REC || E3_REC_ERR) return;
+  try { E3_REC = await api('/api/esp3/recerca'); } catch(e){ E3_REC_ERR = e.message; }
+  e3RecPinta();
+}
+function e3RecPinta(){
+  const comte = Q('#e-rec-comte'), div = Q('#e-recerca');
+  if(E3_REC_ERR){ comte.textContent = 'no llegible'; div.innerHTML = `<div class="panel bad pre">${escD(E3_REC_ERR)}</div>`; return; }
+  comte.textContent = E3_REC.dir_rel;
+  div.innerHTML = e3Recerca(E3_REC);
+}
+function e3RecFold(titol, cos){
+  return `<details class="fold"><summary>${titol}</summary>${cos}</details>`;
+}
+function e3RecPre(obj){
+  return `<div class="kresp"><pre>${escD(JSON.stringify(obj, null, 1))}</pre></div>`;
+}
+function e3RecError(x){
+  return `<div class="panel warn">${escD((x || {}).error || 'fitxer no llegible')}</div>`;
+}
+function e3RecProven(x){
+  const m = ((x || {}).dades || {}).meta;
+  if(!m) return '';
+  const g = (m.git || {}).neudet || {};
+  return e3RecFold('Provenance d\'aquest fitxer (<code>meta</code> incrustat)',
+    `<div class="hint">script <code>${escD(m.script || '?')}</code> · commit neudet <code>${escD(g.commit || '?')}</code>` +
+    ` · bruta: ${e3Bool(g.dirty)} · args <code>${escD(JSON.stringify(m.args || {}))}</code>` +
+    ((x.avis || []).length ? x.avis.map(a => `<div class="panel warn">${escD(a)}</div>`).join('') :
+      '<div class="hint">sense avis de provenance (repo net en generar-ho).</div>'));
+}
+function e3RecVerdicts(x){
+  const v = (x || {}).dades;
+  if(!v) return e3RecError(x);
+  const p = v.proporcions || {};
+  return `<h4>Veredictes literals <span class="hint">(els escriu neidet; la UI no els reinterpretà)</span></h4>` +
+    e3Taula(['demanda', 'G_fiable', 'G_fiable_q', 'G_fiable_prop', 'global'],
+      Object.entries(v.demandes || {}),
+      r => `<tr><td><code>${escD(r[0])}</code></td>` +
+        ['G_fiable', 'G_fiable_q', 'G_fiable_prop'].map(k =>
+          `<td><code>${escD((((r[1].veredictes || {})[k] || {}).veredicte) || '—')}</code></td>`).join('') +
+        `<td><b>${escD(r[1].veredicte_global || '—')}</b></td></tr>`) +
+    `<div class="hint">proporcions: estat <b>${escD(p.estat_proporcions || '—')}</b> · incertesa <b>${escD(p.proporcio_incertesa || '—')}</b>` +
+    ` · vàlid fins ${e3K(v.valid_fins_MeV)} MeV · terra tèrmic: ${escD(v.terra_termic || '—')}</div>`;
+}
+function e3RecSignats(x){
+  const s = (x || {}).dades;
+  if(!s) return e3RecError(x);
+  const ic = v => Array.isArray(v) ? `[${e3K(v[0])}, ${e3K(v[1])}]` : '—';
+  const pc = s.proporcio_canals || {};
+  return `<h4>Estimador signat <span class="hint">${escD(String(s.n_geometries))} geometries · ${escD(String(s.n_grups))} grups</span></h4>` +
+    e3Taula(['coeficient', 'valor', 'IC95'], [['a', s.a, s.a_ic95], ['c', s.c, s.c_ic95], ['a²', s.a2, s.a2_ic95], ['c²', s.c2, s.c2_ic95]],
+      r => `<tr><td><code>${escD(r[0])}</code></td><td>${e3K(r[1])}</td><td>${escD(ic(r[2]))}</td></tr>`) +
+    `<div class="hint">proporcions entre canals: estat <b>${escD(pc.estat_proporcions || '—')}</b> · incertesa <b>${escD(pc.proporcio_incertesa || '—')}</b></div>` +
+    e3RecFold('Els 24 energies i els coeficients per energia', e3RecPre({E: s.E, b_e: s.b_e, b2_e: s.b2_e})) +
+    e3RecProven(x);
+}
+function e3RecConfusio(x){
+  const c = (x || {}).dades;
+  if(!c) return e3RecError(x);
+  return `<h4>Confusió tipus de tub <span class="hint">(contrast B1g vs G4)</span></h4>` +
+    `<div class="panel">${escD(c.estat || '—')}</div>` +
+    e3Taula(['cas', 'inclosa', 'n_A', 'n_B', 'corr_B_z', 'd_mitja_A', 'd_mitja_B'], c.per_geometria || [],
+      r => `<tr><td><code>${escD(r.cas)}</code></td><td>${e3Bool(r.inclosa)}</td><td>${e3K(r.n_A)}</td><td>${e3K(r.n_B)}</td>` +
+        `<td>${e3K(r.corr_B_z)}</td><td>${e3K(r.d_mitja_A)}</td><td>${e3K(r.d_mitja_B)}</td></tr>`) +
+    `<div class="hint">contrast global (mitjana): ${e3K(c.contrast_global_mitja)}</div>` +
+    e3RecFold('Models i contrast per energia', e3RecPre({models: c.models, contrast_per_energia: c.contrast_per_energia})) +
+    e3RecProven(x);
+}
+function e3RecPortes(x){
+  const p = (x || {}).dades;
+  if(!p) return e3RecError(x);
+  const out = [`<h3>Portes congelades (F2) <span class="hint">${escD(p.versio || '?')} · ${escD(p.data || '?')}</span></h3>`,
+    `<div class="panel"><b>Cap rànquing.</b> ${escD(p.G8_sense_rànquing || '—')}</div>`,
+    `<div class="hint">estat de les portes: ${escD(p.estat || '—')}</div>`];
+  for(const k of Object.keys(p).filter(k => /^G\d/.test(k)))
+    out.push(e3RecFold(`<code>${escD(k)}</code>`, e3RecPre(p[k])));
+  out.push(e3RecFold('Dades del disseny i partició', e3RecPre({dades: p.dades, particio: p.particio, demandes: p.demandes})));
+  return out.join('');
+}
+function e3Recerca(r){
+  const out = [];
+  out.push(`<div class="hint">Font: <code>${escD(r.dir_rel)}</code> de neidet — textos i veredictes literals, cap càlcul aquí. ` +
+    'És l\'estat de les investigacions ESP3-RES/F/F2 (pla del laboratori, §4): la revisió independent, les portes ' +
+    'congelades i els residus signats b1g. Cap xifra es presenta com a rànquing.</div>');
+  out.push(e3RecPortes(r.portes));
+  out.push('<h3>Residus signats b1g</h3>');
+  for(const v of ['base', 'nou']){
+    const d = (r.residus || {})[v] || {};
+    out.push(`<h4>Variant «${escD(v)}» — validació LOGO</h4>`);
+    out.push(e3RecVerdicts(d.validacio));
+    out.push(e3RecSignats(d.signats));
+    out.push(e3RecConfusio(d.confusio));
+    out.push(e3RecProven(d.validacio));
+  }
+  out.push('<h3>Textos de recerca <span class="hint">(renderitzats, no copiats)</span></h3>');
+  out.push(e3RecFold(`REVISIO.md (<code>${escD(r.revisio.rel)}</code>)`,
+    r.revisio.text ? `<div class="kresp">${kMd(r.revisio.text)}</div>` : e3RecError(r.revisio)));
+  out.push(e3RecFold(`PROPOSTA_F2.md (<code>${escD(r.proposta_f2.rel)}</code>)`,
+    r.proposta_f2.text ? `<div class="kresp">${kMd(r.proposta_f2.text)}</div>` : e3RecError(r.proposta_f2)));
+  return out.join('');
+}
+
+// ── Laboratori prova L3/L4: exemple 64550e (esquema propi i provisional; es llegeix tal com el fitxer el declara) ──
+let E3_LAB = null, E3_LAB_ERR = null;
+async function e3LabCarrega(){
+  if(E3_LAB || E3_LAB_ERR) return;
+  try { E3_LAB = await api('/api/esp3/laboratori'); } catch(e){ E3_LAB_ERR = e.message; }
+  e3LabPinta();
+}
+function e3LabPinta(){
+  const comte = Q('#e-lab-comte'), div = Q('#e-laboratori');
+  if(E3_LAB_ERR){ comte.textContent = 'no llegible'; div.innerHTML = `<div class="panel bad pre">${escD(E3_LAB_ERR)}</div>`; return; }
+  comte.textContent = E3_LAB.rel;
+  div.innerHTML = e3Lab(E3_LAB);
+}
+function e3Lab(r){
+  const p = r.dades || {};
+  let h = `<div class="panel warn">Exemple <b>provisional i autònom</b>: el fitxer mateix declara ` +
+    `<code>schema_versio: ${escD(String(p.schema_versio || '?'))}</code> (provisional: ${e3Bool(p.provisional)}). ` +
+    'No és esp3_v2 ni esp3_v3: <code>esp3_v2</code> continua sent el contracte vigent i aquest exemple es llegeix tal com és. ' +
+    'Cap xifra d\'aquesta pestanya es presenta com a validació independent, <code>G_fiable</code> ni cap rànquing.</div>';
+  h += '<h4>Què declara el paquet</h4>' + e3Taula(['camp', 'valor'], [
+    ['geometria', p.geometria], ['variant B1g', p.variant_B1g], ['demanda', p.demanda],
+    ['sha256_demanda', p.sha256_demanda], ['sigma_mode', p.sigma_mode],
+    ['unitat_R', p.unitat_R], ['unitat_phi', p.unitat_phi], ['comptes', p.comptes]],
+    x => `<tr><td><code>${escD(String(x[0]))}</code></td><td><code>${escD(String(x[1]))}</code></td></tr>`);
+  h += e3RecFold(`Canals (${(p.canals || []).length} tubs; índex de base zero, ordre de tubs de G4)` +
+    ' <span class="hint">(cap agrupació inferida per tipus)</span>',
+    e3Taula(['índex tub', 'tipus'], (p.canals || []).map(c => [c.index_tub, c.tipus]),
+      x => `<tr><td>${e3K(x[0])}</td><td><code>${escD(String(x[1]))}</code></td></tr>`));
+  for(const nom of ['G4', 'B1g']){
+    const m = (p.motors || {})[nom];
+    h += m ? e3LabMotor(nom, m, p.canals || [], p)
+           : `<div class="panel warn">No hi ha el motor <code>${escD(nom)}</code> a l\'exemple.</div>`;
+  }
+  return h + e3RecProven(r);
+}
+function e3LabMotor(nom, m, canals, p){
+  const E = m.E_MeV || [];
+  const Rint = m.R_interpolada || [];
+  let h = `<h3>Motor ${escD(nom)}</h3>`;
+  h += `<div class="hint">N = ${e3K(m.N)} primaris · Z2_demanda = ${e3K(m.Z2_demanda)} · finestra ${e3K(m.finestra)} · ` +
+    `E ∈ [${e3K(E[0])}, ${e3K(E[E.length - 1])}] MeV (${E.length} energies) · R en ${escD(String((p || {}).unitat_R || '?'))} per canal</div>`;
+  h += '<h4>L3 · R per tub × E</h4>' +
+    e3Taula(['tub', 'tipus'].concat(E.map(x => e3K(x))),
+      canals.map((c, i) => [c, (m.R || [])[i] || []]),
+      x => `<tr><td>${e3K(x[0].index_tub)}</td><td><code>${escD(String(x[0].tipus))}</code></td>` +
+        x[1].map(v => `<td>${e3K(v)}</td>`).join('') + '</tr>');
+  h += e3RecFold('sigma_MC per tub × E (cru)', e3RecPre(m.sigma_MC));
+  const v = m.vores_MeV || [];
+  h += '<h4>L4 · R interpolada per interval</h4>' +
+    `<div class="hint">Una columna per interval de <code>vores_MeV</code>: ${v.length} vores ` +
+    `[${e3K(v[0])}, ${e3K(v[v.length - 1])}] MeV → ${Rint[0] ? Rint[0].length : '?'} columnes × ${Rint.length} tubs.</div>` +
+    e3RecFold('R_interpolada (cru)', e3RecPre(m.R_interpolada));
+  h += '<h4>L4 · Passos</h4>';
+  for(const pas of m.passos || []) h += e3LabPas(pas, canals);
+  return h;
+}
+function e3LabPas(pas, canals){
+  let h = `<h4>Pas <code>${escD(String(pas.cas))}</code></h4>`;
+  h += `<div class="hint">Paràmetres lliures (nuisance): ${(pas.nuisance || []).map(x => `<code>${escD(String(x))}</code>`).join(' · ')}</div>`;
+  h += e3Taula(['tub', 'tipus', 'comptes esperats'], canals.map((c, i) => [c, (pas.comptes || [])[i]]),
+    x => `<tr><td>${e3K(x[0].index_tub)}</td><td><code>${escD(String(x[0].tipus))}</code></td><td>${e3K(x[1])}</td></tr>`);
+  h += e3RecFold('φ per interval (cru)', e3RecPre(pas.phi));
+  h += '<h4>Canvis de signe</h4>' +
+    '<div class="hint">Z2_rec és el resultat <b>lineal perfilat</b> del motor de neidet: descriptiu, no una mesura ' +
+    'ni una extracció de Poisson. Un signe <code>impossible</code> porta phi, comptes i Z2_rec a <b>null</b> — ' +
+    '«no disponible», mai no es mostra com a 0.</div>' +
+    e3Taula(['signe', 'estat', 'Z2_rec'], pas.canvis || [],
+      x => `<tr><td>${x.signe > 0 ? '+' : '−'}</td><td><b>${escD(String(x.estat))}</b></td><td>${e3K(x.Z2_rec)}</td></tr>`) +
+    e3RecFold('phi i comptes dels dos signes (cru)', e3RecPre(pas.canvis));
+  return h;
 }
 // ESP3-UI-END
 </script>

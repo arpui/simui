@@ -65,6 +65,21 @@ PORTA_A_REL = EXP_REL + "resultats/porta_A/"
 #: les demandes de l'exemple (L1, només lectura): `exemple/demanda_*.yaml` de neidet.
 DEMANDES_REL = EXP_REL + "exemple/"
 
+#: recerca (F2): l'estat de les investigacions ESP3-RES/F/F2, tot de neidet sense copiar res.
+REVISIO_REL = EXP_REL + "REVISIO.md"
+PROPOSTA_F2_REL = EXP_REL + "PROPOSTA_F2.md"
+PORTES_F2_REL = EXP_REL + "portes_F2.json"
+RESIDUS_REL = EXP_REL + "resultats/residus_b1g/"
+RESIDUS_VARIANTS = ("base", "nou")
+
+#: prova L3/L4 (18-12): l'exemple autònom i provisional 64550e (DC1b). El seu esquema viatja tal com el
+#: diu el propi fitxer — no és `esp3_v2` ni `esp3_v3`, i `esp3_v2` continua sent el contracte vigent.
+LABORATORI_REL = EXP_REL + "exemple/esp3_laboratori_64550e.json"
+SCHEMA_LAB = "esp3_laboratori_proposta"
+LAB_MOTORS = ("G4", "B1g")
+LAB_MOTOR_CLAUS = ("E_MeV", "R", "sigma_MC", "vores_MeV", "R_interpolada", "passos")
+LAB_PAS_CLAUS = ("cas", "phi", "comptes", "nuisance", "canvis")
+
 #: les claus que tota demanda YAML ha de portar (les valida `neidet.esp3.demanda`; aquí es miren
 #: estructuralment — la validació completa és de neidet, mai no la reimplementa la UI).
 DEMANDA_CLAUS = ("id", "rang", "finestres", "precisio", "confianca_sigma", "N", "forma_dins")
@@ -225,6 +240,74 @@ def demanda(id_: str) -> Dict[str, Any]:
         raise Esp3Error(f"esp3_ui: la demanda {ruta} no porta {falta}: la validació completa és de "
                         f"neidet (`src/neidet/esp3/demanda.py`); la UI no inventa el que falta. {_on_buscar()}")
     return {"rel": DEMANDES_REL + f"{id_}.yaml", "id": id_, "dades": d, "text": text}
+
+
+def recerca() -> Dict[str, Any]:
+    """Recerca (F2, pla §4): l'estat de les investigacions ESP3-RES/F/F2 tal com neidet l'escriu —
+    `REVISIO.md`, `PROPOSTA_F2.md`, `portes_F2.json` i `resultats/residus_b1g/` (validacio, signats i
+    confusio per a cada variant). Només lectura; els veredictes (`no_valida`, `no_coherent`,
+    `escenari_extrem`) viatgen literals i els `meta` incrustats porten la provenance per xifra. La UI no
+    reinterpretà cap veredicte ni presenta res com a rànquing (neidet no n'ha generat cap: portes G8).
+    Els fitxers que falten viatgen dins `error` perquè la resta de la vista es pugui veure igualment."""
+    neu = DES.neudet_root()
+
+    def text_o(rel: str) -> Dict[str, Any]:
+        ruta = neu / rel
+        if ruta.is_file():
+            return {"rel": rel, "text": ruta.read_text(encoding="utf-8")}
+        return {"rel": rel, "error": f"esp3_ui: no hi ha el fitxer: {ruta}. {_on_buscar()}"}
+
+    def json_o(rel: str) -> Dict[str, Any]:
+        try:
+            d = _carrega_json(neu / rel, rel)
+        except Esp3Error as exc:
+            return {"rel": rel, "error": str(exc)}
+        out = {"rel": rel, "dades": d}
+        if isinstance(d.get("meta"), dict):          # provenance per xifra: mateixa regla que citable()
+            _, avis = citable({}, d["meta"])
+            out["avis"] = avis
+        return out
+
+    residus = {v: {k: json_o(RESIDUS_REL + f"{k}_{v}.json") for k in ("validacio", "signats", "confusio")}
+               for v in RESIDUS_VARIANTS}
+    return {"dir_rel": EXP_REL, "revisio": text_o(REVISIO_REL), "proposta_f2": text_o(PROPOSTA_F2_REL),
+            "portes": json_o(PORTES_F2_REL), "residus": residus}
+
+
+def laboratori() -> Dict[str, Any]:
+    """L'exemple 64550e (prova L3 i part de L4, 18-12): R i sigma_MC per tub×E per motor, columnes
+    interpolades per interval de <code>vores</code> i passos amb phi, comptes, nuisance i canvis de signe
+    (els signes «impossible» viatgen amb nulls, mai no es converteixen en 0). L'esquema que el fitxer
+    mateix declara és provisional i autònom: es tracta tal com diu, sense reinterpretar-lo com a esp3_v2.
+    El Z2_rec és descriptiu (perfilat lineal del motor de neidet), no una mesura. Provenance via `meta`
+    incrustat; si falta una clau estructural es diu on generar l'exemple, mai no s'inventa."""
+    neu = DES.neudet_root()
+    ruta = neu / LABORATORI_REL
+    p = _carrega_json(ruta, "l'exemple del laboratori 64550e")
+    versio = p.get("schema_versio")
+    if versio != SCHEMA_LAB:
+        raise Esp3Error(
+            f"esp3_ui: {ruta} diu «schema_versio: {versio!r}» i aquesta vista llegeix {SCHEMA_LAB!r} "
+            f"(exemple provisional i autònom; no es reinterpretà, i l'esp3_v2 vigent és un altre fitxer). "
+            f"{_on_buscar()}"
+        )
+    falta = [k for k in ("canals", "motors", "meta") if k not in p]
+    if falta:
+        raise Esp3Error(f"esp3_ui: {ruta} no porta {falta}: l'exemple és incomplet i la UI no inventa el que "
+                        f"falta (el genera `esp3_laboratori.py` a neidet). {_on_buscar()}")
+    for nom in LAB_MOTORS:
+        m = p["motors"].get(nom)
+        if m is None:
+            raise Esp3Error(f"esp3_ui: {ruta} · motors no té «{nom}». {_on_buscar()}")
+        f2 = [k for k in LAB_MOTOR_CLAUS if k not in m]
+        if f2:
+            raise Esp3Error(f"esp3_ui: {ruta} · motors.{nom} no porta {f2}. {_on_buscar()}")
+        for i, pas in enumerate(m.get("passos") or []):
+            f3 = [k for k in LAB_PAS_CLAUS if k not in pas]
+            if f3:
+                raise Esp3Error(f"esp3_ui: {ruta} · motors.{nom}.passos[{i}] no porta {f3}. {_on_buscar()}")
+    _, avis = citable({}, p["meta"])
+    return {"rel": LABORATORI_REL, "dades": p, "avis": avis}
 
 
 def vista() -> Dict[str, Any]:

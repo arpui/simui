@@ -127,6 +127,10 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/esp3/demanda":                       # només lectura (GET): una demanda YAML de l'exemple
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             self._tracta(api.esp3_demanda, q.get("id", ""))
+        elif path == "/api/esp3/recerca":                      # només lectura (GET): LABORATORI F2, recerca ESP3-RES/F/F2
+            self._tracta(api.esp3_recerca)
+        elif path == "/api/esp3/laboratori":                   # només lectura (GET): prova L3/L4, exemple 64550e
+            self._tracta(api.esp3_laboratori)
         elif path == "/api/campanya/espectro":                 # només lectura (GET): ESPECTRO-UI, contracte §30
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             self._tracta(api.campanya_espectro, q.get("id", ""), q.get("hash", ""))

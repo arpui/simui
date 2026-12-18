@@ -173,14 +173,164 @@ def test_besso_el_diagnstic_minim_sobre_l_exemple_sintetic_real():
     assert "No hi ha la finestra" in _js("e3Diagnostic(R, 99)", v)
 
 
+# ── LABORATORI F2: Recerca ─────────────────────────────────────────────────────────────────────
+
+
+@real
+def test_el_lector_de_recerca_llegeix_el_estat_real(monkeypatch):
+    monkeypatch.setenv("NEUDET_ROOT", str(_ESP3))
+    r = E3.recerca()
+    assert r["dir_rel"] == E3.EXP_REL
+    assert len(r["revisio"]["text"]) > 1000 and r["proposta_f2"]["text"]          # els textos, reals
+    p = r["portes"]["dades"]
+    assert p["versio"] == "portes_F2_v1" and p["estat"].startswith("CONGELADES")  # portes, literals
+    assert "rànquing" in p["G8_sense_rànquing"]                                    # el deshabilitament, literal
+    for v in E3.RESIDUS_VARIANTS:
+        val = r["residus"][v]["validacio"]["dades"]
+        prop = val["proporcions"]
+        assert prop["estat_proporcions"] == "no_coherent"                          # veredicte literal de neidet
+        assert prop["proporcio_incertesa"] == "escenari_extrem"
+        for nom, d in val["demandes"].items():
+            assert isinstance(d["veredicte_global"], str) and d["veredicte_global"]
+            for k in ("G_fiable", "G_fiable_q", "G_fiable_prop"):
+                assert isinstance(d["veredictes"][k]["veredicte"], str)
+        s = r["residus"][v]["signats"]["dades"]
+        for k in ("a", "c", "a2", "c2"):
+            assert isinstance(s[k], float) and isinstance(s[k + "_ic95"], list) and len(s[k + "_ic95"]) == 2
+        assert "exploratori" in r["residus"][v]["confusio"]["dades"]["estat"]      # l'estat, literal
+        assert isinstance(r["residus"][v]["validacio"]["avis"], list)              # provenance per xifra
+
+
+def test_la_recerca_no_peta_si_falten_fitxers(tmp_path, monkeypatch):
+    monkeypatch.setenv("NEUDET_ROOT", str(_faux_neudet(tmp_path)))
+    r = E3.recerca()                       # els errors viatgen dins `error`, no propagats
+    for x in (r["revisio"], r["proposta_f2"], r["portes"], r["residus"]["base"]["validacio"]):
+        assert "error" in x and E3.EXP_REL.split("/")[1] in x["error"]
+        assert "NEUDET_ROOT" in x["error"] or "neudet" in x["error"]   # diu on buscar
+
+
+@real
+@node
+def test_besso_la_recerca_sobre_els_fitxers_reals():
+    monkey_neu = os.environ.get("NEUDET_ROOT")
+    os.environ["NEUDET_ROOT"] = str(_ESP3)
+    try:
+        r = E3.recerca()
+    finally:
+        if monkey_neu is None:
+            os.environ.pop("NEUDET_ROOT", None)
+        else:
+            os.environ["NEUDET_ROOT"] = monkey_neu
+    html = _js("e3Recerca(R)", r)
+    assert "no_coherent" in html and "escenari_extrem" in html                    # literals, no reinterpretats
+    g = r["portes"]["dades"]["G8_sense_rànquing"]
+    assert g in html                                                               # el deshabilitament, sencer
+    assert "portes_F2_v1" in html and "CONGELADES" in html
+    assert "REVISIO.md" in html and "PROPOSTA_F2.md" in html                       # els textos hi són
+    s = r["residus"]["base"]["signats"]["dades"]
+    # els coeficients surten formats pel propi fmtNum de la pàgina (exponencial per sota de 1e-3)
+    fa, fc2 = _js("[fmtNum(R.residus.base.signats.dades.a), fmtNum(R.residus.base.signats.dades.c2)]", r)
+    assert fa in html and fc2 in html and isinstance(s["a"], float) and isinstance(s["c2"], float)
+    val = r["residus"]["base"]["validacio"]
+    for nom, d in val["dades"]["demandes"].items():
+        assert nom in html and d["veredicte_global"] in html
+    conf = r["residus"]["base"]["confusio"]
+    assert conf["dades"]["estat"] in html and conf["dades"]["per_geometria"][0]["cas"] in html
+    commit = ((val["dades"].get("meta") or {}).get("git") or {}).get("neidet", {}).get("commit")
+    if commit:
+        assert commit in html                                                       # provenance per xifra
+
+
+# ── LABORATORI prova L3/L4: exemple 64550e ─────────────────────────────────────────────────────
+
+
+@real
+def test_el_lector_de_laboratori_llegeix_l_exemple_real(monkeypatch):
+    monkeypatch.setenv("NEUDET_ROOT", str(_ESP3))
+    r = E3.laboratori()
+    p = r["dades"]
+    assert r["rel"] == E3.LABORATORI_REL and isinstance(r["avis"], list)
+    assert p["schema_versio"] == E3.SCHEMA_LAB and p["provisional"] is True   # l'esquema, tal com el declara
+    assert p["geometria"] == "64550e" and p["demanda"] == "DC1b"
+    assert len(p["canals"]) == 16 and all({"index_tub", "tipus"} <= set(c) for c in p["canals"])
+    for nom in E3.LAB_MOTORS:
+        m = p["motors"][nom]
+        assert len(m["E_MeV"]) == 24 and len(m["R"]) == 16 and all(len(f) == 24 for f in m["R"])
+        assert len(m["sigma_MC"]) == 16 and all(len(f) == 24 for f in m["sigma_MC"])
+        assert len(m["vores_MeV"]) == 101 and len(m["R_interpolada"]) == 16 and all(len(f) == 100 for f in m["R_interpolada"])
+        assert m["passos"] and all(set(E3.LAB_PAS_CLAUS) <= set(pas) for pas in m["passos"])
+    # el signe impossible de l'exemple porta nulls (mai no s'esmena ni es converteix en 0)
+    impos = [c for m in p["motors"].values() for pas in m["passos"] for c in pas["canvis"] if c["estat"] == "impossible"]
+    assert impos and all(c["phi"] is None and c["comptes"] is None and c["Z2_rec"] is None for c in impos)
+
+
+def test_un_esquema_altre_peta_dient_què_diu_el_fitxer(tmp_path, monkeypatch):
+    neu = _faux_neudet(tmp_path)
+    dest = neu / E3.LABORATORI_REL
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps({"schema_versio": "esp3_v3", "canals": [], "motors": {}, "meta": {}}), encoding="utf-8")
+    monkeypatch.setenv("NEUDET_ROOT", str(neu))
+    with pytest.raises(E3.Esp3Error) as e:
+        E3.laboratori()
+    miss = str(e.value)
+    assert "esp3_v3" in miss and E3.SCHEMA_LAB in miss          # diu què hi ha i què llegia, no reinterpreta
+
+
+def test_un_motor_incomplet_peta_diant_què_falta(tmp_path, monkeypatch):
+    neu = _faux_neudet(tmp_path)
+    dest = neu / E3.LABORATORI_REL
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    g4 = {k: [] for k in E3.LAB_MOTOR_CLAUS}                     # G4 complet (buit), perquè B1g sigui qui faltri
+    dest.write_text(json.dumps({"schema_versio": E3.SCHEMA_LAB,
+                                "canals": [{"index_tub": 0, "tipus": "lnd_252399"}],
+                                "motors": {"G4": g4}, "meta": {}}), encoding="utf-8")
+    monkeypatch.setenv("NEUDET_ROOT", str(neu))
+    with pytest.raises(E3.Esp3Error) as e:
+        E3.laboratori()
+    assert "B1g" in str(e.value)                                 # diu quin motor falta, on buscar
+
+
+@real
+@node
+def test_besso_l_exemple_l3_l4():
+    monkey_neu = os.environ.get("NEUDET_ROOT")
+    os.environ["NEUDET_ROOT"] = str(_ESP3)
+    try:
+        r = E3.laboratori()
+    finally:
+        if monkey_neu is None:
+            os.environ.pop("NEUDET_ROOT", None)
+        else:
+            os.environ["NEUDET_ROOT"] = monkey_neu
+    html = _js("e3Lab(R)", r)
+    p = r["dades"]
+    assert p["schema_versio"] in html and "64550e" in html and "DC1b" in html     # l'esquema, literal
+    assert "continua sent el contracte vigent" in html                            # no es rebaixa el contracte
+    assert "lnd_252399" in html and "lnd_252285" in html                          # canals, tal com són
+    fa, fz = _js("[fmtNum(R.dades.motors.G4.R[0][0]), fmtNum(R.dades.motors.G4.Z2_demanda)]", r)
+    assert fa in html and fz in html                                              # la primera R i el Z2_demanda
+    for pas in p["motors"]["G4"]["passos"]:
+        assert pas["cas"] in html
+    assert "intensitat" in html and "impossible" in html                          # nuisance i l'estat literal
+    assert "no disponible" in html                                                # els nulls del signe impossible
+    assert "perfilat" in html                                                     # Z2_rec: descriptiu, mai mesura
+    commit = ((p.get("meta") or {}).get("git") or {}).get("neidet", {}).get("commit")
+    if commit:
+        assert commit in html                                                     # provenance del meta incrustat
+
+
 # ── cablejat ───────────────────────────────────────────────────────────────────────────────────
 
 
 def test_l_endpoint_de_demanda_existeix_i_el_full_el_fa_serve():
     servidor = (ROOT / "src" / "simui" / "server.py").read_text(encoding="utf-8")
     assert '"/api/esp3/demanda"' in servidor and '"/api/esp3/demandes"' in servidor
+    assert '"/api/esp3/recerca"' in servidor and '"/api/esp3/laboratori"' in servidor
     assert "e3DemandaCarrega" in INDEX and 'id="e-sel-demanda"' in INDEX
+    assert 'data-sub="recerca"' in INDEX and 'id="e-recerca"' in INDEX
+    assert 'data-sub="lab"' in INDEX and 'id="e-laboratori"' in INDEX
     a, b = INDEX.index("// ESP3-UI-BEGIN"), INDEX.index("// ESP3-UI-END")
     bloc = INDEX[a:b]
-    for fn in ("e3Demanda", "e3Diagnostic", "e3EixYaml", "e3Cues"):
+    for fn in ("e3Demanda", "e3Diagnostic", "e3EixYaml", "e3Cues", "e3Recerca", "e3RecCarrega",
+               "e3Lab", "e3LabCarrega", "e3LabMotor", "e3LabPas"):
         assert f"function {fn}" in bloc

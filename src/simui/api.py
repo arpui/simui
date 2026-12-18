@@ -590,6 +590,20 @@ def esp3_demanda(id_: str) -> Dict[str, Any]:
     return E3.demanda(id_)
 
 
+def esp3_recerca() -> Dict[str, Any]:
+    """LABORATORI F2: l'estat de les investigacions ESP3-RES/F/F2 (REVISIO, portes F2, residus b1g), de neidet.
+    Només lectura; els veredictes viatgen literals. Vegeu `esp3_ui.recerca`."""
+    from . import esp3_ui as E3
+    return E3.recerca()
+
+
+def esp3_laboratori() -> Dict[str, Any]:
+    """LABORATORI prova L3/L4 (18-12): l'exemple autònom i provisional 64550e de neidet (resposta tub×E i
+    passos amb canvis de signe). L'esquema que el fitxer declara viatja tal com és. Vegeu `esp3_ui.laboratori`."""
+    from . import esp3_ui as E3
+    return E3.laboratori()
+
+
 def campanya_informes(id_: str, hash_: str = "") -> Dict[str, Any]:
     """INFORMES-UI (contracte §34): els informes per etapa (`etapes[].informes`) i les conclusions (`conclusions`) de la campanya `id_`;
     amb `hash_`, només els informes que en parlen. Sense les claus al manifest, res i cap error. Només lectura."""
