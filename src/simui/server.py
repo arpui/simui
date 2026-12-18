@@ -120,8 +120,13 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/campanya/candidat_escenari":        # RESULTATS-ESCENARI: l'escenari expandit del candidat (només lectura)
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             self._tracta(api.campanya_candidat_escenari, q.get("id", ""), q.get("hash", ""), q.get("etapa") or None)
-        elif path == "/api/esp3":                               # només lectura (GET): ESP-3, esquema esp3_v1 (provisional)
+        elif path == "/api/esp3":                               # només lectura (GET): ESP-3, esquema esp3_v2 (provisional)
             self._tracta(api.esp3)
+        elif path == "/api/esp3/demandes":                      # només lectura (GET): LABORATORI F1, demandes de l'exemple
+            self._tracta(api.esp3_demandes)
+        elif path == "/api/esp3/demanda":                       # només lectura (GET): una demanda YAML de l'exemple
+            q = {k: v[0] for k, v in parse_qs(url.query).items()}
+            self._tracta(api.esp3_demanda, q.get("id", ""))
         elif path == "/api/campanya/espectro":                 # només lectura (GET): ESPECTRO-UI, contracte §30
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             self._tracta(api.campanya_espectro, q.get("id", ""), q.get("hash", ""))

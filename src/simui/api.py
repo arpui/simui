@@ -572,10 +572,22 @@ def campanya_espectro(id_: str, hash_: str) -> Dict[str, Any]:
 
 
 def esp3() -> Dict[str, Any]:
-    """ESP-3 (branca agent/ESP3 de neudet): l'exemple `esp3_v1` (PROVISIONAL), la seva provenance, la porta A i
+    """ESP-3 (branca agent/ESP3 de neudet): l'exemple `esp3_v2` (PROVISIONAL), la seva provenance, la porta A i
     el text del mètode, per a les quatre vistes d'experiment. Només lectura; vegeu `esp3_ui.py`."""
     from . import esp3_ui as E3
     return E3.vista()
+
+
+def esp3_demandes() -> Dict[str, Any]:
+    """LABORATORI F1: les demandes YAML de l'exemple esp3 de neidet (només lectura). Vegeu `esp3_ui.demandes_llista`."""
+    from . import esp3_ui as E3
+    return {"demandes": E3.demandes_llista()}
+
+
+def esp3_demanda(id_: str) -> Dict[str, Any]:
+    """LABORATORI F1: una demanda de l'exemple (YAML de neidet, tal com és). Només lectura."""
+    from . import esp3_ui as E3
+    return E3.demanda(id_)
 
 
 def campanya_informes(id_: str, hash_: str = "") -> Dict[str, Any]:

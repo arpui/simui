@@ -272,7 +272,7 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
     <button class="ptab" data-tab="inventari">Inventari de tubs</button>
     <button class="ptab" data-tab="tasques">Tasques</button>
     <button class="ptab" data-tab="motors">Motors: límits i discrepàncies</button>
-    <button class="ptab" data-tab="esp3">Espectrometria ESP-3</button>
+    <button class="ptab" data-tab="esp3">Laboratori</button>
   </nav>
 </header>
 
@@ -592,35 +592,62 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
   <h2>Font</h2>
   <div class="hint" id="e-font">llegint neudet…</div>
   <h2>Què és</h2>
-  <div class="hint">Les vistes d'experiment de l'ESP-3 sobre l'esquema <code>esp3_v1</code> (PROVISIONAL: fins que
-    tanqui la porta B, els camps poden canviar). Neudet escriu, simui mostra: aquí no es recalcula res.</div>
+  <div class="hint">El laboratori d'espectrometria de neutrons: les vistes d'experiment de l'ESP-3 sobre
+    l'esquema <code>esp3_v2</code> (PROVISIONAL: fins que tanqui la porta B, els camps poden canviar).
+    Neudet escriu, simui mostra: aquí no es recalcula res.</div>
   <div class="hint">L'exemple que es llegeix és el sintètic de la branca ESP-3 de neudet
     (<code>disseny/experiments/esp3/exemple/</code>); les xifres no són citables mentre <code>sintetic:true</code>.</div>
+  <h2>Selecció comuna</h2>
+  <div class="hint">La selecció (<code>demanda · candidat · motor · finestra · parella</code>) es manté en
+    canviar de sub-pestanya. Candidat, motor i parella queden pendents fins que neidet exporti les dades
+    (contracte §2.3 del pla: R per canal, espectres/comptes per pas); la UI no s'inventa cap valor.</div>
   <h2>Encara no exportat</h2>
   <div class="hint">R per canal amb incerteses, G_físic vs G_fiable, la matriu E×E i el Pareto de qualitat/rendiment
-    són contingut planejat de l'<code>esp3_v1</code> (PLA.md i <code>src/neudet/esp3/export.py</code>) que l'esquema
+    són contingut planejat de l'<code>esp3_v2</code> (PLA.md i <code>src/neudet/esp3/export.py</code>) que l'esquema
     provisional encara no exporta: les vistes ho diuen, no s'inventa cap valor.</div>
 </aside>
 <section class="out">
   <div id="e-avis"></div>
-  <article class="card"><header><h3>Mètode</h3><span class="hint" id="e-met-comte"></span></header>
+  <div class="tabs" id="e-sub">
+    <button class="on" data-sub="metode">Mètode</button>
+    <button data-sub="demanda">Demanda</button>
+    <button data-sub="avaluacio">Avaluació</button>
+    <button data-sub="diagnostic">Diagnòstic</button>
+    <button data-sub="comparacio">Comparació</button>
+    <button data-sub="validacio">Validació</button>
+  </div>
+  <div class="panel" id="e-selbar" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:10px 0">
+    <label>Demanda <select id="e-sel-demanda"></select></label>
+    <label>Finestra <select id="e-sel-finestra"></select></label>
+    <span class="hint">candidat · motor · parella: pendents (export de neidet §2.3)</span>
+  </div>
+  <article class="card" data-e-sub="metode"><header><h3>Mètode</h3><span class="hint" id="e-met-comte"></span></header>
     <div id="e-metode"></div></article>
-  <article class="card"><header><h3>Avaluació</h3><span class="hint" id="e-av-comte"></span></header>
+  <article class="card" data-e-sub="demanda" hidden><header><h3>Demanda</h3><span class="hint" id="e-dem-comte"></span></header>
+    <div id="e-demanda"></div></article>
+  <article class="card" data-e-sub="avaluacio" hidden><header><h3>Avaluació</h3><span class="hint" id="e-av-comte"></span></header>
     <div id="e-avaluacio"></div></article>
-  <article class="card"><header><h3>Comparació</h3><span class="hint">Pareto · ordre lexicogràfic</span></header>
+  <article class="card" data-e-sub="diagnostic" hidden><header><h3>Diagnòstic</h3><span class="hint" id="e-dia-comte"></span></header>
+    <div id="e-diagnostic"></div></article>
+  <article class="card" data-e-sub="comparacio" hidden><header><h3>Comparació</h3><span class="hint">Pareto · ordre lexicogràfic</span></header>
     <div id="e-comparacio"></div></article>
-  <article class="card"><header><h3>Validació</h3><span class="hint" id="e-val-comte"></span></header>
+  <article class="card" data-e-sub="validacio" hidden><header><h3>Validació</h3><span class="hint" id="e-val-comte"></span></header>
     <div id="e-validacio"></div></article>
 </section>
 </main>
 </div>
 <script>
-// ── Espectrometria ESP-3 (esp3_v1, esquema PROVISIONAL de la branca ESP-3 de neudet) · NOMÉS LECTURA ──────
+// ── Laboratori (ESP-3, esquema esp3_v2 PROVISIONAL de neudet) · NOMÉS LECTURA ──────
 // Tot el que es pinta surt del JSON de neudet (`/api/esp3`): cap xifra es recalcula aquí. Un `null` es mostra
 // com a «no disponible» (mai com a 0); les claus que falten arriben com a error del endpoint, tal com és.
 // ESP3-UI-BEGIN  (el tros pur: `tests/test_esp3_ui_vistes.py` l'executa amb node sobre l'exemple sintètic real)
 const E3_ND = '<span class="hint">no disponible</span>';
-function e3K(x){ return (x === null || x === undefined) ? E3_ND : escD(fmtNum(x)); }
+// El YAML 1.1 (PyYAML) deixa «1.0e6» com a string (l'exposent vol signe): un número escrit com a text es
+// converteix tal qual — mateix valor, cap reinventació; el que no és numèric es mostra tal com és.
+function e3K(x){
+  if(typeof x === 'string' && x.trim() !== '' && isFinite(Number(x))) x = Number(x);
+  return (x === null || x === undefined) ? E3_ND : (typeof x === 'number' ? escD(fmtNum(x)) : escD(x));
+}
 function e3Bool(x){ return (x === null || x === undefined) ? E3_ND : (x ? 'sí' : 'no'); }
 function e3Taula(cols, files, cel){
   if(!files || !files.length) return '<div class="panel">Cap fila.</div>';
@@ -785,8 +812,125 @@ function e3Validacio(v){
     '(branca ESP-3, commit 0025acb1): quan hi sigui, aquesta vista la llegirà de <code>resultats/</code>; fins llavors, res.</div>');
   return out.join('');
 }
+// ── LABORATORI F1: sub-pestanyes + selecció comuna (demanda · finestra; candidat/motor/parella pendents) ──
+let E3_SUB = 'metode', E3_V = null, E3_FI = null;
+function e3SubActiva(name){
+  E3_SUB = name;
+  QA('#e-sub button').forEach(b => b.classList.toggle('on', b.dataset.sub === name));
+  QA('#pg-esp3 .card[data-e-sub]').forEach(c => { c.hidden = c.dataset.eSub !== name; });
+}
+// L'eix de la demanda YAML (rang + finestres sobre escala log; posicions de dibuix, no és cap càlcul).
+function e3EixYaml(t){
+  const r = t.rang || {}, lo = r.E_min, hi = r.E_max, vores = t.finestres || [];
+  if(!(lo > 0) || !(hi > lo) || vores.length < 2) return '<div class="hint">La demanda no porta rang ni vores: res a dibuixar.</div>';
+  const W = 640, H = 64, x0 = 40, x1 = W - 20;
+  const l0 = Math.log10(lo), l1 = Math.log10(hi), px = e => x0 + (Math.log10(e) - l0) / (l1 - l0) * (x1 - x0);
+  const marques = vores.map(e =>
+    `<line x1="${px(e).toFixed(1)}" y1="26" x2="${px(e).toFixed(1)}" y2="40" stroke="var(--line)"></line>` +
+    `<text x="${px(e).toFixed(1)}" y="54" font-size="10" text-anchor="middle" fill="var(--muted)">${e3K(e)}</text>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px" role="img" aria-label="rang i finestres de la demanda">` +
+    `<line x1="${x0}" y1="33" x2="${x1}" y2="33" stroke="var(--line)"></line>${marques}` +
+    `<text x="${x0}" y="14" font-size="11" fill="var(--muted)">demanda ${escD(t.id)} · rang [${e3K(lo)}, ${e3K(hi)}] MeV · N = ${e3K(t.N)}</text></svg>`;
+}
+function e3Cues(fora){
+  const un = (nom, c) => c ? `<tr><th>${escD(nom)}</th><td>nuisance: ${escD(JSON.stringify(c.nuisance || []))}` +
+    (c.E_extrem !== null && c.E_extrem !== undefined ? ` · E_extrem = ${e3K(c.E_extrem)} MeV` : '') + '</td></tr>' : '';
+  if(!fora) return '';
+  return '<h3>Fora de rang <span class="hint">(les cues les declara la demanda; no s\'extrapola res)</span></h3>' +
+    '<div class="tblwrap"><table class="tbl"><tbody>' + un('inferior', fora.inferior) + un('superior', fora.superior) +
+    '</tbody></table></div>';
+}
+// La demanda YAML de l'exemple tal com la llegeix neidet (`/api/esp3/demanda`): taula + eix log + text cru.
+function e3Demanda(d){
+  const t = d.dades || {}, fd = t.forma_dins || {}, out = [];
+  out.push(`<div class="hint">Font: <code>${escD(d.rel)}</code> (neidet) — la UI no recalcula res; la validació
+    completa de la demanda és de <code>src/neidet/esp3/demanda.py</code>. Avaluació i diagnòstics es fan sobre
+    la demanda que neidet va avaluar (pot ser una altra: ho diu l'Avaluació).</div>`);
+  out.push(e3EixYaml(t));
+  out.push('<h3>Definició</h3><div class="tblwrap"><table class="tbl"><tbody>' +
+    `<tr><th>id</th><td>${escD(t.id)}</td></tr>` +
+    `<tr><th>rang (MeV)</th><td>${e3K((t.rang || {}).E_min)} – ${e3K((t.rang || {}).E_max)}</td></tr>` +
+    `<tr><th>finestres (MeV)</th><td>${escD(JSON.stringify(t.finestres || []))}</td></tr>` +
+    `<tr><th>precisió</th><td>${escD((t.precisio || {}).tipus)} · valor ${e3K((t.precisio || {}).valor)}</td></tr>` +
+    `<tr><th>confianca σ</th><td>${e3K(t.confianca_sigma)} <span class="hint">(Z²_demanda el calcula neidet, no la UI)</span></td></tr>` +
+    `<tr><th>N</th><td>${e3K(t.N)}</td></tr>` +
+    `<tr><th>banc</th><td>${escD(t.banc || '')}</td></tr>` +
+    `<tr><th>intensitat</th><td>${escD(t.intensitat || '')}</td></tr>` +
+    `<tr><th>cues excloses</th><td>${escD(JSON.stringify(t.cues_excloses || []))}</td></tr>` +
+    '</tbody></table></div>');
+  out.push('<h3>Forma dins del rang</h3><div class="tblwrap"><table class="tbl"><tbody>' +
+    `<tr><th>mode</th><td>${escD(fd.mode || '')}</td></tr>` +
+    `<tr><th>famílies</th><td>${escD(JSON.stringify(fd.families || []))}</td></tr>` +
+    (Object.keys(fd.parametres || {}).length ?
+      e3Taula(['paràmetre', 'valors'], Object.entries(fd.parametres),
+        r => `<tr><td><code>${escD(r[0])}</code></td><td>${escD(JSON.stringify(r[1]))}</td></tr>`) : '') +
+    '</tbody></table></div>');
+  out.push(e3Cues(t.fora_de_rang));
+  out.push(`<details class="fold"><summary>El YAML cru (<code>${escD(d.rel)}</code>)</summary><div class="kresp"><pre>${escD(d.text)}</pre></div></details>`);
+  return out.join('');
+}
+// Diagnòstic mínim (pla F1): la finestra escollida (per defecte la limitant) amb el «per què limita»,
+// G_dir vs G_rec, Z2_ef vs Z2_demanda, control hipòtesi b i la matriu E×E — tot dels camps de l'esp3_v2.
+function e3Diagnostic(v, i){
+  const p = v.avaluacio, a = p.avaluacio, d = p.demanda || {}, diag = p.diagnostics || {}, defs = p.definicions || {};
+  const f = (a.finestres || [])[i];
+  if(!f) return `<div class="panel">No hi ha la finestra ${escD(String(i))} a les finestres de l'avaluació.</div>`;
+  const out = [];
+  out.push(`<div class="hint">Diagnòstic de la finestra <b>${escD(f.finestra)}</b> (${e3K(f.E_lo)}–${e3K(f.E_hi)} MeV,
+    estat: ${escD(f.estat)}) sobre la demanda que neidet va avaluar: <b>${escD(d.id || '?')}</b>. La selecció no
+    recalcula res: tots els números són de l'<code>esp3_v2</code> de neidet.</div>`);
+  out.push('<h3>G_dir vs G_rec <span class="hint">(el veredicte és G_rec; G_dir només descriptiu)</span></h3>' +
+    e3Taula(['G_min (veredicte)', 'G_dir_min (descriptiu)', 'G_10', 'G_mitjà', 'estat', 'motiu'], [f],
+      r => `<tr><td><b>${e3K(r.G_min)}</b></td><td>${e3K(r.G_dir_min)}</td><td>${e3K(r.G_10)}</td><td>${e3K(r.G_mitja)}</td>` +
+        `<td>${escD(r.estat)}</td><td>${escD(r.motiu || '')}</td></tr>`));
+  out.push('<h3>Z2_ef vs Z2_demanda</h3><div class="tblwrap"><table class="tbl"><tbody>' +
+    `<tr><th>Z2_ef (l'assolit)</th><td>${e3K(f.Z2_ef)}</td></tr>` +
+    `<tr><th>Z2_demanda (exigit)</th><td>${e3K(f.Z2_demanda)}</td></tr>` +
+    `<tr><th>N</th><td>${e3K(f.N)} · necessària: ${e3Nnecessaria(f)} · sostre: ${e3Sostre(f)} (G ${e3K(f.G_sostre)})</td></tr>` +
+    '</tbody></table></div>');
+  out.push(`<h3>Per què limita</h3><div class="panel">${e3Limitant(f.limitant)}` +
+    (f.motiu ? `<br>${escD(f.motiu)}` : '') + '</div>');
+  const clau = Object.keys(defs).filter(k => ['G', 'Z2_ef', 'G_min', 'G_dir_min', 'G_rec_min', 'base_veredicte', 'Z2_sostre'].includes(k));
+  if(clau.length)
+    out.push(`<details class="fold"><summary>Què vol dir cada xifra (les definicions les escriu neidet)</summary>` +
+      e3Taula(['clau', 'definició'], clau.map(k => [k, defs[k]]),
+        r => `<tr><td><code>${escD(r[0])}</code></td><td>${escD(r[1])}</td></tr>`) + '</details>');
+  const chb = a.control_hipotesi_b || {};
+  const chbw = (chb.finestres || []).find(c => String(c.finestra) === String(f.finestra));
+  if(chbw)
+    out.push(`<h3>Control hipòtesi b <span class="hint">(G_rang vs G_cues per aquesta finestra; l'avís no entra al grau)</span></h3>` +
+      e3Taula(['G_rang', 'G_cues', 'dif', 'incertesa', 'avís'], [chbw],
+        c => `<tr><td>${e3K(c.G_rang)}</td><td>${e3K(c.G_cues)}</td><td>${e3K(c.dif)}</td><td>${e3K(c.incertesa)}</td><td>${e3Bool(c.avis)}</td></tr>`));
+  if((a.control_poisson || []).some(c => String(c.finestra) === String(f.finestra)))
+    out.push('<h3>Control Poisson <span class="hint">(aquesta finestra)</span></h3>' +
+      e3Taula(['Z2 lineal (estadística)', 'Z2 Poisson', 'dif. relativa', 'avís'],
+        a.control_poisson.filter(c => String(c.finestra) === String(f.finestra)),
+        c => `<tr><td>${e3K(c.Z2_lineal_estadistic)}</td><td>${e3K(c.Z2_poisson)}</td><td>${e3K(c.dif_relativa)}</td><td>${e3Bool(c.avis)}</td></tr>`));
+  const dm = diag.discriminacio_mono || {};
+  if((dm.E || []).length){
+    const vals = dm.D2 || [];
+    const cap = '<tr><th>E (MeV)</th>' + (vals[0] || []).map((_, j) => `<th>${j + 1}</th>`).join('') + '</tr>';
+    const cos = vals.map((fila, r) => `<tr><th>${e3K((dm.E || [])[r])}</th>${fila.map(x => `<td>${e3K(x)}</td>`).join('')}</tr>`).join('');
+    out.push(`<details class="fold"><summary>Matriu E×E de discriminació monoenergètica (${(dm.E || []).length} nodes;
+      no és per finestra: és la discriminació entre línies) · ${escD(dm.nan_com || 'nan = -1')}</summary>` +
+      `<div class="tblwrap"><table class="tbl"><thead>${cap}</thead><tbody>${cos}</tbody></table></div>` +
+      ((diag.valors_singulars_R || []).length ? `<div class="hint">valors singulars de R: ${diag.valors_singulars_R.map(e3K).join(' · ')}</div>` : '') +
+      '</details>');
+  }
+  return out.join('');
+}
+async function e3DemandaCarrega(id){
+  const d = await api('/api/esp3/demanda?id=' + encodeURIComponent(id));
+  const avaluada = ((E3_V || {}).avaluacio || {}).demanda || {};
+  const nota = d.id !== avaluada.id ?
+    `<div class="panel warn">L'Avaluació i el Diagnòstic que es mostren són de la demanda <b>${escD(avaluada.id || '?')}</b>
+     (la que neidet va avaluar); la selecció no en recalcula cap altra.</div>` : '';
+  Q('#e-dem-comte').textContent = d.rel;
+  Q('#e-demanda').innerHTML = nota + e3Demanda(d);
+}
 async function e3Inicia(){
   const v = await api('/api/esp3');
+  E3_V = v;
   Q('#e-err').innerHTML = '';
   const m = v.meta, g = ((m || {}).git || {}).neudet || {};
   Q('#e-font').innerHTML = `${escD(v.avaluacio.demanda.id)} · exemple sintètic de neudet (main)` +
@@ -800,6 +944,30 @@ async function e3Inicia(){
   Q('#e-comparacio').innerHTML = e3Comparacio();
   Q('#e-val-comte').textContent = v.porta_a.dades ? `${(v.porta_a.dades.controls || []).length} controls` : 'porta A no llegible';
   Q('#e-validacio').innerHTML = e3Validacio(v);
+  // ── LABORATORI F1: sub-pestanyes, selecció comuna i les vistes noves (Demanda, Diagnòstic) ──
+  QA('#e-sub button').forEach(b => b.onclick = () => e3SubActiva(b.dataset.sub));
+  const a = v.avaluacio.avaluacio || {};
+  const selF = Q('#e-sel-finestra');
+  selF.innerHTML = (a.finestres || []).map(f =>
+    `<option value="${escD(String(f.finestra))}">${escD(String(f.finestra))} (${e3K(f.G_min)})${String(f.finestra) === String(a.finestra_limitant) ? ' · limitant' : ''}</option>`).join('');
+  E3_FI = a.finestra_limitant !== null && a.finestra_limitant !== undefined ? a.finestra_limitant : ((a.finestres || [])[0] || {}).finestra;
+  selF.value = String(E3_FI);
+  selF.onchange = () => { E3_FI = JSON.parse(selF.value); e3DiaPinta(); };
+  const selD = Q('#e-sel-demanda');
+  const llistat = await api('/api/esp3/demandes').catch(e => ({demandes: [], error: e.message}));
+  selD.innerHTML = (llistat.demandes || []).map(x => `<option value="${escD(x)}">${escD(x)}</option>`).join('');
+  const avaluada = (v.avaluacio.demanda || {}).id;
+  if(avaluada && (llistat.demandes || []).includes(avaluada)) selD.value = avaluada;
+  selD.onchange = () => e3DemandaCarrega(selD.value).catch(e => Q('#e-demanda').innerHTML = `<div class="panel bad pre">${escD(e.message)}</div>`);
+  e3DiaPinta();
+  if(selD.value) e3DemandaCarrega(selD.value).catch(e => Q('#e-demanda').innerHTML = `<div class="panel bad pre">${escD(e.message)}</div>`);
+  else Q('#e-demanda').innerHTML = `<div class="panel bad pre">No s'han pogut llistar les demandes: ${escD(llistat.error || 'cap fitxer')}</div>`;
+  e3SubActiva('metode');
+}
+function e3DiaPinta(){
+  const a = (E3_V || {}).avaluacio || {};
+  Q('#e-dia-comte').textContent = `finestra ${E3_FI} · demanda ${((a.demanda || {}).id) || '?'}`;
+  Q('#e-diagnostic').innerHTML = e3Diagnostic(E3_V, E3_FI);
 }
 // ESP3-UI-END
 </script>
@@ -5170,7 +5338,7 @@ const HEAD = {
   tasques: ['Tasques', "El que espera Albert i el que bloqueja, les files actives dels TAULER dels quatre repos i el backlog de neudet. Només lectura: es llegeix a cada visita."],
   motors: ['Motors: límits i discrepàncies', "La taula de límits dels motors i el registre de discrepàncies, tal com els té neudet. Només lectura."],
   inventari: ['Inventari de tubs', "Els tubs d'He-3 de l'Excel del laboratori, llegits de neudet a cada visita. Només lectura: no es recompta ni es desa res."],
-  esp3: ['Espectrometria ESP-3', "Les vistes d'experiment de l'ESP-3 sobre l'esquema esp3_v1 (PROVISIONAL, branca ESP-3 de neudet): mètode, avaluació, comparació i validació. Només lectura."]};
+  esp3: ['Laboratori', "El laboratori d'espectrometria de neutrons (ESP-3, esquema esp3_v2 PROVISIONAL): mètode, demanda, avaluació, diagnòstic, comparació i validació. Només lectura de neudet."]};
 // Els enllaços antics (#campanya, #campanyes, #disseny, #resultats) obren el nivell que els tocava.
 const VELL = {campanya: ['neudet', 'nova'], campanyes: ['neudet', null], disseny: ['neudet', 'solt'], resultats: ['neudet', 'solt']};
 

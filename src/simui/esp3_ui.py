@@ -62,6 +62,13 @@ EXEMPLE_REL = EXP_REL + "exemple/esp3_v2_sintetic.json"
 #: la porta A de 3.1b (controls literals): `porta_A.json` + `meta.json` + `informe.md`.
 PORTA_A_REL = EXP_REL + "resultats/porta_A/"
 
+#: les demandes de l'exemple (L1, només lectura): `exemple/demanda_*.yaml` de neidet.
+DEMANDES_REL = EXP_REL + "exemple/"
+
+#: les claus que tota demanda YAML ha de portar (les valida `neidet.esp3.demanda`; aquí es miren
+#: estructuralment — la validació completa és de neidet, mai no la reimplementa la UI).
+DEMANDA_CLAUS = ("id", "rang", "finestres", "precisio", "confianca_sigma", "N", "forma_dins")
+
 #: les claus que tot payload `esp3_v1` ha de portar (les de `export.valida_esquema`, de neudet).
 CLAUS_ARREL = ("schema_versio", "provisional", "sintetic", "demanda", "avaluacio", "definicions", "enums")
 CLAUS_AVALUACIO = ("estat", "finestres", "cobertura_que_falta")
@@ -180,6 +187,44 @@ def porta_a() -> Dict[str, Any]:
     except Esp3Error as exc:
         out["error"] = str(exc)
     return out
+
+
+def demandes_llista() -> list:
+    """Les demandes de l'exemple de neidet (`exemple/demanda_*.yaml`), ordenades per nom."""
+    neu = DES.neudet_root()
+    dir_ = neu / DEMANDES_REL
+    if not dir_.is_dir():
+        raise Esp3Error(f"esp3_ui: no hi ha el directori de demandes: {dir_}. {_on_buscar()}")
+    return sorted(p.name[: -len(".yaml")] for p in dir_.glob("demanda_*.yaml"))
+
+
+def demanda(id_: str) -> Dict[str, Any]:
+    """Una demanda YAML de l'exemple (L1, només lectura): el JSON del YAML tal com l'escriu neidet, més el
+    text cru. La validació completa és de `neidet.esp3.demanda`; aquí només es mira que les claus
+    estructurals hi siguin (si en falta una, es diu on validar-la, mai s'inventa el valor que hi falta)."""
+    if not id_ or "/" in id_ or "\\" in id_ or id_ in (".", ".."):
+        raise Esp3Error(f"esp3_ui: id de demanda no vàlid: {id_!r} (només [a-z0-9_], p. ex. «demanda_c»). {_on_buscar()}")
+    neu = DES.neudet_root()
+    ruta = neu / DEMANDES_REL / f"{id_}.yaml"
+    if not ruta.is_file():
+        disponibles = ", ".join(demandes_llista()) or "cap"
+        raise Esp3Error(f"esp3_ui: no hi ha la demanda {id_!r}: {ruta}. disponibles: {disponibles}. {_on_buscar()}")
+    text = ruta.read_text(encoding="utf-8")
+    try:
+        import yaml
+    except ImportError as exc:  # pragma: no cover
+        raise Esp3Error(f"esp3_ui: cal el paquet PyYAML per llegir {ruta}. {_on_buscar()}") from exc
+    try:
+        d = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        raise Esp3Error(f"esp3_ui: {ruta} no és YAML vàlid ({exc})") from exc
+    if not isinstance(d, dict):
+        raise Esp3Error(f"esp3_ui: {ruta} no és un mapa YAML (hi ha {type(d).__name__})")
+    falta = [k for k in DEMANDA_CLAUS if k not in d]
+    if falta:
+        raise Esp3Error(f"esp3_ui: la demanda {ruta} no porta {falta}: la validació completa és de "
+                        f"neidet (`src/neidet/esp3/demanda.py`); la UI no inventa el que falta. {_on_buscar()}")
+    return {"rel": DEMANDES_REL + f"{id_}.yaml", "id": id_, "dades": d, "text": text}
 
 
 def vista() -> Dict[str, Any]:
