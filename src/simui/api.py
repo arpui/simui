@@ -597,6 +597,12 @@ def esp3_recerca() -> Dict[str, Any]:
     return E3.recerca()
 
 
+def esp3_funcionals() -> Dict[str, Any]:
+    """Exemple sintètic de campanya ESP-3F, només lectura."""
+    from . import esp3_ui as E3
+    return E3.funcionals()
+
+
 def esp3_laboratori() -> Dict[str, Any]:
     """LABORATORI prova L3/L4 (18-12): l'exemple autònom i provisional 64550e de neidet (resposta tub×E i
     passos amb canvis de signe). L'esquema que el fitxer declara viatja tal com és. Vegeu `esp3_ui.laboratori`."""

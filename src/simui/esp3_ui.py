@@ -319,3 +319,119 @@ def vista() -> Dict[str, Any]:
     cit, avis = citable(p, meta)
     return {"avaluacio": p, "meta": meta, "citables": cit, "avis": avis,
             "porta_a": porta_a(), "metode": metode()}
+
+FUNCIONALS_REL = "disseny/experiments/esp3f/resultats/f3/esp3f_demo_v1.json"
+
+
+def funcionals() -> Dict[str, Any]:
+    """La vista només consumeix la demostració generada per neudet."""
+    from math import isfinite
+
+    ruta = DES.neudet_root() / FUNCIONALS_REL
+    if not ruta.is_file():
+        raise Esp3Error(f"Falta {ruta}. Cal l'exemple sintètic de scripts/espectro/esp3f_f3.py a neudet.")
+    d = _carrega_json(ruta, "la demostració de funcionals")
+
+    def exigeix(ok, camp):
+        if not ok:
+            raise Esp3Error(f"{ruta}: camp absent o incorrecte ({camp})")
+
+    def nombre(x):
+        return type(x) in (int, float) and isfinite(x)
+
+    def vector(v, n):
+        return isinstance(v, list) and len(v) == n and all(nombre(x) for x in v)
+
+    try:
+        exigeix(d["schema_versio"] == "esp3f_demo_v1" and d["sintetic"] is True
+                and d["citable"] is False, "esquema sintètic")
+        exigeix(d["meta"]["git"]["neudet"]["commit"] and isinstance(d["nom"], str), "procedència")
+        dem = d["demanda"]
+        exigeix(dem["q"] == "total" and dem["font"] == "uniforme" and nombre(dem["I"])
+                and dem["I"] > 0 and dem["beta"] and all(nombre(b) for b in dem["beta"]), "demanda")
+        exigeix(len(d["controls"]) == 15 and {x["id"] for x in d["controls"]} ==
+                {"NIAT", *(f"S{i}" for i in range(1, 15))}, "controls")
+        for x in d["controls"]:
+            exigeix(x["estat"] in ("passa", "falla", "indeterminat") and isinstance(x["nom"], str), "control")
+        exigeix(isinstance(d["candidats"], list) and d["candidats"], "candidats")
+        for c in d["candidats"]:
+            n, m = len(c["energies_MeV"]), len(c["grups"])
+            exigeix(isinstance(c["id"], str) and isinstance(c["nom"], str) and m and n and
+                    vector(c["energies_MeV"], n) and len(c["particio"]) == n and
+                    set(c["particio"]) == {"ajust", "reserva"}, "candidat")
+            exigeix(len(c["R"]) == m and all(vector(r, n) for r in c["R"]), "R")
+            exigeix(isinstance(c["punts"], list) and c["punts"], "punts")
+            for p in c["punts"]:
+                exigeix(p["classe"] in ("E0", "E1", "E2", "E3") and p["mode"] in ("M", "P")
+                        and nombre(p["beta"]), "classe, mode o beta")
+                if p["estat"] == "ok":
+                    exigeix(vector(p["u"], m) and vector(p["resposta"], n) and
+                            type(p["pareto"]) is bool, "pesos, resposta o Pareto")
+                    exigeix(all(nombre(p[k]) and p[k] >= 0 for k in
+                                ("B_aj", "V_aj", "B_res", "V_res", "B_R_det", "sigma_R")), "avaluació")
+                else:
+                    exigeix(p["estat"] in ("inviable", "indeterminat") and isinstance(p["motiu"], str)
+                            and p["motiu"], "estat o motiu")
+    except (KeyError, TypeError, IndexError) as exc:
+        raise Esp3Error(f"{ruta}: exemple incomplet ({exc})") from exc
+    estudis = ruta.parents[1]
+    if (estudis / "f4").is_dir() or (estudis / "f5").is_dir():
+        d["estudis"] = _estudis_funcionals(estudis)
+    return d
+
+
+def _estudis_funcionals(base):
+    """Projecta registres existents, sense ajustar ni recalcular cap indicador."""
+    from hashlib import sha256
+    from math import isfinite
+
+    def obre(rel):
+        ruta = base / rel
+        resultats = _carrega_json(ruta.with_suffix(".json"), "l'estudi de funcionals")
+        fit = ruta.with_suffix(".congelat.json")
+        if not fit.is_file() or sha256(fit.read_bytes()).hexdigest() != resultats["sha256_congelat"]:
+            raise Esp3Error(f"El calibratge no coincideix amb {ruta}")
+        return resultats, _carrega_json(fit, "l'ajust congelat")
+
+    def mesura(x):
+        if type(x) not in (int, float) or not isfinite(x):
+            raise Esp3Error("Magnitud absent o no finita als estudis de funcionals")
+        return x
+
+    try:
+        g4 = []
+        for nom in ("cleanA", "gap15", "A4b", "B2", "B3", "C1"):
+            r, fix = obre("f4/" + nom)
+            if r["estat"] != "exploratori" or r["citable"] is not False:
+                raise Esp3Error("Canvi de contracte de la prova F.4")
+            if nom == "cleanA":
+                passos = r["bootstrap"]["passos"]
+                if any(p["estat"] not in ("passa", "no_passa", "exploratori", "indeterminat")
+                       for p in passos):
+                    raise Esp3Error("Estat desconegut al contrast de cleanA")
+            for classe in ("E0", "E1", "E2", "E3"):
+                resum = r["resum"][classe]
+                i = resum["mc"][0]
+                a, b = fix["ajustos"][i], r["resultats"][i]
+                if (a["parts"] != [0, 1] or a["plec"] is not None or a["mode"] != "M"
+                        or a["classe"] != classe or b["index"] != i or b["estat"] != "ok"
+                        or a["ajust"]["estat"] != "ok" or not resum["energia_completa"]):
+                    raise Esp3Error(f"Ajust o reserva incomplets a {nom} {classe}")
+                g4.append(dict(nom=nom, classe=classe, ajust=mesura(a["ajust"]["B"]),
+                               reserva=mesura(b["B"]), V=mesura(b["V"]),
+                               energia=mesura(resum["B_energia"]), brut=r["origen"]["meta"]["dirty_origen"],
+                               pesos=[mesura(x) for x in a["ajust"]["u"]],
+                               commit=r["meta"]["git"]["neudet"]["commit"]))
+        r, fix = obre("f5/f5")
+        if (r["motor"] != "B1g POM" or r["estat"] != "sensibilitat_descriptiva"
+                or r["congelat"] != fix):
+            raise Esp3Error("Cal el contrast espacial de funcionals amb calibratge B1g")
+        espai = []
+        for nom in ("SENS_mec", "SENS_font_diag_on", "SENS_font_diag_off", "SENS_font_dz"):
+            for classe in ("E0", "E1", "E2"):
+                m = r["casos"][nom]["classes"][classe]
+                espai.append(dict(nom=nom, classe=classe, B=mesura(m["B"]), V=mesura(m["V"]),
+                                  canvi=mesura(m["canvi_mitjana_relatiu"]), F=mesura(m["F"])))
+        return dict(g4=g4, passos=passos, espai=espai, commit=r["meta"]["git"]["neudet"]["commit"])
+    except (KeyError, TypeError, IndexError, AttributeError) as exc:
+        raise Esp3Error(f"Resultats de funcionals incomplets a {base} ({exc})") from exc

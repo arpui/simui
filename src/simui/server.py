@@ -129,6 +129,8 @@ class Handler(BaseHTTPRequestHandler):
             self._tracta(api.esp3_demanda, q.get("id", ""))
         elif path == "/api/esp3/recerca":                      # només lectura (GET): LABORATORI F2, recerca ESP3-RES/F/F2
             self._tracta(api.esp3_recerca)
+        elif path == "/api/esp3/funcionals":
+            self._tracta(api.esp3_funcionals)
         elif path == "/api/esp3/laboratori":                   # només lectura (GET): prova L3/L4, exemple 64550e
             self._tracta(api.esp3_laboratori)
         elif path == "/api/campanya/espectro":                 # només lectura (GET): ESPECTRO-UI, contracte §30

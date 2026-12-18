@@ -106,6 +106,7 @@ border-radius:4px;font-size:11.5px;line-height:1.4;overflow:auto;max-height:340p
 .tres svg.bloc,.tres svg.blocl{max-width:100%}
 @media (max-width:1100px){.dgrid,.cmp{grid-template-columns:1fr}}
 .cmp{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+#e-funcionals .cmp{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))} #e-funcionals .cmp>div{min-width:0} #e-funcionals .f-fila{flex-wrap:wrap}
 .tblwrap{overflow:auto;max-width:100%;margin:8px 0}
 table.tbl.tbl-cossos{min-width:1180px}   // §25: la taula de cossos té 8 columnes; sense mínim les cabries queden il·legibles (el marc ja fa scroll)
 table.tbl{border-collapse:collapse;font-size:12px;background:#fff}
@@ -589,6 +590,13 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
 <div id="e-err"></div>
 <main>
 <aside>
+  <div id="e-fun-info" hidden>
+    <h2>Font</h2>
+    <div class="hint">Campanya sintètica i estudis de transport de neudet. La selecció de demanda i finestra d’ESP-3 és independent d’aquesta vista.</div>
+    <h2>Com llegir el gràfic</h2>
+    <div class="hint">Cap a l’esquerra disminueix el biaix màxim B. Cap avall disminueix la variància V. Compara les dues magnituds a l’ajust i a la reserva.</div>
+  </div>
+  <div id="e-esp3-info">
   <h2>Font</h2>
   <div class="hint" id="e-font">llegint neudet…</div>
   <h2>Què és</h2>
@@ -605,6 +613,7 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
   <div class="hint">R per canal amb incerteses, G_físic vs G_fiable, la matriu E×E i el Pareto de qualitat/rendiment
     són contingut planejat de l'<code>esp3_v2</code> (PLA.md i <code>src/neudet/esp3/export.py</code>) que l'esquema
     provisional encara no exporta: les vistes ho diuen, no s'inventa cap valor.</div>
+  </div>
 </aside>
 <section class="out">
   <div id="e-avis"></div>
@@ -617,6 +626,7 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
     <button data-sub="validacio">Validació</button>
     <button data-sub="recerca">Recerca</button>
     <button data-sub="lab">Resposta · exemple</button>
+    <button data-sub="funcionals" aria-controls="e-funcionals">Funcionals</button>
   </div>
   <div class="panel" id="e-selbar" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:10px 0">
     <label>Demanda <select id="e-sel-demanda"></select></label>
@@ -639,6 +649,10 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
     <div id="e-recerca"></div></article>
   <article class="card" data-e-sub="lab" hidden><header><h3>Resposta · exemple 64550e</h3><span class="hint" id="e-lab-comte"></span></header>
     <div id="e-laboratori"></div></article>
+  <article class="card" data-e-sub="funcionals" hidden>
+    <header><h3>Funcionals · ESP-3F</h3><span class="hint">Només lectura</span></header>
+    <div id="e-funcionals" style="padding:4px 14px 14px"></div>
+  </article>
 </section>
 </main>
 </div>
@@ -822,6 +836,8 @@ function e3Validacio(v){
 let E3_SUB = 'metode', E3_V = null, E3_FI = null;
 function e3SubActiva(name){
   E3_SUB = name;
+  Q('#e-fun-info').hidden = name !== 'funcionals';
+  for(const id of ['#e-esp3-info','#e-avis','#e-selbar']) Q(id).hidden = name === 'funcionals';
   QA('#e-sub button').forEach(b => b.classList.toggle('on', b.dataset.sub === name));
   QA('#pg-esp3 .card[data-e-sub]').forEach(c => { c.hidden = c.dataset.eSub !== name; });
 }
@@ -951,7 +967,7 @@ async function e3Inicia(){
   Q('#e-val-comte').textContent = v.porta_a.dades ? `${(v.porta_a.dades.controls || []).length} controls` : 'porta A no llegible';
   Q('#e-validacio').innerHTML = e3Validacio(v);
   // ── LABORATORI F1: sub-pestanyes, selecció comuna i les vistes noves (Demanda, Diagnòstic) ──
-  QA('#e-sub button').forEach(b => b.onclick = () => { e3SubActiva(b.dataset.sub); if(b.dataset.sub === 'recerca') e3RecCarrega(); if(b.dataset.sub === 'lab') e3LabCarrega(); });
+  QA('#e-sub button').forEach(b => b.onclick = () => { e3SubActiva(b.dataset.sub); if(b.dataset.sub === 'recerca') e3RecCarrega(); if(b.dataset.sub === 'lab') e3LabCarrega(); if(b.dataset.sub === 'funcionals') e3FunCarrega(); });
   const a = v.avaluacio.avaluacio || {};
   const selF = Q('#e-sel-finestra');
   selF.innerHTML = (a.finestres || []).map(f =>
@@ -1151,6 +1167,142 @@ function e3LabPas(pas, canals){
       x => `<tr><td>${x.signe > 0 ? '+' : '−'}</td><td><b>${escD(String(x.estat))}</b></td><td>${e3K(x.Z2_rec)}</td></tr>`) +
     e3RecFold('phi i comptes dels dos signes (cru)', e3RecPre(pas.canvis));
   return h;
+}
+// ESP-3F. Vista de lectura independent de la demanda ESP-3. Només s'escalen coordenades SVG.
+const E3F_CLASSES = ['E0','E1','E2','E3'];
+const E3F_NOMS = ['Suma','Grups de canals','Pesos no negatius per tub','Signe lliure per tub'];
+const E3F_COLORS = ['#2b6b86','#9c3a2e','#2c6b4c','#72538f'];
+function e3FunPunt(p){
+  return p.mode === 'M' ? 'M · minimax' : 'Pβ · β = ' + e3K(p.beta);
+}
+function e3FunPareto(c, seleccionat){
+  const punts = c.punts.filter(p => p.mode === 'P' && p.estat === 'ok' &&
+    Number.isFinite(p.B_aj) && Number.isFinite(p.V_aj));
+  if(!punts.length) return '<div class="panel">Cap punt Pβ d’ajust disponible per dibuixar.</div>';
+  const xmax = Math.max(...punts.map(p => p.B_aj)), ymax = Math.max(...punts.map(p => p.V_aj));
+  const x = b => 88 + b / (xmax || 1) * 484, y = v => 210 - v / (ymax || 1) * 176;
+  const ticks = [0,.25,.5,.75,1];
+  const graella = ticks.map(t => {
+    const b = t*xmax, v = t*ymax;
+    return (t && !xmax ? '' : `<path d="M${x(b)} 34V210" stroke="var(--line)"/><text x="${x(b)}" y="229" text-anchor="middle">${e3K(b)}</text>`) +
+      (t && !ymax ? '' : `<path d="M88 ${y(v)}H572" stroke="var(--line)"/><text x="78" y="${y(v)+4}" text-anchor="end">${e3K(v)}</text>`);
+  }).join('');
+  const marques = punts.map(p => {
+    const i = E3F_CLASSES.indexOf(p.classe);
+    const forma = ['<circle r="4"/>','<rect x="-4" y="-4" width="8" height="8"/>','<path d="M0 -5L5 4H-5Z"/>','<path d="M0 -5L5 0L0 5L-5 0Z"/>'][i];
+    return `<g transform="translate(${x(p.B_aj)} ${y(p.V_aj)})" fill="${E3F_COLORS[i]}"><title>${escD(p.classe)} · β ${e3K(p.beta)} · B ${e3K(p.B_aj)} · V ${e3K(p.V_aj)}</title>` +
+      (p.pareto ? '<circle r="7" stroke="var(--ink)" fill="none"/>' : '') + forma + '</g>';
+  }).join('');
+  const focus = punts.includes(seleccionat) ? `<circle cx="${x(seleccionat.B_aj)}" cy="${y(seleccionat.V_aj)}" r="11" stroke="var(--ink)" stroke-width="2" stroke-dasharray="3 2" fill="none"/>` : '';
+  return '<div class="svgbox"><svg role="img" aria-label="Pareto de l’ajust per Pβ. Valors a la taula de punts." viewBox="0 0 612 258" style="width:100%;max-width:680px">' +
+    '<g fill="var(--muted)" font-size="12"><text x="8" y="15">V · Variància</text><text x="330" y="252" text-anchor="middle">B · Biaix màxim</text>' +
+    graella + '</g><path d="M88 34V210H572" stroke="var(--grid)" fill="none"/>' + marques + focus + '</svg></div>' +
+    '<div class="hint">' + E3F_CLASSES.map((k,i) => `<b style="color:${E3F_COLORS[i]}">${['●','■','▲','◆'][i]} ${k}</b>`).join(' · ') +
+    '　Anell continu = punt de la frontera d’ajust entre M i Pβ. Anell discontinu = punt Pβ seleccionat. Els punts poden coincidir.</div>';
+}
+function e3FunEstudis(d){
+  const pct = n => Number.isFinite(n) ? (100*n).toFixed(3).replace('.',',') + ' %' : E3_ND;
+  const taula = files => e3Taula(['Disseny','Classe','B ajust','B reserva','B energies retirades','V reserva'], files,
+    a => '<tr><th scope="row">'+escD(a.nom)+(a.brut?' *':'')+'</th><td>'+escD(a.classe)+'</td><td>'+pct(a.ajust)+
+    '</td><td><b>'+pct(a.reserva)+'</b></td><td>'+pct(a.energia)+'</td><td>'+e3K(a.V)+'</td></tr>');
+  const passos = d.passos.map(p => '<b>'+escD(p.candidata)+' vs '+escD(p.simple)+'</b> · '+escD(p.estat)+
+    ' · '+e3K(p.completes)+'/200 rèpliques completes'+
+    (p.L95 == null ? '' : ' · percentil 5 de la reducció de B = '+pct(p.L95)+' · raó de variàncies = '+e3K(p.ratio_V))).join('<br>');
+  return '<div class="panel warn"><b>Exploració amb respostes simulades · sense rànquing</b><br>Calibratge minimax congelat · 100 eV–5 MeV · 100.000 primaris de font.</div>'+
+    '<h3>G4 · Del calibratge a la reserva</h3><div class="hint">E0 suma · E1 grups · E2 pesos no negatius per tub · E3 signe lliure. B és el pitjor biaix i V és la variància relativa per a una font uniforme als nodes.</div>'+
+    taula(d.g4.filter(a=>a.nom==='cleanA'))+'<div class="panel">'+passos+'</div>'+
+    '<p class="hint">Ajust amb les parts 1 i 2 i reserva amb 3 i 4. La columna d’energies retirades resumeix quatre ajustos més, sense els nodes que es volen comprovar. * Les dades d’origen de D02 tenen canvis locals registrats.</p>'+
+    e3RecFold('Altres geometries · G4',taula(d.g4.filter(a=>a.nom!=='cleanA')))+
+    e3RecFold('Pesos de la prova principal · ordre dels tubs', e3Taula(['Disseny','Classe','Pesos'],d.g4,
+     a=>'<tr><th>'+escD(a.nom)+'</th><td>'+escD(a.classe)+'</td><td style="white-space:normal">'+a.pesos.map(e3K).join(' · ')+'</td></tr>'))+
+    '<h3>B1g · Desplaçament de la font a cleanA</h3><p class="hint">Pesos ajustats amb B1g a la posició nominal. Canvi relatiu de la resposta mitjana en desplaçar la font 1 cm. Llavor compartida entre posicions, correlació desconeguda.</p>'+
+    e3Taula(['Posició','Classe','Planor F','B','Canvi mitjà','V'],d.espai,
+      a=>'<tr><th scope="row">'+escD(a.nom)+'</th><td>'+escD(a.classe)+'</td><td>'+e3K(a.F)+'</td><td>'+pct(a.B)+'</td><td>'+pct(a.canvi)+'</td><td>'+e3K(a.V)+'</td></tr>')+
+    '<div class="hint">neudet · F.4 '+escD(d.g4[0].commit)+' · F.5 '+escD(d.commit)+'</div>';
+}
+function e3Funcionals(v, candidat=0, punt=0){
+  if(v.schema_versio !== 'esp3f_demo_v1' || v.sintetic !== true || v.citable !== false)
+    throw new Error('S’esperava l’exemple sintètic esp3f_demo_v1 de neudet.');
+  const c = v.candidats[candidat], p = c.punts[punt], d = v.demanda;
+  const opt = (i,sel,nom) => `<option value="${i}"${sel ? ' selected' : ''}>${nom}</option>`;
+  const candidats = v.candidats.map((a,i) => opt(i,i===candidat,escD(a.nom))).join('');
+  const classes = E3F_CLASSES.map((cl,i) => c.punts.some(a => a.classe === cl) ?
+    opt(i,cl===p.classe,cl + ' · ' + E3F_NOMS[i]) : '').join('');
+  const punts = c.punts.map((a,i) => a.classe === p.classe ?
+    opt(i,i===punt,e3FunPunt(a) + (a.estat === 'ok' ? '' : ' · ' + escD(a.estat))) : '').join('');
+  let h = `<div class="panel warn"><b>Exemple sintètic · no citable</b> · ${escD(v.nom)}<br>` +
+    `Estimació del total de neutrons amb pesos calibrats. I = ${e3K(d.I)} · q = ${e3K(d.q)} · font ${escD(d.font)}.</div>` +
+    `<div class="f-fila"><label style="min-width:0">Candidat<select id="e-fun-cand">${candidats}</select></label>` +
+    `<label style="min-width:0">Classe<select id="e-fun-classe">${classes}</select></label><label style="min-width:0">Estimador<select id="e-fun-punt">${punts}</select></label></div>` +
+    '<div class="hint">M minimitza el biaix màxim. Pβ minimitza la variància amb el límit de biaix β. Els pesos de l’ajust es mantenen a la reserva.</div>';
+  h += '<h4>Pareto B–V · ajust de Pβ</h4><div class="cmp"><div>' + e3FunPareto(c,p) + '</div><div>' +
+    `<div role="status"><b>${escD(c.nom)} · ${escD(p.classe)} · ${e3FunPunt(p)}</b> · ${escD(p.estat)}</div>`;
+  if(p.estat === 'ok'){
+    h += e3Taula(['Mostra','B','V'],[['Ajust',p.B_aj,p.V_aj],['Reserva',p.B_res,p.V_res]],
+      a => `<tr><th scope="row">${a[0]}</th><td>${e3K(a[1])}</td><td>${e3K(a[2])}</td></tr>`) +
+      `<div class="panel">Sensibilitat a R · diagnòstic a la reserva<br>Cota determinista B<sub>R</sub> = ${e3K(p.B_R_det)}<br>Desviació σ<sub>R</sub> = ${e3K(p.sigma_R)}</div>` +
+      '<div class="hint">La reserva serveix per comprovar si el resultat es manté amb altres energies. La frontera es calcula amb l’ajust.</div>';
+  } else h += `<div class="panel warn">${escD(p.motiu || 'Sense pesos disponibles.')}</div>`;
+  h += '</div></div>' + e3RecFold('Taula de punts de totes les classes',
+    e3Taula(['Classe','Estimador','Estat','B ajust','V ajust','Pareto ajust','B reserva','V reserva'],c.punts,
+      a => `<tr><th scope="row">${escD(a.classe)}</th><td>${e3FunPunt(a)}</td><td>${escD(a.estat)}</td>` +
+      `<td>${e3K(a.B_aj)}</td><td>${e3K(a.V_aj)}</td><td>${e3Bool(a.pareto)}</td><td>${e3K(a.B_res)}</td><td>${e3K(a.V_res)}</td></tr>`));
+  if(p.estat === 'ok'){
+    h += '<div class="cmp"><div><h4>Pesos calibrats</h4>' +
+      e3Taula(['Canal','Grup','Pes u'],p.u.map((u,i) => [i+1,c.grups[i],u]),
+        a => `<tr><th scope="row">${a[0]}</th><td>${e3K(a[1])}</td><td>${e3K(a[2])}</td></tr>`) +
+      '</div><div><h4>Resposta per energia · ideal 1</h4>' +
+      e3Taula(['E (MeV)','Mostra','Resposta'],c.energies_MeV.map((e,i) => [e,c.particio[i],p.resposta[i]]),
+        a => `<tr><th scope="row">${e3K(a[0])}</th><td><span class="tag ${a[1] === 'reserva' ? 't-in' : 't-nt'}">${escD(a[1])}</span></td><td>${e3K(a[2])}</td></tr>`) +
+      '</div></div>';
+  }
+  h += e3RecFold('R per canal i energia · comptes per primari',
+    e3Taula(['Canal',...c.energies_MeV.map(e => fmtNum(e)+' MeV')],c.R.map((r,i) => [i+1,r]),
+      a => `<tr><th scope="row">${a[0]}</th>${a[1].map(x => `<td>${e3K(x)}</td>`).join('')}</tr>`));
+  h += '<h4>Controls sintètics F.3</h4><div class="hint">Comproven el mètode. No validen cap detector.</div>' +
+    e3Taula(['ID','Control','Estat'],v.controls, a => `<tr><th scope="row">${escD(a.id)}</th><td style="white-space:normal">${escD(a.nom)}</td>` +
+      `<td><span class="tag ${a.estat === 'passa' ? 't-ok' : a.estat === 'falla' ? 't-no' : 't-wa'}">${escD(a.estat)}</span></td></tr>`);
+  return h + e3RecFold('Procedència · esp3f_demo_v1',e3RecPre({meta:v.meta, candidat:c.id, ajust_sha256:c.ajust_sha256, residu_sintetic:d.residu_sintetic}));
+}
+let E3_FUN = null;
+async function e3FunCarrega(){
+  const div = Q('#e-funcionals');
+  if(E3_FUN) return;
+  E3_FUN = true;
+  div.innerHTML = '<div role="status">Llegint els funcionals de neudet…</div>';
+  try {
+    const v = await api('/api/esp3/funcionals');
+    div.innerHTML = (v.estudis ? '<div class="tabs"><button class="on" id="e-fun-demo">Campanya sintètica</button><button id="e-fun-real">Estudis G4 i B1g</button></div>' : '') +
+      '<div id="e-fun-view">'+e3Funcionals(v)+'</div>';
+    const vista = Q('#e-fun-view');
+    if(v.estudis){
+      const demo=Q('#e-fun-demo'), real=Q('#e-fun-real');
+      real.onclick=()=>{ vista.innerHTML=e3FunEstudis(v.estudis); demo.classList.remove('on'); real.classList.add('on'); };
+      demo.onclick=()=>{ vista.innerHTML=e3Funcionals(v); div.dataset.candidat='0'; real.classList.remove('on'); demo.classList.add('on'); };
+    }
+
+    div.onchange = event => {
+      const i = Number(Q('#e-fun-cand').value), c = v.candidats[i];
+      const classe = E3F_CLASSES[Number(Q('#e-fun-classe').value)];
+      let j = Number(Q('#e-fun-punt').value);
+      if(event.target.id !== 'e-fun-punt'){
+        const punt = v.candidats[Number(div.dataset.candidat || 0)].punts[j];
+        j = c.punts.findIndex(a => a.classe === classe && a.mode === punt.mode && (a.mode === 'M' || a.beta === punt.beta));
+        if(j < 0) j = c.punts.findIndex(a => a.classe === classe);
+        if(j < 0) j = 0;
+      }
+      const focus = event.target.id;
+      const oberts = Array.from(div.querySelectorAll('details'), d => d.open);
+      vista.innerHTML = e3Funcionals(v,i,j);
+      div.dataset.candidat = String(i);
+      div.querySelectorAll('details').forEach((d,k) => { d.open = oberts[k]; });
+      Q('#' + focus).focus({preventScroll:true});
+    };
+  } catch(e) {
+    E3_FUN = null;
+    div.innerHTML = `<div class="panel bad" role="alert">${escD(e.message)}</div><button class="ghost">Torna-ho a provar</button>`;
+    div.querySelector('button').onclick = e3FunCarrega;
+  }
 }
 // ESP3-UI-END
 </script>
