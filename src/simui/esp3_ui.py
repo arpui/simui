@@ -324,7 +324,7 @@ FUNCIONALS_REL = "disseny/experiments/esp3f/resultats/f3/esp3f_demo_v1.json"
 
 
 def funcionals() -> Dict[str, Any]:
-    """La vista només consumeix la demostració generada per neudet."""
+    """La demostració exploratòria de neudet, d'esquema provisional (no és un contracte nou); només lectura."""
     from math import isfinite
 
     ruta = DES.neudet_root() / FUNCIONALS_REL
@@ -349,8 +349,9 @@ def funcionals() -> Dict[str, Any]:
         dem = d["demanda"]
         exigeix(dem["q"] == "total" and dem["font"] == "uniforme" and nombre(dem["I"])
                 and dem["I"] > 0 and dem["beta"] and all(nombre(b) for b in dem["beta"]), "demanda")
-        exigeix(len(d["controls"]) == 15 and {x["id"] for x in d["controls"]} ==
-                {"NIAT", *(f"S{i}" for i in range(1, 15))}, "controls")
+        exigeix(isinstance(d["controls"], list) and d["controls"], "controls")
+        ids = [x["id"] for x in d["controls"]]
+        exigeix(len(set(ids)) == len(ids), "controls: ids repetits")
         for x in d["controls"]:
             exigeix(x["estat"] in ("passa", "falla", "indeterminat") and isinstance(x["nom"], str), "control")
         exigeix(isinstance(d["candidats"], list) and d["candidats"], "candidats")
