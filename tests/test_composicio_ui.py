@@ -147,7 +147,10 @@ def test_el_schema_de_composicio_es_el_de_neudet():
     assert s["avis"] == c.AVIS
     assert s["max_combinacions_defecte"] == 50_000_000
     assert set(s["obligades"]) == {"de", "anells_cd", "filtre_cm", "objectius", "candidats"}
-    assert set(s["opcionals"]) == set(c.CLAUS_OPCIONALS) == {"k", "max_combinacions", "de_motor", "k_per_base", "objectius_F5"}   # neudet D01 (a1387567): les dues darreres encara no s'editen aquí
+    # neidet D01 (a1387567) + 3987de03 (`max_bandes`, D02) + 402bc566 (`combinacions`, D03): les quatre
+    # darreres la UI les rep de neidet pero encara no te camp per editar-les.
+    assert set(s["opcionals"]) == set(c.CLAUS_OPCIONALS) == {"k", "max_combinacions", "de_motor",
+                                                            "k_per_base", "objectius_F5", "max_bandes", "combinacions"}
     eps = sorted(n for n, (t, _) in O.PAPER.items() if t == "av")
     F = sorted(n for n, (t, _) in O.PAPER.items() if t == "F")
     assert sorted(s["metriques_eps"]) == eps and sorted(s["metriques_F"]) == F

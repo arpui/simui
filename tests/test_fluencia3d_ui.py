@@ -1,4 +1,4 @@
-"""FLUENCIA-3D (§37 del contracte de neudet `simphy_ui.md`, v1.44–v1.47): la UI pinta la fluència 3D del
+"""FLUENCIA-3D (§37 del contracte de neudet `simphy_ui.md`, v1.44–v1.48): la UI pinta la fluència 3D del
 candidat sense calcular res.
 
 Els tests bessó miren dues coses que es poden trencar en silenci:
@@ -182,7 +182,11 @@ def test_amb_npz_l_endpoint_porta_el_veredicte_i_els_bytes(malla):
         j = json.loads(cos)
         assert j["dades"] is True and j["motor"] == "openmc"
         assert j["mida"] == (malla / "fluencia_3d.npz").stat().st_size
-        assert j["regla"] == "neudet.provenance.is_clean"
+        # §37f v1.48 (neidet d8b71e43, ordre del coordinador 10-12): la netedat la jutja QUI ESCRIU
+        # l'artefacte, i la malla la escriu el backend OpenMC de simphy, així que la jutja `avalua`
+        # (simphy 5bd61fb, `results_tub.REGLA_MALLA`). Abans del v1.48 era `neudet.provenance.is_clean`.
+        # La UI no en té cap còpia: compara amb la constant de simphy perquè el passadís sigui literal.
+        assert j["regla"] == RES.REGLA_MALLA and j["regla"].endswith("avalua")
         assert isinstance(j["citable"], bool) and isinstance(j["motius"], list)
         st2, cos2 = _get(f"{url}/api/campanya/fluencia_3d?id={CAMP}&hash={HASH}&dades=1")
         assert st2 == 200 and cos2 == (malla / "fluencia_3d.npz").read_bytes()

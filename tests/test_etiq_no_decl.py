@@ -190,15 +190,15 @@ def test_besso_a_totes_les_campanyes_amb_manifest_repartim_igual():
     `lnd_252285_E12CM_base_fin`, `lnd_252285_E12CM_base_np`, `lnd_252285_E12CM_ft1off_np`, `lnd_252285_E12CM_ft1tab_fin`,
     `lnd_252285_E12CM_ft1tab_np`), i els 2 de E12 (`cf2d5a73`/`647cfe7b`, 28-11): `mb10a_01`, `mb_01_10`), el nostre
     provisional diu el mateix flux i el mateix cens que ells — la divergència
-    que havíem escrit a `mb10b_anells` és TANCADA: el van regenerar a `821a06b6` (assert dins del bucle). El cens no és buit a 13 (mesurat 24-11; eren 12
+    que havíem escrit a `mb10b_anells` és TANCADA: el van regenerar a `821a06b6` (assert dins del bucle). El cens no és buit a 26
+    (mesurat el 20-12 a `d8b71e43`; les 13 del 24-11 segueixen ahí, més 13 `mbg_*` del 6 al 15-12); abans, 13 (mesurat 24-11; eren 12
     el 23-11: hi va entrar `c02_cd_2grups` amb `94909d5e` pel seu `S3_ind`;
     `mb10b_motors_sensecd` s'hi ha afegit amb MAN-FORAT `6d06c41b`, que amb el criteri nou compta els directoris
     només-amotors com a execució i hi deixa `S1_interromput_2026-11-20`; abans, `mb10b_cd` s'hi havia afegit amb
     l'endreç `821a06b6`, que hi deixa `S1_prova10k`; eren 10 tornat a mesurar 2026-11-14 a les
     16:15: `cert_lnd_252285_E12_fin` s'hi havia afegit amb la represa PARET-Q2, que ha creat `S0_pq2_p2_amb`/`_sense`
-    com a etapa declarada i hi ha deixat les dues variants `_l125k`); de les 13, la UI en llista 5 —`dir_de` mira
-    `disseny/campanyes` i prou (`c02_cd_2grups`, `c04_draft`, `c0_2anells`, `mb10b_cd`, `mb10b_motors_sensecd`), i les altres vuit són a `disseny/certificacio`
-    i a `disseny/experiments`.
+    com a etapa declarada i hi ha deixat les dues variants `_l125k`); de les 26, la UI en llista 18 —`dir_de` mira
+    `disseny/campanyes` i prou—, i les altres vuit són a `disseny/certificacio` i a `disseny/experiments`.
     Que la UI les llisti és una altra fila, no aquesta. Llista congelada = dada viscuda: si neudet corre,
     aquesta xifra es mou i el test ho diu; el que no es mou és que les dues parts coincideixen cama a cama."""
     nd = _neudet()
@@ -230,21 +230,39 @@ def test_besso_a_totes_les_campanyes_amb_manifest_repartim_igual():
             # l'esborrany no declara etapes), no de la UI. Es fixa; si el manifest en porta, cau a la igualtat.
             nprov, nman = [e["nom"] for e in prov["etapes"]], [e["nom"] for e in man["etapes"]]
             assert (nman == [] and nprov == ["S1"]) or nprov == nman, d
+        elif d.name == "mbg_D02_camins_nous":
+            # Divergència de 15-12 (neudet `eb2d7b80`, SENS-CLEANA): el yaml declara quatre etapes de sensibilitat
+            # (`SENS_font_diag_off`, `SENS_font_diag_on`, `SENS_font_dz`, `SENS_mec`) que el `campanya_ui.json`
+            # (darrera escriptura: `66687748`) encara no porta. El provisional, que llegeix el yaml, les veu. És de
+            # neudet (el manifest va darrere del yaml), no de la UI: mateixa classe que `mb10a_01`. Es fixa; quan
+            # neudet regeneri el manifest, cau a la igualtat.
+            nprov, nman = [e["nom"] for e in prov["etapes"]], [e["nom"] for e in man["etapes"]]
+            sens = {"SENS_font_diag_off", "SENS_font_diag_on", "SENS_font_dz", "SENS_mec"}
+            assert (nman == ["S1", "S1_g4"] and [n for n in nprov if n not in sens] == nman) or nprov == nman, d
         else:
             assert [e["nom"] for e in prov["etapes"]] == [e["nom"] for e in man["etapes"]], d
         assert [c["nom"] for c in prov[CENS]] == [c["nom"] for c in (man.get(CENS) or [])], d
         assert all(c["anterior"] is None for c in prov[CENS]), d
         if man.get(CENS):
             amb_cens.append(man["id"])
+    # Mesurat el 20-12 a neidet `d8b71e43`: les 13 d'abans (24-11) totes hi són, més 13 campanyes `mbg_*`
+    # del 6 al 15-12. Les 5 que llista la UI n'han passat a 18: `dir_de` mira `disseny/campanyes` i totes
+    # les `mbg_*` hi viuen.
     assert sorted(amb_cens) == [
         "c02_cd_2grups", "c04_draft", "c0_2anells",
         "cert_lnd_252248", "cert_lnd_252250", "cert_lnd_252285_E",
         "cert_lnd_252285_E12_fin", "cert_lnd_252285_E12_sol_fin",
-        "cert_lnd_2523_E12_sol_fin", "cert_rs_p4_1624_213", "mb10b_cd", "mb10b_motors_sensecd", "x06_banc_pe_lnd252285",
+        "cert_lnd_2523_E12_sol_fin", "cert_rs_p4_1624_213", "mb10b_cd", "mb10b_motors_sensecd",
+        "mbg_A01", "mbg_B1g_3d9f30_58x50", "mbg_B1g_3d9f30_58x53", "mbg_B1g_A10Cd_amb", "mbg_B1g_A10Cd_sense",
+        "mbg_B2g_A11_g1", "mbg_B2g_TOP10_269f53", "mbg_D02_camins_nous", "mbg_P01_B05", "mbg_P01_B10",
+        "mbg_P01_B20", "mbg_fase_1p10_a2_darrere_y", "mbg_fase_1p10_a2_flanc_y", "x06_banc_pe_lnd252285",
     ], f"el cens ha canviat d'abast: {sorted(amb_cens)}. Cal reexplicar la fila: les que la UI llista tenen un significat nou."
     assert sorted(i for i in amb_cens if _la_llista_la_ui(i)) == \
-        ["c02_cd_2grups", "c04_draft", "c0_2anells", "mb10b_cd", "mb10b_motors_sensecd"], \
-        "la llista de la UI ha canviat; el que diu aquest test de les 13 és el que cal reescriure"
+        ["c02_cd_2grups", "c04_draft", "c0_2anells", "mb10b_cd", "mb10b_motors_sensecd", "mbg_A01",
+         "mbg_B1g_3d9f30_58x50", "mbg_B1g_3d9f30_58x53", "mbg_B1g_A10Cd_amb", "mbg_B1g_A10Cd_sense",
+         "mbg_B2g_A11_g1", "mbg_B2g_TOP10_269f53", "mbg_D02_camins_nous", "mbg_P01_B05", "mbg_P01_B10",
+         "mbg_P01_B20", "mbg_fase_1p10_a2_darrere_y", "mbg_fase_1p10_a2_flanc_y"], \
+        "la llista de la UI ha canviat; el que diu aquest test de les 26 és el que cal reescriure"
 
 
 def test_a_c04_draft_el_que_ha_corregut_és_al_cens_i_no_al_flux(c04):
@@ -274,8 +292,9 @@ CLAUS_ETAPA = {"nom", "motor", "etapa_pla", "pla", "resposta", "candidats_csv", 
 
 
 def test_el_cens_porta_el_mateix_joc_de_claus_que_el_flux():
-    """Divergència tancada: el cens ja no és minimal. Sobre els 61 manifests reals (els 30 de `06de072` —entre ells `mb10a_01`
-    i `mb_01_10`, que abans es comptaven a part— i els 31 posteriors, llistats a `DESPRES_DE_06DE072`), cada entrada de cens porta
+    """Divergència tancada: el cens ja no és minimal. Sobre els 162 manifests reals mesurats el 20-12 a neidet
+    `d8b71e43` (els 30 de `06de072` —entre ells `mb10a_01` i `mb_01_10`, que abans es comptaven a part—, els 31
+    posteriors de `DESPRES_DE_06DE072` i els 101 del 3-12 al 20-12 de `DESPRES_DE_MB10A_D01`), cada entrada de cens porta
     el joc de 23 claus d'una entrada de flux (16 + les 4 additives de MAN-FORAT `6d06c41b` + les 3 de N5 `ab1e47cf`)
     — com a molt una de més, `motiu_aturada` (additiva, decret `7585843`) — i `anterior: null` sempre.
     Neudet se'n fixa el mateix a `test_v127_no_decl.py:46-51`."""
@@ -299,10 +318,86 @@ def test_el_cens_porta_el_mateix_joc_de_claus_que_el_flux():
         "mb10a_C03": "3e324866 (3-12, C03/C03d)", "mb10a_C03d": "3e324866",
         "mb10a_D01": "7ac21736 (D01, 3-12)",
     }
+    # Els 101 manifests que neidet ha afegit entre el 3-12 i el 20-12 (mesurat el 20-12 a `d8b71e43`, amb
+    # `git log --diff-filter=A -- disseny/**/campanya_ui.json`): mateixa regla, cada un amb la seva comissió.
+    DESPRES_DE_MB10A_D01 = {
+        # 12-03 (3 campanyes: 3987de03 · 402bc566 · da76751c)
+            "mb10a_D02": "3987de03",
+            "mb10a_D03": "402bc566",
+            "mb10a_G01": "da76751c",
+        # 12-04 (1 campanya: 5d67b77d)
+            "mb10a_D04": "5d67b77d",
+        # 12-06 (1 campanya: e591a7c0)
+            "mbg_A01": "e591a7c0",
+        # 12-07 (1 campanya: bff06581)
+            "mbg_A02": "bff06581",
+        # 12-08 (2 campanyes: 61ae1019)
+            "lnd_252285_REG_v11base_np": "61ae1019", "lnd_252285_REG_v11clean_np": "61ae1019",
+        # 12-09 (2 campanyes: 39dbedfc)
+            "mbg_P02_font": "39dbedfc", "mbg_P02_intermedi": "39dbedfc",
+        # 12-10 (5 campanyes: 645d8682 · 6f192d91)
+            "mbg_P03_ampla": "645d8682", "mbg_P03_control": "645d8682", "mbg_P03_repartida": "645d8682",
+            "mbg_P04_ampla": "6f192d91", "mbg_P04_control": "6f192d91",
+        # 12-11 (4 campanyes: 653caa04 · 954ce306 · ac324306 · bf6f1660)
+            "mbg_A05_veins_af2": "653caa04",
+            "mbg_A06_angle": "954ce306",
+            "mbg_A07_tpe1_x": "ac324306",
+            "mbg_A04_tpe2": "bf6f1660",
+        # 12-12 (18 campanyes: 12bd7281 · 3a4476df · 467f1c94 · 5d0e465b · 906e7540 · a72f20b5 · a973c054 · f6a4dd85)
+            "mbg_A08_repara_A02": "12bd7281",
+            "mbg_A09_control": "3a4476df", "mbg_A09_reforc_y": "3a4476df", "mbg_A09_retall_x": "3a4476df",
+            "mbg_A11_tpe2": "467f1c94",
+            "mbg_A10_cd_x": "5d0e465b",
+            "CD-BONY": "906e7540",
+            "mbg_A10_caixa_tpe2": "a72f20b5",
+            "caixa_var_t12_y35": "a973c054", "caixa_var_t12_y40": "a973c054", "caixa_var_t12_y45": "a973c054",
+            "caixa_var_t4_y35": "a973c054", "caixa_var_t4_y40": "a973c054", "caixa_var_t4_y45": "a973c054",
+            "caixa_var_t8_y35": "a973c054", "caixa_var_t8_y40": "a973c054", "caixa_var_t8_y45": "a973c054",
+            "mbg_A10_ajust_x": "f6a4dd85",
+        # 12-13 (7 campanyes: 0dcc647d · 6ce4f937 · 7c8427d8 · 96d0cfa0 · d1ed3165 · e4d1e5da · f5df30f3)
+            "mbg_A11_caixa_y43_t4": "0dcc647d",
+            "mbg_A11_confirmacio": "6ce4f937",
+            "mbg_A11_lacl3_B1_pmt_peh": "7c8427d8",
+            "mbg_A11_caixa_y45_t8": "96d0cfa0",
+            "mbg_A11_caixa_y45_t4": "d1ed3165",
+            "mbg_A11_b_g4": "e4d1e5da",
+            "mbg_A11_lacl3_B1_pmt_lliure": "f5df30f3",
+        # 12-14 (18 campanyes: 0290b652 · 15fc5940 · 177e8eb6 · 2f4e7ba2 · 65254d82 · 8698ae35 · 8816acd8 · 9e10b140 · aadd71e4)
+            "mbg_D01_diagonals_r4": "0290b652", "mbg_D01_diagonals_r4_54x46": "0290b652",
+            "mbg_caixa_3d9f_x46_y42_r3": "15fc5940", "mbg_caixa_3d9f_x48_y42_r3": "15fc5940", "mbg_caixa_3d9f_x50_y42_r2": "15fc5940",
+            "mbg_caixa_3d9f_x45_y42_r3": "177e8eb6", "mbg_caixa_3d9f_x48_y42_r2": "177e8eb6",
+            "mbg_caixa_3d9f_x45_y42_r4": "2f4e7ba2", "mbg_caixa_3d9f_x50_y42_r3": "2f4e7ba2",
+            "mbg_A11_3d9f30_49x46_lacl3_g4": "65254d82",
+            "mbg_caixa_3d9f_x46_y42_r2": "8698ae35",
+            "mbg_caixa_3d9f_x45_y42_r2": "8816acd8", "mbg_caixa_3d9f_x46_y42_r4": "8816acd8", "mbg_caixa_3d9f_x48_y42_r4": "8816acd8",
+            "mbg_fase_1p10": "8816acd8",
+            "mbg_D01_diagonals": "9e10b140",
+            "mbg_fase_1p10_a2_darrere_y": "aadd71e4", "mbg_fase_1p10_a2_flanc_y": "aadd71e4",
+        # 12-15 (38 campanyes: 0f36d919 · 9ac10fcf · d75b01e9)
+            "mbg_3d9f_cd_c1_x": "0f36d919", "mbg_3d9f_cd_c2_intermedis": "0f36d919", "mbg_P01_B05": "0f36d919",
+            "mbg_P01_B10": "0f36d919", "mbg_P01_B20": "0f36d919",
+            "mbg_B1g_3d9f30_58x50": "9ac10fcf", "mbg_B1g_3d9f30_58x53": "9ac10fcf", "mbg_B1g_A06_9586_amb": "9ac10fcf",
+            "mbg_B1g_A06_9586_sense": "9ac10fcf", "mbg_B1g_A10Cd_amb": "9ac10fcf", "mbg_B1g_A10Cd_sense": "9ac10fcf",
+            "mbg_B1g_A10_amb": "9ac10fcf", "mbg_B1g_A10_sense": "9ac10fcf", "mbg_B1g_A11B_5851_amb": "9ac10fcf",
+            "mbg_B1g_A11B_5851_sense": "9ac10fcf", "mbg_B1g_A11B_5853_amb": "9ac10fcf", "mbg_B1g_A11B_5853_sense": "9ac10fcf",
+            "mbg_B1g_P04ctrl_amb": "9ac10fcf", "mbg_B1g_P04ctrl_sense": "9ac10fcf", "mbg_B1g_t4y45_amb": "9ac10fcf",
+            "mbg_B1g_t4y45_sense": "9ac10fcf", "mbg_B1g_t8y45_amb": "9ac10fcf", "mbg_B1g_t8y45_sense": "9ac10fcf",
+            "mbg_B2g_A04_g1": "9ac10fcf", "mbg_B2g_A04_g2": "9ac10fcf", "mbg_B2g_A05_g1": "9ac10fcf",
+            "mbg_B2g_A10_g1": "9ac10fcf", "mbg_B2g_A11_g1": "9ac10fcf", "mbg_B2g_CAIXAVAR_cv_t12_y35": "9ac10fcf",
+            "mbg_B2g_CAIXAVAR_cv_t12_y40": "9ac10fcf", "mbg_B2g_CAIXAVAR_cv_t12_y45": "9ac10fcf", "mbg_B2g_CAIXAVAR_cv_t4_y40": "9ac10fcf",
+            "mbg_B2g_CAIXAVAR_cv_t4_y45": "9ac10fcf", "mbg_B2g_CAIXAVAR_cv_t8_y35": "9ac10fcf", "mbg_B2g_CAIXAVAR_cv_t8_y40": "9ac10fcf",
+            "mbg_B2g_TOP10_269f53": "9ac10fcf", "mbg_B2g_TOP10_2993bc": "9ac10fcf",
+            "mbg_D02_camins_nous": "d75b01e9",
+        # 12-20 (1 campanya: dea65905)
+            "c_ref": "dea65905",
+    }
+    conesgut = set(DESPRES_DE_06DE072) | set(DESPRES_DE_MB10A_D01)
     noms = {d.name for d in ds}
     assert set(DESPRES_DE_06DE072) <= noms and len(DESPRES_DE_06DE072) == 31, set(DESPRES_DE_06DE072) - noms
-    assert len(ds) == 61, f"són {len(ds)} manifests, no 61 (30 de `06de072` + els 31 de DESPRES_DE_06DE072): " \
-                          f"({len(noms - set(DESPRES_DE_06DE072))} fora de la llista); si n'hi ha de nous, afegeix-los a DESPRES_DE_06DE072 amb la seva comissió"
+    assert set(DESPRES_DE_MB10A_D01) <= noms and len(DESPRES_DE_MB10A_D01) == 101, set(DESPRES_DE_MB10A_D01) - noms
+    assert len(ds) == 162, f"són {len(ds)} manifests, no 162 (30 de `06de072` + 31 de DESPRES_DE_06DE072 + " \
+                           f"101 de DESPRES_DE_MB10A_D01): ({len(noms - conesgut)} fora de la llista); si n'hi ha " \
+                           f"de nous, afegeix-los amb la seva comissió a la llista que els toqui"
     n_cens = 0
     for d in ds:
         man = json.loads((d / "campanya_ui.json").read_text(encoding="utf-8"))

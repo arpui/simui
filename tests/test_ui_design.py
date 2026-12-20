@@ -356,8 +356,15 @@ def test_results_amb_energia_pinta_el_xy_per_eps(url):
 
 
 def test_results_hash_sense_etapes_es_buit_i_no_es_error(url):
+    """Un hash que no hi és no és un error: `entries: []`.
+
+    El hash s'ha de triar que NO surti com a subcadena: `RES.for_design` busca el hash dins del text
+    sencer de cada `resultats_tub.json`, i `000000000000` (l'antic literal d'aquest test) hi apareix
+    de veritat a `CD-BONY/etapes/B0/resultats_tub.json` —dins de `z: 19.220000000000002`— i a
+    `CD-BONY/etapes/C1_g4`. Un hash hexadecimal no col·litona amb cap repr de float.
+    """
     _neudet_o_skip()
-    status, body = _json(_get(url, "/api/results?hash=000000000000&energia=1"))
+    status, body = _json(_get(url, "/api/results?hash=deadbeefcafe&energia=1"))
     assert status == 200 and body["entries"] == [] and body["vista"] is None
 
 

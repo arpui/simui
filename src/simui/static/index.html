@@ -1543,14 +1543,14 @@ function e3CrefResposta(){
       return `<tr><td><b>${escD(r.dir)}</b></td><td><code>${escD(x.id_R)}</code></td><td>${escD(x.geometria_id)}</td>` +
       `<td>${e3K(x.n_tubs)}</td><td>${e3K(x.nE)}</td><td>${escD(n.unitat || '?')}</td><td>${escD(n.motor || '?')}</td>` +
       `<td>${e3Bool(r.comptes)}</td>` +
-      `<td>${r.npz ? `<code>${escD(r.npz_rel)}</code>` : '<b>no al repo</b> <span class="hint">(neudet exclou R.npz de Git)</span>'}</td></tr>`; }));
+      `<td>${r.npz ? `<code>${escD(r.npz_rel)}</code>` : '<b>no al repo</b>'}</td></tr>`; }));
   const sens = (R.respostes || []).filter(r => !r.npz);
   if(sens.length)
-    out.push(`<div class="panel warn"><b>Les corbes no viatgen amb el repo.</b> ${sens.length} exportació(ns) no tenen
-      <code>R.npz</code>: només hi ha la fitxa (identitat, tubs, normalització i origen). On són: al worktree de
-      producció de neudet, sota <code>${escD((E3_CREF.rel || '') + 'resultats/&lt;directori&gt;/R.npz')}</code>;
-      ja s'hi ha demanat que es preservin i es publiquin. Sense elles, cap corba R(E) ni heatmap tub×energia es pot
-      pintar aquí, i no se'n inventa cap a partir de <code>origen.comptes_per_tub</code>.</div>`);
+    out.push(`<div class="panel warn"><b>Hi ha ${sens.length} exportació(ns) sense <code>R.npz</code> al repo.</b>
+      De n'hi ha només la fitxa (identitat, tubs, normalització i origen). El fitxer que falta és
+      <code>${escD((E3_CREF.rel || '') + 'resultats/&lt;directori&gt;/R.npz')}</code>, el que escriu
+      <code>neudet.esp3.resposta</code>. Sense ell, cap corba R(E) ni heatmap tub×energia es pot pintar aquí, i no
+      se'n inventa cap a partir de <code>origen.comptes_per_tub</code>.</div>`);
   for(const x of (R.respostes || [])){
     const g = (((x.meta || {}).git || {}).neudet) || {};
     out.push(e3RecFold(`${escD(x.dir)} · provenance`,
