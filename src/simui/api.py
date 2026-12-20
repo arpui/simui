@@ -579,19 +579,19 @@ def esp3() -> Dict[str, Any]:
 
 
 def esp3_demandes() -> Dict[str, Any]:
-    """LABORATORI F1: les demandes YAML de l'exemple esp3 de neidet (només lectura). Vegeu `esp3_ui.demandes_llista`."""
+    """LABORATORI F1: les demandes YAML de l'exemple esp3 de neudet (només lectura). Vegeu `esp3_ui.demandes_llista`."""
     from . import esp3_ui as E3
     return {"demandes": E3.demandes_llista()}
 
 
 def esp3_demanda(id_: str) -> Dict[str, Any]:
-    """LABORATORI F1: una demanda de l'exemple (YAML de neidet, tal com és). Només lectura."""
+    """LABORATORI F1: una demanda de l'exemple (YAML de neudet, tal com és). Només lectura."""
     from . import esp3_ui as E3
     return E3.demanda(id_)
 
 
 def esp3_recerca() -> Dict[str, Any]:
-    """LABORATORI F2: l'estat de les investigacions ESP3-RES/F/F2 (REVISIO, portes F2, residus b1g), de neidet.
+    """LABORATORI F2: l'estat de les investigacions ESP3-RES/F/F2 (REVISIO, portes F2, residus b1g), de neudet.
     Només lectura; els veredictes viatgen literals. Vegeu `esp3_ui.recerca`."""
     from . import esp3_ui as E3
     return E3.recerca()
@@ -604,10 +604,24 @@ def esp3_funcionals() -> Dict[str, Any]:
 
 
 def esp3_laboratori() -> Dict[str, Any]:
-    """LABORATORI prova L3/L4 (18-12): l'exemple autònom i provisional 64550e de neidet (resposta tub×E i
+    """LABORATORI prova L3/L4 (18-12): l'exemple autònom i provisional 64550e de neudet (resposta tub×E i
     passos amb canvis de signe). L'esquema que el fitxer declara viatja tal com és. Vegeu `esp3_ui.laboratori`."""
     from . import esp3_ui as E3
     return E3.laboratori()
+
+
+def esp3_campanyes() -> Dict[str, Any]:
+    """LAB-CREF: les campanyes REALS d'ESP-3 de neudet (`disseny/campanyes/*/` amb demanda i agrupacions).
+    Només lectura; la detecció és genèrica, cap campanya concreta hi és codificada. Vegeu `esp3_campanya.py`."""
+    from . import esp3_campanya as EC
+    return EC.campanyes()
+
+
+def esp3_campanya(id_: str) -> Dict[str, Any]:
+    """LAB-CREF: tot el que el Laboratori pinta d'una campanya d'ESP-3 (demanda, agrupacions, selecció §7.1,
+    l'`esp3_v2` de cada candidat i la fitxa de resposta). Només lectura; les peces que falten es llisten."""
+    from . import esp3_campanya as EC
+    return EC.comparacio(id_)
 
 
 def campanya_informes(id_: str, hash_: str = "") -> Dict[str, Any]:

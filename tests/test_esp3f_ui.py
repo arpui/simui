@@ -57,7 +57,7 @@ def test_errors(tmp_path, monkeypatch, exemple):
 
 
 def _faux():
-    """Plantilla mínima vàlida, independent de neidet: cobreix els camins d'error sense l'artefacte real."""
+    """Plantilla mínima vàlida, independent de neudet: cobreix els camins d'error sense l'artefacte real."""
     return {
         "schema_versio": "esp3f_demo_v1", "sintetic": True, "citable": False,
         "nom": "demo", "meta": {"git": {"neudet": {"commit": "abc"}}},

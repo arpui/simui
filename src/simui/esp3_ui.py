@@ -62,10 +62,10 @@ EXEMPLE_REL = EXP_REL + "exemple/esp3_v2_sintetic.json"
 #: la porta A de 3.1b (controls literals): `porta_A.json` + `meta.json` + `informe.md`.
 PORTA_A_REL = EXP_REL + "resultats/porta_A/"
 
-#: les demandes de l'exemple (L1, només lectura): `exemple/demanda_*.yaml` de neidet.
+#: les demandes de l'exemple (L1, només lectura): `exemple/demanda_*.yaml` de neudet.
 DEMANDES_REL = EXP_REL + "exemple/"
 
-#: recerca (F2): l'estat de les investigacions ESP3-RES/F/F2, tot de neidet sense copiar res.
+#: recerca (F2): l'estat de les investigacions ESP3-RES/F/F2, tot de neudet sense copiar res.
 REVISIO_REL = EXP_REL + "REVISIO.md"
 PROPOSTA_F2_REL = EXP_REL + "PROPOSTA_F2.md"
 PORTES_F2_REL = EXP_REL + "portes_F2.json"
@@ -80,8 +80,8 @@ LAB_MOTORS = ("G4", "B1g")
 LAB_MOTOR_CLAUS = ("E_MeV", "R", "sigma_MC", "vores_MeV", "R_interpolada", "passos")
 LAB_PAS_CLAUS = ("cas", "phi", "comptes", "nuisance", "canvis")
 
-#: les claus que tota demanda YAML ha de portar (les valida `neidet.esp3.demanda`; aquí es miren
-#: estructuralment — la validació completa és de neidet, mai no la reimplementa la UI).
+#: les claus que tota demanda YAML ha de portar (les valida `neudet.esp3.demanda`; aquí es miren
+#: estructuralment — la validació completa és de neudet, mai no la reimplementa la UI).
 DEMANDA_CLAUS = ("id", "rang", "finestres", "precisio", "confianca_sigma", "N", "forma_dins")
 
 #: les claus que tot payload `esp3_v1` ha de portar (les de `export.valida_esquema`, de neudet).
@@ -138,12 +138,10 @@ def citable(p: Dict[str, Any], meta: Optional[Dict[str, Any]]) -> tuple:
     return (not avis, avis)
 
 
-def carrega_avaluacio() -> Dict[str, Any]:
-    """L'avaluació `esp3_v2` de l'exemple sintètic, validada d'estructura i contra `enums` del payload.
-    Peta si l'esquema no és `esp3_v2` o si un valor tancat és fora d'enum."""
-    neu = DES.neudet_root()
-    ruta = neu / EXEMPLE_REL
-    p = _carrega_json(ruta, "l'exemple esp3_v2")
+def valida_esp3_v2(p: Dict[str, Any], ruta: Path) -> Dict[str, Any]:
+    """Valida un payload `esp3_v2` de qualsevol font (l'exemple sintètic o el d'una campanya real)
+    d'estructura i contra `enums` del propi payload. Peta si l'esquema no és `esp3_v2` o si un valor
+    tancat és fora d'enum: mai no se'n reinterpreta un de nou."""
     versio = p.get("schema_versio")
     if versio != SCHEMA:
         raise Esp3Error(
@@ -179,6 +177,13 @@ def carrega_avaluacio() -> Dict[str, Any]:
     return p
 
 
+def carrega_avaluacio() -> Dict[str, Any]:
+    """L'avaluació `esp3_v2` de l'exemple sintètic (la mateixa validació que la d'una campanya real)."""
+    neu = DES.neudet_root()
+    ruta = neu / EXEMPLE_REL
+    return valida_esp3_v2(_carrega_json(ruta, "l'exemple esp3_v2"), ruta)
+
+
 def metode() -> Dict[str, Any]:
     """El text del mètode (`ESP3_metode.md`), per renderitzar — mai copiat ni reinterpretat."""
     neu = DES.neudet_root()
@@ -205,7 +210,7 @@ def porta_a() -> Dict[str, Any]:
 
 
 def demandes_llista() -> list:
-    """Les demandes de l'exemple de neidet (`exemple/demanda_*.yaml`), ordenades per nom."""
+    """Les demandes de l'exemple de neudet (`exemple/demanda_*.yaml`), ordenades per nom."""
     neu = DES.neudet_root()
     dir_ = neu / DEMANDES_REL
     if not dir_.is_dir():
@@ -214,8 +219,8 @@ def demandes_llista() -> list:
 
 
 def demanda(id_: str) -> Dict[str, Any]:
-    """Una demanda YAML de l'exemple (L1, només lectura): el JSON del YAML tal com l'escriu neidet, més el
-    text cru. La validació completa és de `neidet.esp3.demanda`; aquí només es mira que les claus
+    """Una demanda YAML de l'exemple (L1, només lectura): el JSON del YAML tal com l'escriu neudet, més el
+    text cru. La validació completa és de `neudet.esp3.demanda`; aquí només es mira que les claus
     estructurals hi siguin (si en falta una, es diu on validar-la, mai s'inventa el valor que hi falta)."""
     if not id_ or "/" in id_ or "\\" in id_ or id_ in (".", ".."):
         raise Esp3Error(f"esp3_ui: id de demanda no vàlid: {id_!r} (només [a-z0-9_], p. ex. «demanda_c»). {_on_buscar()}")
@@ -238,16 +243,16 @@ def demanda(id_: str) -> Dict[str, Any]:
     falta = [k for k in DEMANDA_CLAUS if k not in d]
     if falta:
         raise Esp3Error(f"esp3_ui: la demanda {ruta} no porta {falta}: la validació completa és de "
-                        f"neidet (`src/neidet/esp3/demanda.py`); la UI no inventa el que falta. {_on_buscar()}")
+                        f"neudet (`src/neudet/esp3/demanda.py`); la UI no inventa el que falta. {_on_buscar()}")
     return {"rel": DEMANDES_REL + f"{id_}.yaml", "id": id_, "dades": d, "text": text}
 
 
 def recerca() -> Dict[str, Any]:
-    """Recerca (F2, pla §4): l'estat de les investigacions ESP3-RES/F/F2 tal com neidet l'escriu —
+    """Recerca (F2, pla §4): l'estat de les investigacions ESP3-RES/F/F2 tal com neudet l'escriu —
     `REVISIO.md`, `PROPOSTA_F2.md`, `portes_F2.json` i `resultats/residus_b1g/` (validacio, signats i
     confusio per a cada variant). Només lectura; els veredictes (`no_valida`, `no_coherent`,
     `escenari_extrem`) viatgen literals i els `meta` incrustats porten la provenance per xifra. La UI no
-    reinterpretà cap veredicte ni presenta res com a rànquing (neidet no n'ha generat cap: portes G8).
+    reinterpretà cap veredicte ni presenta res com a rànquing (neudet no n'ha generat cap: portes G8).
     Els fitxers que falten viatgen dins `error` perquè la resta de la vista es pugui veure igualment."""
     neu = DES.neudet_root()
 
@@ -279,7 +284,7 @@ def laboratori() -> Dict[str, Any]:
     interpolades per interval de <code>vores</code> i passos amb phi, comptes, nuisance i canvis de signe
     (els signes «impossible» viatgen amb nulls, mai no es converteixen en 0). L'esquema que el fitxer
     mateix declara és provisional i autònom: es tracta tal com diu, sense reinterpretar-lo com a esp3_v2.
-    El Z2_rec és descriptiu (perfilat lineal del motor de neidet), no una mesura. Provenance via `meta`
+    El Z2_rec és descriptiu (perfilat lineal del motor de neudet), no una mesura. Provenance via `meta`
     incrustat; si falta una clau estructural es diu on generar l'exemple, mai no s'inventa."""
     neu = DES.neudet_root()
     ruta = neu / LABORATORI_REL
@@ -294,7 +299,7 @@ def laboratori() -> Dict[str, Any]:
     falta = [k for k in ("canals", "motors", "meta") if k not in p]
     if falta:
         raise Esp3Error(f"esp3_ui: {ruta} no porta {falta}: l'exemple és incomplet i la UI no inventa el que "
-                        f"falta (el genera `esp3_laboratori.py` a neidet). {_on_buscar()}")
+                        f"falta (el genera `esp3_laboratori.py` a neudet). {_on_buscar()}")
     for nom in LAB_MOTORS:
         m = p["motors"].get(nom)
         if m is None:

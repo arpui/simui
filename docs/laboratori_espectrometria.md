@@ -8,7 +8,7 @@ l'usuari. Durant el desenvolupament, un entorn flexible d'experimentació, inspe
 
 **Principi rector (el del repo, sense canvis):** la UI no calcula res. El laboratori i les futures campanyes comparteixen
 els mateixos models de dades (demanda, candidat, motor, avaluació `esp3_v2`/`esp3_v3`, resultats), els mateixos
-avaluadors (neidet) i el mateix visor geomètric. **No es desenvolupa un segon sistema de campanyes.**
+avaluadors (neudet) i el mateix visor geomètric. **No es desenvolupa un segon sistema de campanyes.**
 
 ---
 
@@ -22,11 +22,11 @@ avaluadors (neidet) i el mateix visor geomètric. **No es desenvolupa un segon s
 | vistes ESP-3 (`static/index.html`, endpoint `GET /api/esp3`) | **Mètode** (6 passos + `ESP3_metode.md` renderitzat), **Avaluació** (G per finestra, veredicte `base_veredicte`, matriu E×E `diagnostics.discriminacio_mono`, nulls tipats), **Comparació** (ordre lexicogràfica escrita, «pendent» per ara), **Validació** (porta A, 10 controls; porta B «pendent») | pedra de toc de L4 i L6; s'amplien, no es reescriven |
 | `campanya_geometria.py` | `geometria_de_candidat` (cossos + `detectors_gamma`, inventari de tubs, mides del catàleg) | L2: el visor geomètric del laboratori és el mateix que la fitxa de candidat |
 | `campanya_vista.py`, `campanya_espectro.py`, `inventari.py`, `campanya_check.py` | vista de campanya, apartat «Espectrometria» (§30, `espectro.json`), pestanya d'inventari físic de tubs, objectius amb `finalitat: espectrometre` | L2 i L7: detecció de candidats, inventari i el pont amb campanyes ja existeixen |
-| `ancores_neudet.py` | àncores `fitxer:línia` amb zero manteniment | qualsevol referència a neidet del laboratori passa per aquí |
+| `ancores_neudet.py` | àncores `fitxer:línia` amb zero manteniment | qualsevol referència a neudet del laboratori passa per aquí |
 
 ### 1.2 Neudet (font de la física; `NEUDET_ROOT`)
 
-- **`src/neidet/esp3/`** — el nucli reutilitzable: `demanda.py` (demanda YAML), `banc.py`/`banc2.py` (bancs de
+- **`src/neudet/esp3/`** — el nucli reutilitzable: `demanda.py` (demanda YAML), `banc.py`/`banc2.py` (bancs de
   geometries sintètiques), `fom.py` (G_dir, G_rec, Z², N necessària), `sintetic.py`, `sistematics.py`,
   `residus.py` (estimador signat F0/F1/F2), `porta_b.py`, `export.py` (`esp3_v2`, `valida_esquema`).
 - **`disseny/experiments/esp3/`** — `PLA.md` (protocol v2.1, portes), `README.md` (mètode 3.1/3.2), `UI.md`
@@ -66,8 +66,8 @@ avaluadors (neidet) i el mateix visor geomètric. **No es desenvolupa un segon s
   catàleg de tubs `neudet/mc/geant4/detector/config/tubs.json` (27 tipus) i mides reals — ja llegits per la fitxa.
 - **Comprovat que NO hi ha** (per no inventar): cap funció contínua ε(E) per tub ni matriu de resposta
   canal×energia a simphy — `results_tub.per_tube` dóna ε per tub sobre la graella discreta d'energies de la
-  campanya; la més propera a una matriu és `esp3/fom.matriu_resposta` (canal×bin de la demanda, de neidet).
-  Cap eina de «resolució» en E a simphy (viu a neidet com a mètriques `res_E`/`_res_E_canals`).
+  campanya; la més propera a una matriu és `esp3/fom.matriu_resposta` (canal×bin de la demanda, de neudet).
+  Cap eina de «resolució» en E a simphy (viu a neudet com a mètriques `res_E`/`_res_E_canals`).
 
 ### 1.4 Estat científic actual (cal respectar-lo a la UI)
 
@@ -87,7 +87,7 @@ avaluadors (neidet) i el mateix visor geomètric. **No es desenvolupa un segon s
 ### 2.1 Un sol model de dades, tres fonts
 
 ```
-demanda YAML ──► neidet.esp3.demanda ──► neidet.esp3.fom/sintetic ──► esp3_v2/v3 (JSON+meta)
+demanda YAML ──► neudet.esp3.demanda ──► neudet.esp3.fom/sintetic ──► esp3_v2/v3 (JSON+meta)
 candidat campanya / banc ──► geometria_de_candidat (visor) ◄── inventari tubs ──► L2
 respostes (R, residus, porta A/B) ──► resultats/ de l'experiment ──► L3/L4/L5/L6
 ```
@@ -98,11 +98,11 @@ propis JSON, `citable`, errors que diuen on buscar). Cap física, cap còpia de 
 ### 2.2 Navegació: la pestanya «Espectrometria ESP-3» evoluciona a «Laboratori»
 
 Mateixa pàgina, mateixa barra de **selecció comuna** (`demanda · candidat · motor · finestra · parella`) que es
-manté en canviar de pas (ja fixada a `esp3_ui.SELECCIO_COMUNA` i al `UI.md` de neidet):
+manté en canviar de pas (ja fixada a `esp3_ui.SELECCIO_COMUNA` i al `UI.md` de neudet):
 
 ```
 Laboratori
-├── Mètode            (existent: 6 passos + text de neidet)
+├── Mètode            (existent: 6 passos + text de neudet)
 ├── Demanda      L1   (editor visual del YAML; finestres sobre eix log; cues; cobertures; desar/reutilitzar)
 ├── Detector     L2   (banc de detectors: visor geomètric compartit + inventari de tubs + materials)
 ├── Resposta     L3   (ε(E) per tub i agrupació; matriu canal×energia; selecció vinculada)
@@ -114,20 +114,20 @@ Laboratori
 └── Recerca            (estat de les investigacions: ESP3-RES/F/F2 — vegeu §4)
 ```
 
-Cada sub-pestanya és només lectura de fitxers de neidet (GET), excepte «Demanda» (desar/reutilitzar demandes) i
+Cada sub-pestanya és només lectura de fitxers de neudet (GET), excepte «Demanda» (desar/reutilitzar demandes) i
 l'obertura de candidats de campanya (L7), que passa pels endpoints de campanya existents. La pàgina és l'`index.html`
 monolític actual (sense passos de build); els lectors nous viuen a `src/simui/` com `esp3_ui.py`.
 
-### 2.3 Contracts (què demanar a neidet, per missatge, mai amb fitxers al seu arbre)
+### 2.3 Contracts (què demanar a neudet, per missatge, mai amb fitxers al seu arbre)
 
-1. **`esp3_v3` additiu** ja proposat per neidet (handoff 18-12): el lector v2 l'ignora; quan es confirmi, el
+1. **`esp3_v3` additiu** ja proposat per neudet (handoff 18-12): el lector v2 l'ignora; quan es confirmi, el
    laboratori mostra `validacio_fiable`, `cobertura_energia` i `domini_correccio`, i la porta B passa de
    «pendent» a veredicte.
 2. **R per canal i per tub exportada** (ara `bootstrap_R`/diagnòstics són agregats): necessària per a L3/L4.
 3. **Espectres base/pertorbat i comptes esperats per canal** (pas 2 i 4 del recorregut): avui no hi ha a
    `esp3_v2`; cal un export additiu o un fitxer per pas dins `resultats/`.
-4. **Demanda confirmatòria F2** quan neidet l'escrigui: L1 l'ha de poder mostrar i congelar.
-5. **Conversió demanda+configuració → proposta de campanya** (L7): qui escriu el `campanya.yaml` (neidet, per
+4. **Demanda confirmatòria F2** quan neudet l'escrigui: L1 l'ha de poder mostrar i congelar.
+5. **Conversió demanda+configuració → proposta de campanya** (L7): qui escriu el `campanya.yaml` (neudet, per
    les seves ordres — `desa_proposta`), amb quins camps.
 
 ---
@@ -144,14 +144,14 @@ demanda_c.yaml (o la `demanda` dins esp3_v2_sintetic.json)
   → L4 mínim: per la finestra limitant — matriu E×E, Z2_ef vs Z2_demanda,
     control_hipotesi_b, G_dir vs G_rec (descriptiu), i el «per què limita» enllacat amb
     els camps de `definicions` del propi JSON (ja hi són)
-  → Validació (existent): porta A + porta B «pendent» (motiu literal de neidet)
+  → Validació (existent): porta A + porta B «pendent» (motiu literal de neudet)
 ```
 
-Criteri d'acceptació (el del `UI.md` de neidet, literal): *«Des de la pitjor finestra, una persona ha de poder
+Criteri d'acceptació (el del `UI.md` de neudet, literal): *«Des de la pitjor finestra, una persona ha de poder
 identificar la parella, els canals i la limitació sense llegir JSON»*, amb prova bessó de coincidència numèrica
 informe↔UI com la de §30 i avís SINTÈTIC ben visible.
 
-Què **no** entra en aquest recorregut (calen exports nous de neidet, §2.3): passos 2 i 4 (espectres i comptes),
+Què **no** entra en aquest recorregut (calen exports nous de neudet, §2.3): passos 2 i 4 (espectres i comptes),
 R per canal (pas 3), matriu de resposta interactiva.
 
 ---
@@ -165,27 +165,27 @@ Sub-pestanya «Recerca» que llegeix, sense copiar res, de `disseny/experiments/
 - **F2:** `PROPOSTA_F2.md` + `portes_F2.json` (portes congelades, tal com són).
 - **Portes i protocol:** `PLA.md` (seccions de resultats i judici, renderitzat).
 - Cada xifra amb la seva provenance (`meta.json`) i el seu estat literal (`no_valida`, `no_coherent`,
-  `escenari_extrem`): mai reinterpretats, mai presents com si fossen rànquings (neidet no n'ha generat cap).
+  `escenari_extrem`): mai reinterpretats, mai presents com si fossen rànquings (neudet no n'ha generat cap).
 
 ---
 
 ## 5 · Pla per fases, dependències i criteris d'acceptació
 
 Cap fase es comença sense el vistiplau d'Albert. Totes les fases respects §2.3: el que depén d'un export de
-neidet no s'especula — peta dient on buscar-ho (MAI INVENTIS).
+neudet no s'especula — peta dient on buscar-ho (MAI INVENTIS).
 
 | fase | abast | depén de | criteris d'acceptació |
 |---|---|---|---|
-| **F0 · Contractes** | acordar amb neidet (per missatge) els camps §2.3; congela què és v2 i què és v3 | res | resposta escrita del planificador de neidet; cap canvi d'esquema sense `schema_versio` nou |
+| **F0 · Contractes** | acordar amb neudet (per missatge) els camps §2.3; congela què és v2 i què és v3 | res | resposta escrita del planificador de neudet; cap canvi d'esquema sense `schema_versio` nou |
 | **F1 · Recorregut vertical** (§3) | pestanya «Laboratori» amb selecció comuna + Demanda (lectura) + Diagnòstic mínim; reutilitza les vistes ESP-3 | F0 (resnou: dades avui) | bessó node de cada G_min i de cada camp mostrat sobre `esp3_v2_sintetic` real; avís SINTÈTIC; enums fora → petó; suite verda |
-| **F2 · Recerca** (§4) | sub-pestanya Recerca (REVISIO, portes F2, residus_b1g) | res | texts i veredictes literals idèntics als fitxers de neidet; provenance per xifra; bessó |
-| **F3 · L1 completa** | editor visual de demandes (finestres sobre eix log, cues, famílies), desar i reutilitzar; validació = `neidet.esp3.demanda` | F1; camps de demanda congelats per neidet | roundtrip byte a byte d'una demanda desada (patró DESA-NOVA); errors de validació verbatim de neidet |
-| **F4 · L2 banc de detectors** | selector de detectors (sintètics del banc, HENSA, c03, candidats de campanya) amb el visor geomètric compartit i inventari de tubs | endpoints de geometria existents; banc 2 de neidet exporti les geometries | el visor del laboratori == el de la fitxa per al mateix candidat (test); recomptes de neidet, mai de la UI |
-| **F5 · L3 resposta** | ε(E) per tub/agrupació, matriu canal×energia, selecció vinculada | **export de R de neidet (§2.3.2)** — bloquejant | matriu pinta bytes del JSON de neidet; canviar motor/tub refresca sense recalcular |
-| **F6 · L4 completa** | passos 2 i 4 (espectres, comptes), Fisher/nuisance, significació vs N | **exports §2.3.3** | cada pas amb fórmula del text de neidet (renderitzat); nul·les tipats; bessó |
+| **F2 · Recerca** (§4) | sub-pestanya Recerca (REVISIO, portes F2, residus_b1g) | res | texts i veredictes literals idèntics als fitxers de neudet; provenance per xifra; bessó |
+| **F3 · L1 completa** | editor visual de demandes (finestres sobre eix log, cues, famílies), desar i reutilitzar; validació = `neudet.esp3.demanda` | F1; camps de demanda congelats per neudet | roundtrip byte a byte d'una demanda desada (patró DESA-NOVA); errors de validació verbatim de neudet |
+| **F4 · L2 banc de detectors** | selector de detectors (sintètics del banc, HENSA, c03, candidats de campanya) amb el visor geomètric compartit i inventari de tubs | endpoints de geometria existents; banc 2 de neudet exporti les geometries | el visor del laboratori == el de la fitxa per al mateix candidat (test); recomptes de neudet, mai de la UI |
+| **F5 · L3 resposta** | ε(E) per tub/agrupació, matriu canal×energia, selecció vinculada | **export de R de neudet (§2.3.2)** — bloquejant | matriu pinta bytes del JSON de neudet; canviar motor/tub refresca sense recalcular |
+| **F6 · L4 completa** | passos 2 i 4 (espectres, comptes), Fisher/nuisance, significació vs N | **exports §2.3.3** | cada pas amb fórmula del text de neudet (renderitzat); nul·les tipats; bessó |
 | **F7 · L6 comparació** | Pareto entre detectors sota una demanda; finestres limitants; portes de validació | F5+F6; `esp3_v3` si cal | ordre lexicogràfic (G_min, G_10, G_mitjà) amb tolerària = incertesa bootstrap (PLA); cap Pareto sobre dades no citables |
-| **F8 · L5 reconstrucció** | eina ESP-2 reorientada (`wt/neudet_ESP2`), desenvolupament vs validació cega | que ESP-2 sigui reorientable (treball de neidet) | separació visual desenvolupament/cega; cap mescla de dades |
-| **F9 · L7 campanyes** | demanda+config → proposta de campanya; obrir candidats de campanya al laboratori | **§2.3.5**; F3+F4 | la proposta es desa per les ordres de neidet (`desa_proposta`), mai des d'aquí; reutilitza manifest, Pareto, verificació i informes sense codi nou |
+| **F8 · L5 reconstrucció** | eina ESP-2 reorientada (`wt/neudet_ESP2`), desenvolupament vs validació cega | que ESP-2 sigui reorientable (treball de neudet) | separació visual desenvolupament/cega; cap mescla de dades |
+| **F9 · L7 campanyes** | demanda+config → proposta de campanya; obrir candidats de campanya al laboratori | **§2.3.5**; F3+F4 | la proposta es desa per les ordres de neudet (`desa_proposta`), mai des d'aquí; reutilitza manifest, Pareto, verificació i informes sense codi nou |
 
 **Camí crític:** F0 → F1 → F3 → F4 → F5 → F6 → F7. F2 (Recerca) i F8 (ESP-2) són paral·leles i no bloquegen res.
 
@@ -200,12 +200,12 @@ d'ESP-3 també ha fixat: el contracte compartit vigent és `esp3_v2` (provisiona
 `esp3_v3` (calculat ≠ validat, cobertura energètica, demanda confirmatòria) està proposat i pendent de
 conformitat del coordinador general, i els esborranys de codi (`export_v3.py`, DC1) només viuen a la branca
 `agent/ESP3-RES` (6 commits per damunt de `main`); i la reconstrucció cega de l'ESP-2 v2 (porta B) encara
-no existeix, tot i que la base (`src/neidet/esp2/`, mètodes de desplegament) hi és i és reutilitzable.
+no existeix, tot i que la base (`src/neudet/esp2/`, mètodes de desplegament) hi és i és reutilitzable.
 
 Queda:
 
-- Què exporta exactament `neidet_ESP2` avui i què cal reorientar-hi per a L5 (abans de F8; nota: l'ESP-2 v2
-  no existeix encara — F8 depèn de treball de neidet, no només de reorientació).
-- La cita literal del §30 i dels handoffs v1/v2 de neidet (la lectura funcional ja en ha fet; caldrà a F0).
+- Què exporta exactament `neudet_ESP2` avui i què cal reorientar-hi per a L5 (abans de F8; nota: l'ESP-2 v2
+  no existeix encara — F8 depèn de treball de neudet, no només de reorientació).
+- La cita literal del §30 i dels handoffs v1/v2 de neudet (la lectura funcional ja en ha fet; caldrà a F0).
 - La conformitat d'`esp3_v3` pel coordinador general (no bloqueja F0–F2; bloqueja la sub-pestanya Validació
   amb camps v3).

@@ -603,11 +603,12 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
   <div class="hint">El laboratori d'espectrometria de neutrons: les vistes d'experiment de l'ESP-3 sobre
     l'esquema <code>esp3_v2</code> (PROVISIONAL: fins que tanqui la porta B, els camps poden canviar).
     Neudet escriu, simui mostra: aquí no es recalcula res.</div>
-  <div class="hint">L'exemple que es llegeix és el sintètic de la branca ESP-3 de neudet
-    (<code>disseny/experiments/esp3/exemple/</code>); les xifres no són citables mentre <code>sintetic:true</code>.</div>
+  <div class="hint" id="e-font-exemple">L'origen es tria a <b>Selecció comuna</b>. L'exemple sintètic de la branca
+    ESP-3 de neudet (<code>disseny/experiments/esp3/exemple/</code>) no és citable mentre <code>sintetic:true</code>;
+    les campanyes (<code>disseny/campanyes/&lt;id&gt;/</code>) porten dades reals i ho diu el seu propi avís.</div>
   <h2>Selecció comuna</h2>
   <div class="hint">La selecció (<code>demanda · candidat · motor · finestra · parella</code>) es manté en
-    canviar de sub-pestanya. Candidat, motor i parella queden pendents fins que neidet exporti les dades
+    canviar de sub-pestanya. Candidat, motor i parella queden pendents fins que neudet exporti les dades
     (contracte §2.3 del pla: R per canal, espectres/comptes per pas); la UI no s'inventa cap valor.</div>
   <h2>Encara no exportat</h2>
   <div class="hint">R per canal amb incerteses, G_físic vs G_fiable, la matriu E×E i el Pareto de qualitat/rendiment
@@ -625,13 +626,15 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
     <button data-sub="comparacio">Comparació</button>
     <button data-sub="validacio">Validació</button>
     <button data-sub="recerca">Recerca</button>
-    <button data-sub="lab">Resposta · exemple</button>
+    <button data-sub="lab">Resposta</button>
     <button data-sub="funcionals" aria-controls="e-funcionals">Funcionals</button>
   </div>
   <div class="panel" id="e-selbar" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:10px 0">
-    <label>Demanda <select id="e-sel-demanda"></select></label>
+    <label>Origen <select id="e-sel-origen"></select></label>
+    <label id="e-sel-cand-wrap" hidden>Candidat <select id="e-sel-candidat"></select></label>
+    <label id="e-sel-demanda-wrap">Demanda <select id="e-sel-demanda"></select></label>
     <label>Finestra <select id="e-sel-finestra"></select></label>
-    <span class="hint">candidat · motor · parella: pendents (export de neidet §2.3)</span>
+    <span class="hint" id="e-sel-pista">candidat · motor · parella: pendents (export de neudet §2.3)</span>
   </div>
   <article class="card" data-e-sub="metode"><header><h3>Mètode</h3><span class="hint" id="e-met-comte"></span></header>
     <div id="e-metode"></div></article>
@@ -647,7 +650,7 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
     <div id="e-validacio"></div></article>
   <article class="card" data-e-sub="recerca" hidden><header><h3>Recerca</h3><span class="hint" id="e-rec-comte"></span></header>
     <div id="e-recerca"></div></article>
-  <article class="card" data-e-sub="lab" hidden><header><h3>Resposta · exemple 64550e</h3><span class="hint" id="e-lab-comte"></span></header>
+  <article class="card" data-e-sub="lab" hidden><header><h3 id="e-lab-titol">Resposta · exemple 64550e</h3><span class="hint" id="e-lab-comte"></span></header>
     <div id="e-laboratori"></div></article>
   <article class="card" data-e-sub="funcionals" hidden>
     <header><h3>Funcionals · ESP-3F</h3><span class="hint">Només lectura · esquema provisional i exploratori</span></header>
@@ -862,19 +865,19 @@ function e3Cues(fora){
     '<div class="tblwrap"><table class="tbl"><tbody>' + un('inferior', fora.inferior) + un('superior', fora.superior) +
     '</tbody></table></div>';
 }
-// La demanda YAML de l'exemple tal com la llegeix neidet (`/api/esp3/demanda`): taula + eix log + text cru.
+// La demanda YAML de l'exemple tal com la llegeix neudet (`/api/esp3/demanda`): taula + eix log + text cru.
 function e3Demanda(d){
   const t = d.dades || {}, fd = t.forma_dins || {}, out = [];
-  out.push(`<div class="hint">Font: <code>${escD(d.rel)}</code> (neidet) — la UI no recalcula res; la validació
-    completa de la demanda és de <code>src/neidet/esp3/demanda.py</code>. Avaluació i diagnòstics es fan sobre
-    la demanda que neidet va avaluar (pot ser una altra: ho diu l'Avaluació).</div>`);
+  out.push(`<div class="hint">Font: <code>${escD(d.rel)}</code> (neudet) — la UI no recalcula res; la validació
+    completa de la demanda és de <code>src/neudet/esp3/demanda.py</code>. Avaluació i diagnòstics es fan sobre
+    la demanda que neudet va avaluar (pot ser una altra: ho diu l'Avaluació).</div>`);
   out.push(e3EixYaml(t));
   out.push('<h3>Definició</h3><div class="tblwrap"><table class="tbl"><tbody>' +
     `<tr><th>id</th><td>${escD(t.id)}</td></tr>` +
     `<tr><th>rang (MeV)</th><td>${e3K((t.rang || {}).E_min)} – ${e3K((t.rang || {}).E_max)}</td></tr>` +
     `<tr><th>finestres (MeV)</th><td>${escD(JSON.stringify(t.finestres || []))}</td></tr>` +
     `<tr><th>precisió</th><td>${escD((t.precisio || {}).tipus)} · valor ${e3K((t.precisio || {}).valor)}</td></tr>` +
-    `<tr><th>confianca σ</th><td>${e3K(t.confianca_sigma)} <span class="hint">(Z²_demanda el calcula neidet, no la UI)</span></td></tr>` +
+    `<tr><th>confianca σ</th><td>${e3K(t.confianca_sigma)} <span class="hint">(Z²_demanda el calcula neudet, no la UI)</span></td></tr>` +
     `<tr><th>N</th><td>${e3K(t.N)}</td></tr>` +
     `<tr><th>banc</th><td>${escD(t.banc || '')}</td></tr>` +
     `<tr><th>intensitat</th><td>${escD(t.intensitat || '')}</td></tr>` +
@@ -899,8 +902,8 @@ function e3Diagnostic(v, i){
   if(!f) return `<div class="panel">No hi ha la finestra ${escD(String(i))} a les finestres de l'avaluació.</div>`;
   const out = [];
   out.push(`<div class="hint">Diagnòstic de la finestra <b>${escD(f.finestra)}</b> (${e3K(f.E_lo)}–${e3K(f.E_hi)} MeV,
-    estat: ${escD(f.estat)}) sobre la demanda que neidet va avaluar: <b>${escD(d.id || '?')}</b>. La selecció no
-    recalcula res: tots els números són de l'<code>esp3_v2</code> de neidet.</div>`);
+    estat: ${escD(f.estat)}) sobre la demanda que neudet va avaluar: <b>${escD(d.id || '?')}</b>. La selecció no
+    recalcula res: tots els números són de l'<code>esp3_v2</code> de neudet.</div>`);
   out.push('<h3>G_dir vs G_rec <span class="hint">(el veredicte és G_rec; G_dir només descriptiu)</span></h3>' +
     e3Taula(['G_min (veredicte)', 'G_dir_min (descriptiu)', 'G_10', 'G_mitjà', 'estat', 'motiu'], [f],
       r => `<tr><td><b>${e3K(r.G_min)}</b></td><td>${e3K(r.G_dir_min)}</td><td>${e3K(r.G_10)}</td><td>${e3K(r.G_mitja)}</td>` +
@@ -914,7 +917,7 @@ function e3Diagnostic(v, i){
     (f.motiu ? `<br>${escD(f.motiu)}` : '') + '</div>');
   const clau = Object.keys(defs).filter(k => ['G', 'Z2_ef', 'G_min', 'G_dir_min', 'G_rec_min', 'base_veredicte', 'Z2_sostre'].includes(k));
   if(clau.length)
-    out.push(`<details class="fold"><summary>Què vol dir cada xifra (les definicions les escriu neidet)</summary>` +
+    out.push(`<details class="fold"><summary>Què vol dir cada xifra (les definicions les escriu neudet)</summary>` +
       e3Taula(['clau', 'definició'], clau.map(k => [k, defs[k]]),
         r => `<tr><td><code>${escD(r[0])}</code></td><td>${escD(r[1])}</td></tr>`) + '</details>');
   const chb = a.control_hipotesi_b || {};
@@ -946,7 +949,7 @@ async function e3DemandaCarrega(id){
   const avaluada = ((E3_V || {}).avaluacio || {}).demanda || {};
   const nota = d.id !== avaluada.id ?
     `<div class="panel warn">L'Avaluació i el Diagnòstic que es mostren són de la demanda <b>${escD(avaluada.id || '?')}</b>
-     (la que neidet va avaluar); la selecció no en recalcula cap altra.</div>` : '';
+     (la que neudet va avaluar); la selecció no en recalcula cap altra.</div>` : '';
   Q('#e-dem-comte').textContent = d.rel;
   Q('#e-demanda').innerHTML = nota + e3Demanda(d);
 }
@@ -967,7 +970,13 @@ async function e3Inicia(){
   Q('#e-val-comte').textContent = v.porta_a.dades ? `${(v.porta_a.dades.controls || []).length} controls` : 'porta A no llegible';
   Q('#e-validacio').innerHTML = e3Validacio(v);
   // ── LABORATORI F1: sub-pestanyes, selecció comuna i les vistes noves (Demanda, Diagnòstic) ──
-  QA('#e-sub button').forEach(b => b.onclick = () => { e3SubActiva(b.dataset.sub); if(b.dataset.sub === 'recerca') e3RecCarrega(); if(b.dataset.sub === 'lab') e3LabCarrega(); if(b.dataset.sub === 'funcionals') e3FunCarrega(); });
+  QA('#e-sub button').forEach(b => b.onclick = () => e3SubObre(b.dataset.sub));
+  Q('#e-sel-cand-wrap').hidden = true;
+  Q('#e-sel-demanda-wrap').hidden = false;
+  Q('#e-sel-pista').textContent = 'candidat · motor · parella: pendents (export de neudet §2.3)';
+  Q('#e-lab-titol').textContent = 'Resposta · exemple 64550e';
+  if(E3_LAB) e3LabPinta();
+  if(E3_REC) e3RecPinta();
   const a = v.avaluacio.avaluacio || {};
   const selF = Q('#e-sel-finestra');
   selF.innerHTML = (a.finestres || []).map(f =>
@@ -984,16 +993,26 @@ async function e3Inicia(){
   e3DiaPinta();
   if(selD.value) e3DemandaCarrega(selD.value).catch(e => Q('#e-demanda').innerHTML = `<div class="panel bad pre">${escD(e.message)}</div>`);
   else Q('#e-demanda').innerHTML = `<div class="panel bad pre">No s'han pogut llistar les demandes: ${escD(llistat.error || 'cap fitxer')}</div>`;
-  e3SubActiva('metode');
+  await e3OriOmple();
+  e3SubActiva(E3_SUB);
+}
+// Obre una sub-pestanya sabent de quina font es: els funcionals són de l'ESP-3F (independent de l'origen) i
+// la resta canvia de contingut si hi ha una campanya triada.
+function e3SubObre(s){
+  e3SubActiva(s);
+  if(s === 'funcionals') return e3FunCarrega();
+  if(E3_CREF) return e3CrefPinta();
+  if(s === 'recerca') return e3RecCarrega();
+  if(s === 'lab') return e3LabCarrega();
 }
 function e3DiaPinta(){
   const a = (E3_V || {}).avaluacio || {};
   Q('#e-dia-comte').textContent = `finestra ${E3_FI} · demanda ${((a.demanda || {}).id) || '?'}`;
   Q('#e-diagnostic').innerHTML = e3Diagnostic(E3_V, E3_FI);
 }
-// ── LABORATORI F2: Recerca (l'estat de les investigacions ESP3-RES/F/F2, tal com neidet l'escriu) ──
+// ── LABORATORI F2: Recerca (l'estat de les investigacions ESP3-RES/F/F2, tal com neudet l'escriu) ──
 // Textos i veredictes literals (`no_valida`, `no_coherent`, `escenari_extrem`): la UI no els reinterpretà
-// i no presenta res com a rànquing — neidet no n'ha generat cap (portes `G8_sense_rànquing`, literal).
+// i no presenta res com a rànquing — neudet no n'ha generat cap (portes `G8_sense_rànquing`, literal).
 let E3_REC = null, E3_REC_ERR = null;
 async function e3RecCarrega(){
   if(E3_REC || E3_REC_ERR) return;
@@ -1029,7 +1048,7 @@ function e3RecVerdicts(x){
   const v = (x || {}).dades;
   if(!v) return e3RecError(x);
   const p = v.proporcions || {};
-  return `<h4>Veredictes literals <span class="hint">(els escriu neidet; la UI no els reinterpretà)</span></h4>` +
+  return `<h4>Veredictes literals <span class="hint">(els escriu neudet; la UI no els reinterpretà)</span></h4>` +
     e3Taula(['demanda', 'G_fiable', 'G_fiable_q', 'G_fiable_prop', 'global'],
       Object.entries(v.demandes || {}),
       r => `<tr><td><code>${escD(r[0])}</code></td>` +
@@ -1076,7 +1095,7 @@ function e3RecPortes(x){
 }
 function e3Recerca(r){
   const out = [];
-  out.push(`<div class="hint">Font: <code>${escD(r.dir_rel)}</code> de neidet — textos i veredictes literals, cap càlcul aquí. ` +
+  out.push(`<div class="hint">Font: <code>${escD(r.dir_rel)}</code> de neudet — textos i veredictes literals, cap càlcul aquí. ` +
     'És l\'estat de les investigacions ESP3-RES/F/F2 (pla del laboratori, §4): la revisió independent, les portes ' +
     'congelades i els residus signats b1g. Cap xifra es presenta com a rànquing.</div>');
   out.push(e3RecPortes(r.portes));
@@ -1160,7 +1179,7 @@ function e3LabPas(pas, canals){
     x => `<tr><td>${e3K(x[0].index_tub)}</td><td><code>${escD(String(x[0].tipus))}</code></td><td>${e3K(x[1])}</td></tr>`);
   h += e3RecFold('φ per interval (cru)', e3RecPre(pas.phi));
   h += '<h4>Canvis de signe</h4>' +
-    '<div class="hint">Z2_rec és el resultat <b>lineal perfilat</b> del motor de neidet: descriptiu, no una mesura ' +
+    '<div class="hint">Z2_rec és el resultat <b>lineal perfilat</b> del motor de neudet: descriptiu, no una mesura ' +
     'ni una extracció de Poisson. Un signe <code>impossible</code> porta phi, comptes i Z2_rec a <b>null</b> — ' +
     '«no disponible», mai no es mostra com a 0.</div>' +
     e3Taula(['signe', 'estat', 'Z2_rec'], pas.canvis || [],
@@ -1303,6 +1322,323 @@ async function e3FunCarrega(){
     div.innerHTML = `<div class="panel bad" role="alert">${escD(e.message)}</div><button class="ghost">Torna-ho a provar</button>`;
     div.querySelector('button').onclick = e3FunCarrega;
   }
+}
+// ── LAB-CREF: les campanyes REALS de neudet al Laboratori (P0) · NOMÉS LECTURA ────────────────────
+// L'origen no crea sub-pestanyes noves: triada una campanya, Demanda/Avaluació/Diagnòstic pinten els
+// mateixos documents esp3_v2 amb les mateixes funcions que l'exemple, i Comparació pinta la selecció §7.1
+// de la pròpia campanya. Cap xifra es recalcula aquí: el que no està exportat es diu on és, mai no s'inventa.
+let E3_ORI = 'exemple', E3_CREF = null, E3_CAND = null, E3_ORIS = [];
+const E3_COL = ['#4e79a7', '#f28e2b', '#59a14f', '#e15759', '#b07aa1', '#76b7b2', '#edc949', '#9c755f'];
+
+function e3Candidats(){ return Object.keys(((E3_CREF || {}).candidats) || {}); }
+// L'esp3_v2 d'un candidat de campanya entra per les vistes de l'exemple sense adaptació: és el mateix esquema.
+function e3VistaCand(id){
+  const c = ((E3_CREF || {}).candidats || {})[id];
+  return c ? {avaluacio: c.doc, meta: c.meta, avis: c.avis} : null;
+}
+// Un panell que diu clarament que la vista pertoca a l'altra font: no es deixa un div buit ni es porta l'exemple.
+function e3AltreFont(quin, perque){
+  return `<div class="panel"><b>Aquesta vista és de l'exemple sintètic, no de la campanya ${escD(quin)}.</b> ${escD(perque)}</div>`;
+}
+// ── P1 · Geometria: el pla surt de `agrupacions.json`; les coordenades les porta l'identificador del propi
+// tub («x-12.00_y-12.00»). Un id sense aquest format no es dibuixa: es llista. Mai no s'inventa una posició.
+function e3GeoXY(id){
+  const m = /^x([+-][0-9.]+)_y([+-][0-9.]+)$/.exec(String(id));
+  return m ? [Number(m[1]), Number(m[2])] : null;
+}
+function e3CrefGeometria(K){
+  const a = E3_CREF.agrupacions || {}, tubs = a.tubs || {}, grups = a.agrupacions || {};
+  const dom = (E3_CREF.campanya || {}).domini || {}, bloc = dom.bloc || {}, font = dom.font || {};
+  const mida = bloc.mides_cm || [], src = font.pos_cm || [0, 0, 0];
+  let h = `<div class="hint">Geometries tal com les congela <code>${escD(a._rel || 'agrupacions.json')}</code>` +
+    ` (<code>${escD(a.schema || '?')}</code>): ${escD(a.nota || '')} El pla dibuixa les coordenades de l'identificador` +
+    ` de cada tub; el bloc i la font, del domini de <code>campanya.yaml</code> (el fitxer no porta la posició del` +
+    ` bloc, i aquí es mostra centrat a l'origen). La UI no reenruteix ni recompta cap posició.</div>`;
+  h += `<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">`;
+  for(const geo of ['A', 'B']){
+    const ids = tubs[geo] || [];
+    const canals = ((grups[geo + '-K' + K] || {}).canals) || [];
+    const color = {};
+    canals.forEach((c, i) => c.forEach(t => { color[t] = E3_COL[i % E3_COL.length]; }));
+    const pts = ids.map(t => ({t, xy: e3GeoXY(t)}));
+    const fora = pts.filter(p => !p.xy).map(p => p.t);
+    if(!pts.length){ h += `<div class="panel warn">Geometria ${escD(geo)}: no hi ha tubs a <code>agrupacions.json</code>.</div>`; continue; }
+    const bons = pts.filter(p => p.xy);
+    const xs = bons.map(p => p.xy[0]).concat([src[0]]), ys = bons.map(p => p.xy[1]).concat([src[1]]);
+    const hx = (mida[0] || 0) / 2, hy = (mida[1] || 0) / 2;
+    const x0 = Math.min.apply(null, xs.concat([-hx])), x1 = Math.max.apply(null, xs.concat([hx]));
+    const y0 = Math.min.apply(null, ys.concat([-hy])), y1 = Math.max.apply(null, ys.concat([hy]));
+    const mx = (x1 - x0) || 1, my = (y1 - y0) || 1, pad = 0.06 * Math.max(mx, my);
+    const W = 320, H = 240, sx = v => 24 + (v - x0 + pad) / (mx + 2 * pad) * (W - 44);
+    const sy = v => H - 24 - (v - y0 + pad) / (my + 2 * pad) * (H - 44);
+    h += `<div><div class="hint"><b>${escD(geo)}</b> · ${ids.length} tubs · K${escD(String(K))}: ${canals.length} canals</div>` +
+      `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;border:1px solid var(--line);border-radius:6px" ` +
+      `role="img" aria-label="pla de tubs de la geometria ${escD(geo)}">`;
+    if(mida.length >= 2)
+      h += `<rect x="${sx(-hx).toFixed(1)}" y="${sy(hy).toFixed(1)}" width="${(sx(hx) - sx(-hx)).toFixed(1)}" ` +
+        `height="${(sy(-hy) - sy(hy)).toFixed(1)}" fill="none" stroke="var(--line)" stroke-dasharray="4 3"></rect>` +
+        `<text x="${sx(-hx).toFixed(1)}" y="${(sy(hy) - 5).toFixed(1)}" font-size="10" fill="var(--muted)">` +
+        `bloc ${escD(bloc.material || '?')} ${e3K(mida[0])}×${e3K(mida[1])} cm</text>`;
+    h += `<line x1="${sx(x0).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(x1).toFixed(1)}" y2="${sy(0).toFixed(1)}" stroke="var(--line)" stroke-width="0.5"></line>`;
+    for(const p of bons)
+      h += `<circle cx="${sx(p.xy[0]).toFixed(1)}" cy="${sy(p.xy[1]).toFixed(1)}" r="5" fill="${color[p.t] || 'var(--muted)'}" ` +
+        `stroke="var(--bg)" stroke-width="1"><title>${escD(p.t)}</title></circle>`;
+    h += `<path d="M ${sx(src[0]).toFixed(1)} ${(sy(src[1]) - 7).toFixed(1)} L ${(sx(src[0]) + 7).toFixed(1)} ${sy(src[1]).toFixed(1)} ` +
+      `L ${sx(src[0]).toFixed(1)} ${(sy(src[1]) + 7).toFixed(1)} L ${(sx(src[0]) - 7).toFixed(1)} ${sy(src[1]).toFixed(1)} Z" ` +
+      `fill="var(--fg)"><title>font ${escD(font.tipus || '?')} a ${escD(JSON.stringify(font.pos_cm || []))} cm</title></path>` +
+      `<text x="${sx(src[0]).toFixed(1)}" y="${(sy(src[1]) + 20).toFixed(1)}" font-size="10" text-anchor="middle" fill="var(--muted)">font</text>`;
+    h += `</svg>`;
+    if(fora.length)
+      h += `<div class="panel warn">${fora.length} tub(s) sense coordenada llegible a l'id: no es dibuixen ` +
+        `(${escD(fora.slice(0, 3).join(', '))}${fora.length > 3 ? '…' : ''}).</div>`;
+    h += `<details class="fold"><summary>Canals K${escD(String(K))} de ${escD(geo)} (els ids els escriu neudet)</summary>` +
+      e3Taula(['#', 'color', 'tubs'], canals.map((c, i) => [i + 1, c.length, c]),
+        r => `<tr><td>${e3K(r[0])}</td><td><span style="display:inline-block;width:12px;height:12px;background:${E3_COL[(r[0] - 1) % E3_COL.length]}"></span></td>` +
+          `<td class="wrap">${r[2].map(t => `<code>${escD(t)}</code>`).join(' ')}</td></tr>`) + '</details></div>';
+  }
+  return h + '</div>';
+}
+// ── P4 · Comparació de candidats: la selecció §7.1 de la campanya, tal com la escriu neudet ──────────────
+function e3Heat(t){
+  const a = [198, 219, 239], b = [8, 81, 156];
+  return 'rgb(' + a.map((x, i) => Math.round(x + (b[i] - x) * Math.max(0, Math.min(1, t)))).join(',') + ')';
+}
+// L'escala del heatmap és log10(G_sostre) i sempre arriba fins a G = 1: la referència es veu encara que tots
+// els valors siguin molt petits (el que canvia és only-on es desplega la banda, mai el significat).
+function e3EscalaG(vals){
+  const lg = vals.filter(v => typeof v === 'number' && isFinite(v) && v > 0).map(v => Math.log10(v));
+  const lo = lg.length ? Math.min.apply(null, lg) : -30, hi = Math.max(0, lg.length ? Math.max.apply(null, lg) : 0);
+  return {lo, hi, de: v => (hi === lo ? 1 : (Math.log10(v) - lo) / (hi - lo))};
+}
+function e3Nreq(c){
+  if(c.N_req !== null && c.N_req !== undefined) return e3K(c.N_req);
+  if(c.N_req_tipus === 'inassolible') return '<b>inassolible</b>';
+  if(c.N_req_tipus === 'limit_numeric') return e3K(c.N_limit_numeric) + ' <span class="hint">(límit numèric)</span>';
+  return E3_ND;
+}
+function e3CrefComparacio(){
+  const C = E3_CREF, sel = C.seleccio, out = [];
+  if(!sel) return `<div class="panel warn">Aquesta campanya no té <code>${escD(C.seleccio_rel || 'resultats/seleccio/seleccio.json')}</code>:
+    la selecció §7.1 encara no s'ha executat. Es consulta el que hi ha (demanda, agrupacions i les avaluacions
+    exportades); no se'n dedueix cap finalista.</div>`;
+  // La lectura primària la diu neudet (`finalista.comparacio_primaria`, p. ex. «K4»); aquí només se'n llegeix
+  // el número per anar a buscar el bloc `primaria_<K>` i les agrupacions `<geo>-K<K>`.
+  const CP = String((sel.finalista || {}).comparacio_primaria || '');
+  const CPK = CP.replace(/[^0-9]/g, '');
+  const Ks = Array.from(new Set(Object.keys((C.agrupacions || {}).agrupacions || {}).map(k => k.split('-K')[1])))
+    .filter(x => x !== undefined);
+  const K = CPK || Ks[0] || '';
+  const prim = sel['primaria_' + K] || sel.finalista || {};
+  const ids = Object.keys(prim.candidats || {});
+  out.push(`<div class="hint">Selecció <code>${escD(sel.schema || '?')}</code> — <b>${escD(sel.json || '')}</b>.
+    Comparació primària: <b>${escD(CP || '?')}</b>; els rols els escriu neudet.</div>`);
+  out.push('<h3>Rols de cada lectura</h3>' + e3Taula(['rol', 'què decideix'], Object.entries(sel.rols || {}),
+    r => `<tr><td><b>${escD(r[0])}</b></td><td class="wrap">${escD(r[1])}</td></tr>`));
+  // Geometries A i B al costat, amb el selector de lectura (K).
+  out.push(`<h3>Geometries i agrupacions <label style="margin-left:10px">Lectura
+    <select id="e-cref-K">${Ks.map(k => `<option value="${escD(k)}"${String(k) === String(K) ? ' selected' : ''}>K${escD(k)}</option>`).join('')}</select></label></h3>`);
+  out.push('<div id="e-cref-geo">' + e3CrefGeometria(K) + '</div>');
+  // Taula comparativa de la lectura primària (una fila per candidat).
+  out.push(`<h3>Comparació primària · candidates <span class="hint">(les xifres són les de <code>seleccio.json</code>; N = ${e3K(((prim.candidats[ids[0]]) || {}).N_limit_numeric)} és el límit numèric intern, no una exposició sol·licitada)</span></h3>`);
+  out.push(e3Taula(['candidat', 'geometria', 'estat', 'N_req', 'G∞ (pitjor finestra)', 'finestra limitant', 'classificable', 'compara. límitants'],
+    ids.map(i => [i, prim.candidats[i]]),
+    r => { const c = r[1], idt = ((C.candidats[r[0]] || {}).ident) || {};
+      return `<tr><td><b>${escD(r[0])}</b></td><td>${escD(idt.geometria_id || '?')}</td><td>${escD(c.estat || '?')}</td>` +
+      `<td>${e3Nreq(c)}</td><td>${e3K(c.G_sostre_pitjor_finestra)}</td><td>${e3K(c.finestra_G_inf)}</td>` +
+      `<td>${e3Bool(c.classificable)}</td><td>${e3Bool(c.limitants_diferents)}</td></tr>`; }));
+  // Heatmap log de G_sostre per finestra, amb la referència G = 1 sempre a l'escala.
+  const vals = ids.flatMap(i => (prim.candidats[i].finestres || []).map(f => f.G_sostre).filter(v => typeof v === 'number' && isFinite(v)));
+  const esc = e3EscalaG(vals);
+  const wins = ((prim.candidats[ids[0]] || {}).finestres || []).map(f => f.finestra);
+  const dem = ((Object.values(C.candidats)[0] || {}).doc || {}).demanda || {};
+  const vores = dem.finestres_MeV || [];
+  out.push(`<h3>G<sub>sostre</sub> per finestra <span class="hint">(escala log₁₀; la referència G = 1 és el sostre de la banda)</span></h3>`);
+  out.push('<div class="tblwrap"><table class="tbl"><thead><tr><th>candidat</th>' +
+    wins.map((w, i) => `<th>${escD(String(w))}<br><span class="hint">${e3K(vores[i])}–${e3K(vores[i + 1])} MeV</span></th>`).join('') +
+    '</tr></thead><tbody>' + ids.map(i => `<tr><th>${escD(i)}</th>` + (prim.candidats[i].finestres || []).map(f => {
+      const g = f.G_sostre;
+      if(typeof g !== 'number' || !isFinite(g) || g <= 0)
+        return `<td style="background:repeating-linear-gradient(45deg,#eee,#eee 4px,#ddd 4px,#ddd 8px)">sense valor<br><span class="hint">${escD(f.sostre_tipus || '')}</span></td>`;
+      return `<td style="background:${e3Heat(esc.de(g))};color:${esc.de(g) > 0.55 ? '#fff' : 'inherit'}">${fmtNum(g)}<br>` +
+        `<span class="hint" style="color:inherit">${escD(f.N_tipus || '')}</span></td>`;
+    }).join('') + '</tr>').join('') + '</tbody></table></div>');
+  out.push(`<div class="hint">Banda: log₁₀(G) de ${e3K(Math.pow(10, esc.lo))} fins a <b>G = 1</b> (sostre de l'escala; cap valor de la campanya hi arriba).
+    Les caselles ratllades no porten valor numèric finit.</div>`);
+  // Pareto N_req–G∞: només si hi ha algun N_req finit; si no, es diu per què no es pot dibuixar.
+  const finits = ids.filter(i => prim.candidats[i].N_req !== null && prim.candidats[i].N_req !== undefined);
+  out.push('<h3>Pareto N_req · G∞</h3>');
+  if(finits.length >= 2)
+    out.push('<div class="panel">Hi ha ' + finits.length + ' candidats amb N_req finit: el Pareto es dibuixarà quan n\'hi hagi prou per ordenar-los. De moment, la llista: ' +
+      finits.map(i => `<b>${escD(i)}</b> N ${e3K(prim.candidats[i].N_req)} · G∞ ${e3K(prim.candidats[i].G_sostre_pitjor_finestra)}`).join(' · ') + '</div>');
+  else
+    out.push(`<div class="panel"><b>No representable.</b> Cap candidat no té un N_req finit` +
+      (sel.finalista && sel.finalista.tots_N_req_infinita ? ' (<code>tots_N_req_infinita: true</code>)' : '') +
+      `: tots són <b>inassolibles</b> amb la demanda actual. L'ordre que s'hi aplica és lexicogràfic
+       (${escD((((sel.finalista || {}).ordre_lexicografic) || []).join(' → ') || 'sense ordre')}) i <b>només serveix per continuar la cerca</b>:
+       no és un rànquing científic ni un ordre de mèrit.` +
+      ` <span class="hint">«inassolible» no es converteix mai en zero ni en ${e3K(((prim.candidats[ids[0]]) || {}).N_limit_numeric)}.</span></div>`);
+  // Diagnòstic (K3, K2): a part, no decideixen res.
+  for(const [k, bloc] of Object.entries(sel.diagnostic || {})){
+    const cs = Object.keys(bloc.candidats || {});
+    out.push(`<details class="fold"><summary>Diagnòstic · ${escD(k)} <span class="hint">(${cs.length} candidats; no decideix el finalista)</span></summary>` +
+      e3Taula(['candidat', 'estat', 'N_req', 'G∞ (pitjor finestra)', 'finestres'], cs.map(i => [i, bloc.candidats[i]]),
+        r => { const c = r[1];
+          return `<tr><td><b>${escD(r[0])}</b></td><td>${escD(c.estat || '?')}</td><td>${e3Nreq(c)}</td>` +
+            `<td>${e3K(c.G_sostre_pitjor_finestra)}</td><td>${e3K((c.finestres || []).length)}</td></tr>`; }) +
+      e3RecFold('Per finestra', e3Taula(['candidat', 'finestra', 'G_sostre', 'sostre', 'N_req', 'estat', 'cas limitant'],
+        cs.flatMap(i => (bloc.candidats[i].finestres || [])
+          .map(f => [i, f.finestra, f.G_sostre, f.sostre_tipus, f.N_req, f.estat, f.limitant])),
+        r => `<tr><td>${escD(r[0])}</td><td>${e3K(r[1])}</td><td>${e3K(r[2])}</td><td>${escD(r[3] || '')}</td>` +
+          `<td>${r[4] === null || r[4] === undefined ? '<b>inassolible</b>' : e3K(r[4])}</td>` +
+          `<td>${escD(r[5] || '')}</td><td class="wrap">${escD(r[6] || '')}</td></tr>`)) +
+      '</details>');
+  }
+  // Empalmat: el veredicte de la unió directe↔G4, tal com el deixa neudet (el detall fi és de la P3).
+  if(sel.empalmat)
+    out.push('<h3>Empalmat directe ↔ G4 <span class="hint">(nodes compartits; el detall del contrast és la P3)</span></h3>' +
+      e3Taula(['geometria', 'veredicte', 'motor als nodes', ...Object.keys(((sel.empalmat.A || {}).nodes) || {})],
+        Object.entries(sel.empalmat),
+        r => `<tr><td><b>${escD(r[0])}</b></td><td>${escD(r[1].veredicte || '?')}</td><td>${escD(r[1].motor_als_nodes || '?')}</td>` +
+          Object.keys(((r[1].nodes) || {})).map(n => `<td class="wrap">n ${escD(n)}: total ${escD((r[1].nodes[n] || {}).total || '?')} · ` +
+            `proporcions ${escD((r[1].nodes[n] || {}).proporcions || '?')}</td>`).join('') + '</tr>'));
+  // El finalista i la lectura que l'acompanya (sense presentar-lo com a guanyador validat).
+  const F = sel.finalista || {}, dif = ((F.comparabilitat || {}).diferencies || []);
+  const fv = e3VistaCand(F.finalista), gfi = fv && fv.avaluacio && fv.avaluacio.avaluacio ? fv.avaluacio.avaluacio.G_fiable : null;
+  const verif = ((C.resposta || {}).respostes || []).filter(x => /verif/.test(x.dir)).map(x => x.dir);
+  out.push('<h3>Finalista</h3><div class="tblwrap"><table class="tbl"><tbody>' +
+    `<tr><th>finalista</th><td><b>${escD(F.finalista || '?')}</b> · estat: ${escD(F.estat || '?')}</td></tr>` +
+    `<tr><th>motiu</th><td class="wrap">${escD(F.motiu || '—')}</td></tr>` +
+    `<tr><th>classificables</th><td>${escD(JSON.stringify(F.classificables || []))} · no classificats: ${escD(JSON.stringify(F.no_classificats || []))}</td></tr>` +
+    `<tr><th>comparabilitat</th><td>comparable: ${e3Bool((F.comparabilitat || {}).comparable)}` +
+    (dif.length ? ` · diferències: ${escD(JSON.stringify(dif))}` : '') + '</td></tr>' +
+    `<tr><th>G<sub>fiable</sub></th><td>${gfi && typeof gfi === 'object' ? escD(gfi.estat) + (gfi.motiu ? ' — ' + escD(gfi.motiu) : '') : e3K(gfi)}</td></tr>` +
+    `<tr><th>ordre lexicogràfic</th><td>${escD(JSON.stringify(F.ordre_lexicografic || []))} <span class="hint">(només per continuar la cerca)</span></td></tr>` +
+    '</tbody></table></div>');
+  out.push(`<div class="panel warn"><b>Com llegir aquest resultat.</b>
+    · Cap candidat no compleix la demanda: els N_req són inassolibles i el finalista surt de la regla de
+    continuació exploratòria, <b>no</b> d'un mèrit mesurat.
+    · <b>${escD(F.finalista || '?')}</b> no és un guanyador validat.
+    · <code>G_fiable</code>: ${gfi && typeof gfi === 'object' ? escD(gfi.estat) : e3K(gfi)}.
+    · Verificació G4 independent exportada: ${verif.length ? escD(verif.join(', ')) : 'cap exportació'};
+    els candidats fora d'aquesta llista no estan verificats de manera independent.
+    · Les dades de cerca i les de verificació són documents diferents i no es barregen aquí.</div>`);
+  if((sel.discrepancies || []).length)
+    out.push(e3RecFold(`Discrepancies declarades (${sel.discrepancies.length})`,
+      e3Taula(['#', 'text', 'quantificada'], sel.discrepancies,
+        r => `<tr><td>${e3K(r[0])}</td><td class="wrap">${escD(r[1])}</td><td>${e3Bool(r[2])}</td></tr>`)));
+  if((C.falten || []).length)
+    out.push('<div class="panel warn"><b>Peces que falten</b><br>' + C.falten.map(f => `<div>${escD(f)}</div>`).join('') + '</div>');
+  return out.join('');
+}
+// ── P2 · Fitxa de resposta per tub: què hi ha exportat i on són les corbes ────────────────────────────────
+function e3CrefResposta(){
+  const R = (E3_CREF || {}).resposta || {}, out = [];
+  if(!R) return '<div class="panel warn">Aquesta campanya encara no té resultats de resposta.</div>';
+  out.push(`<div class="hint">Exportacions de <code>${escD(R.rel)}</code> (esquema <code>resposta_tubs_v1</code>).
+    La UI no reconstrueix cap corba a partir dels comptes cruds: calcular R és feina de
+    <code>neudet.esp3.resposta</code>.</div>`);
+  out.push(e3Taula(['directori', 'id_R', 'geometria', 'tubs', 'energies', 'unitat', 'motor', 'comptes cruds', 'corbes (R.npz)'],
+    R.respostes || [],
+    r => { const x = r.R, n = x.normalitzacio || {}, o = x.origen || {};
+      return `<tr><td><b>${escD(r.dir)}</b></td><td><code>${escD(x.id_R)}</code></td><td>${escD(x.geometria_id)}</td>` +
+      `<td>${e3K(x.n_tubs)}</td><td>${e3K(x.nE)}</td><td>${escD(n.unitat || '?')}</td><td>${escD(n.motor || '?')}</td>` +
+      `<td>${e3Bool(r.comptes)}</td>` +
+      `<td>${r.npz ? `<code>${escD(r.npz_rel)}</code>` : '<b>no al repo</b> <span class="hint">(neudet exclou R.npz de Git)</span>'}</td></tr>`; }));
+  const sens = (R.respostes || []).filter(r => !r.npz);
+  if(sens.length)
+    out.push(`<div class="panel warn"><b>Les corbes no viatgen amb el repo.</b> ${sens.length} exportació(ns) no tenen
+      <code>R.npz</code>: només hi ha la fitxa (identitat, tubs, normalització i origen). On són: al worktree de
+      producció de neudet, sota <code>${escD((E3_CREF.rel || '') + 'resultats/&lt;directori&gt;/R.npz')}</code>;
+      ja s'hi ha demanat que es preservin i es publiquin. Sense elles, cap corba R(E) ni heatmap tub×energia es pot
+      pintar aquí, i no se'n inventa cap a partir de <code>origen.comptes_per_tub</code>.</div>`);
+  for(const x of (R.respostes || [])){
+    const g = (((x.meta || {}).git || {}).neudet) || {};
+    out.push(e3RecFold(`${escD(x.dir)} · provenance`,
+      `<div class="hint">script <code>${escD((x.meta || {}).script || '?')}</code> · commit neudet <code>${escD(g.commit || '?')}</code>` +
+      ` · bruta: ${e3Bool(g.dirty)} · fitxer <code>${escD(x.rel)}</code></div>` +
+      e3RecPre({normalitzacio: x.R.normalitzacio, origen: Object.keys(x.R.origen || {}), nota: x.R.nota})));
+  }
+  for(const x of (R.excloses || []))
+    out.push(`<div class="hint">Exclosa de producció: <code>${escD(x.dir)}</code> — ${escD(x.motiu)}.</div>`);
+  return out.join('');
+}
+// ── Connexió Campanyes ↔ Laboratori (P0): l'origen de les sub-pestanyes ───────────────────────────────────
+async function e3OriOmple(){
+  const l = await api('/api/esp3/campanyes').catch(e => ({campanyes: [], error: e.message}));
+  E3_ORIS = l.campanyes || [];
+  const s = Q('#e-sel-origen');
+  s.innerHTML = `<option value="exemple">exemple 64550e (sintètic)</option>` +
+    E3_ORIS.map(c => `<option value="camp:${escD(c.id)}">campanya ${escD(c.id)} · ${escD(c.estat || 'estat desconegut')}` +
+      `${c.te_seleccio ? '' : ' · sense selecció'}</option>`).join('');
+  s.value = E3_ORI;
+  s.onchange = () => e3OriCanvia(s.value).catch(e => { Q('#e-err').innerHTML = `<div class="panel bad pre">${escD(e.message)}</div>`; });
+  if(l.error) Q('#e-sel-pista').innerHTML = `<span class="hint">No s'han pogut llistar les campanyes: ${escD(l.error)}</span>`;
+}
+async function e3OriCanvia(val){
+  if(val === 'exemple'){
+    E3_CREF = null; E3_CAND = null; E3_ORI = 'exemple';
+    await e3Inicia();
+    return;
+  }
+  E3_CREF = await api('/api/esp3/campanya?id=' + encodeURIComponent(val.slice(5)));
+  E3_ORI = val;
+  E3_CAND = null;
+  e3CrefPinta();
+}
+function e3CrefPinta(){
+  const C = E3_CREF, camp = C.campanya || {}, sel = C.seleccio || {}, ids = e3Candidats();
+  // El candidat triat es conserva en repintar (canviar de sub-pestanya no desfa la selecció).
+  E3_CAND = ids.includes(E3_CAND) ? E3_CAND
+    : ((sel.finalista || {}).finalista || ids.find(i => (((C.candidats[i] || {}).ident) || {}).rol === 'primaria') || ids[0] || null);
+  Q('#e-err').innerHTML = '';
+  Q('#e-font').innerHTML = `campanya ${escD(C.id)} · ${escD(camp.estat || 'estat desconegut')}` +
+    ((camp.confirmacio || {}).data ? ` · confirmació ${escD(camp.confirmacio.data)} (${escD(camp.confirmacio.per || '?')})` : '') +
+    (C.rel ? ` · <code>${escD(C.rel)}</code>` : '');
+  const cw = Q('#e-sel-cand-wrap');
+  cw.hidden = !ids.length;
+  const selC = Q('#e-sel-candidat');
+  selC.innerHTML = ids.map(i => `<option value="${escD(i)}">${escD(i)} · ${escD((((C.candidats[i] || {}).ident) || {}).rol || 'sense rol')}</option>`).join('');
+  selC.value = E3_CAND || '';
+  selC.onchange = () => { E3_CAND = selC.value; e3CrefPinta(); };
+  Q('#e-sel-demanda-wrap').hidden = true;
+  Q('#e-sel-pista').innerHTML = 'la campanya no te la llista de demandes de l\'exemple: la demanda és la seva (<code>demanda.yaml</code>)';
+  Q('#e-avis').innerHTML =
+    (camp.resum ? `<div class="panel">${escD(camp.resum)}</div>` : '') +
+    (sel.avis ? `<div class="panel warn">${escD(sel.avis)}</div>` : '') +
+    ((C.falten || []).length ? `<div class="panel warn"><b>Peces que falten</b><br>${C.falten.map(f => `<div>${escD(f)}</div>`).join('')}</div>` : '');
+  if(camp.error) Q('#e-avis').innerHTML += `<div class="panel bad pre">${escD(camp.error)}</div>`;
+  // Les vistes que comparteixen esquema (Demanda, Avaluació, Diagnòstic) es pinten amb les funcions de sempre.
+  Q('#e-dem-comte').textContent = (C.demanda || {}).rel || 'sense demanda';
+  Q('#e-demanda').innerHTML = C.demanda ? e3Demanda(C.demanda) +
+    `<div class="panel warn"><b>N = ${e3K((((C.demanda || {}).dades) || {}).N)} no és una exposició física sol·licitada.</b>
+     És el límit numèric intern de la campanya: la demanda no porta <code>N_app</code>
+     (<code>N_app: null</code>, <code>N_limit_numeric</code>), i els N_req es comparen contra aquest sostre.
+     Font: el bloc <code>demanda</code> de l'<code>esp3_v2</code> de cada candidat.</div>`
+    : '<div class="panel warn">Aquesta campanya no té <code>demanda.yaml</code>.</div>';
+  const v = e3VistaCand(E3_CAND);
+  E3_V = v;
+  const a = (v || {}).avaluacio ? v.avaluacio.avaluacio : {};
+  Q('#e-av-comte').textContent = E3_CAND ? `${E3_CAND} · estat: ${a.estat || '?'} · base veredicte: ${a.base_veredicte || '—'}` : 'sense avaluacions';
+  Q('#e-avaluacio').innerHTML = v ? e3Avis(v) + e3Avaluacio(v) : '<div class="panel warn">Cap <code>esp3_v2</code> exportat per a aquesta campanya.</div>';
+  // Finestra: les de l'avaluació del candidat triat (les mateixes que pinta el Diagnòstic).
+  const selF = Q('#e-sel-finestra');
+  selF.innerHTML = (a.finestres || []).map(f =>
+    `<option value="${escD(String(f.finestra))}">${escD(String(f.finestra))} (${e3K(f.G_min)})${String(f.finestra) === String(a.finestra_limitant) ? ' · limitant' : ''}</option>`).join('');
+  E3_FI = a.finestra_limitant !== null && a.finestra_limitant !== undefined ? a.finestra_limitant : ((a.finestres || [])[0] || {}).finestra;
+  if(selF.querySelector(`option[value="${CSS.escape(String(E3_FI))}"]`)) selF.value = String(E3_FI);
+  selF.onchange = () => { E3_FI = JSON.parse(selF.value); e3DiaPinta(); };
+  e3DiaPinta();
+  Q('#e-comparacio').innerHTML = e3CrefComparacio();
+  const selK = Q('#e-cref-K');
+  if(selK) selK.onchange = () => { Q('#e-cref-geo').innerHTML = e3CrefGeometria(selK.value); };
+  Q('#e-val-comte').textContent = 'porta A/B: és de l\'exemple';
+  Q('#e-validacio').innerHTML = e3AltreFont(C.id, 'La porta A i la porta B són la infraestructura de comprovació de l\'exemple sintètic; la campanya en porta la seva pròpia (empalmat, a Comparació, i la verificació G4, pendent).');
+  Q('#e-rec-comte').textContent = 'és de l\'exemple';
+  Q('#e-recerca').innerHTML = e3AltreFont(C.id, 'Les investigacions ESP3-RES i ESP3-F pertanyen a l\'exemple 64550e; els estudis d\'una campanya es llegiran dels seus propis artefactes quan neudet els exporti.');
+  Q('#e-lab-titol').textContent = `Resposta · campanya ${C.id}`;
+  Q('#e-lab-comte').textContent = ((C.resposta || {}).respostes || []).length + ' exportacions';
+  Q('#e-laboratori').innerHTML = e3CrefResposta();
+  e3SubActiva(E3_SUB);
 }
 // ESP3-UI-END
 </script>

@@ -6,15 +6,15 @@ les demandes YAML de `disseny/experiments/esp3/exemple/` ( lector `esp3_ui.deman
 
 Què es fixa
 -----------
-- `demandes_llista()` llistа les `demanda_*.yaml` reals; `demanda(id)` llegix el YAML de neidet tal com és
+- `demandes_llista()` llistа les `demanda_*.yaml` reals; `demanda(id)` llegix el YAML de neudet tal com és
   (dades + text cru) i valida estructuralment: un id trampós (`../`), una demanda que no hi ha o un YAML
-  sense claus estructurals peten dient on buscar (MAI INVENTIS); la validació completa és de neidet.
+  sense claus estructurals peten dient on buscar (MAI INVENTIS); la validació completa és de neudet.
 - **Test bessó:** el tros pur de la pàgina (`ESP3-UI-BEGIN/END`) s'executa amb node sobre les dades reals:
   `e3Demanda` renderitza la demanda_c (N, precisió, famílies, cues) i `e3Diagnostic` renderitza la finestra
-  limitant amb els números tal com els escriu neidet (G_min, Z2_ef, Z2_demanda, control hipòtesi b) i enllaça
+  limitant amb els números tal com els escriu neudet (G_min, Z2_ef, Z2_demanda, control hipòtesi b) i enllaça
   les definicions del propi JSON; una finestra que no hi és ho diu, mai s'inventa.
 - L'endpoint `/api/esp3/demanda` existeix al servidor i el full en fa servir (`e3DemandaCarrega`).
-Sense neidet amb l'exemple, els tests amb dades reals es salten.
+Sense neudet amb l'exemple, els tests amb dades reals es salten.
 """
 from __future__ import annotations
 
@@ -35,13 +35,13 @@ from simui import esp3_ui as E3  # noqa: E402
 INDEX = (ROOT / "src" / "simui" / "static" / "index.html").read_text(encoding="utf-8")
 _ESP3 = Path(os.environ.get("NEUDET_ESP3_ROOT", Path.home() / "projects" / "neudet"))
 _EXEMPLE = _ESP3 / E3.EXEMPLE_REL
-real = pytest.mark.skipif(not _EXEMPLE.is_file(), reason="no hi ha neidet amb l'exemple esp3")
+real = pytest.mark.skipif(not _EXEMPLE.is_file(), reason="no hi ha neudet amb l'exemple esp3")
 node = pytest.mark.skipif(shutil.which("node") is None, reason="cal node")
 
 
 def _faux_neudet(tmp_path: Path, fitxers: dict | None = None) -> Path:
-    """Un arbre mínim de neidet amb les demandes que calgui (les claus: nom del fitxer, contingut)."""
-    neu = tmp_path / "neidet"
+    """Un arbre mínim de neudet amb les demandes que calgui (les claus: nom del fitxer, contingut)."""
+    neu = tmp_path / "neudet"
     (neu / "src" / "neudet" / "disseny").mkdir(parents=True)
     dest = neu / E3.DEMANDES_REL
     dest.mkdir(parents=True, exist_ok=True)
@@ -54,7 +54,7 @@ def _faux_neudet(tmp_path: Path, fitxers: dict | None = None) -> Path:
 
 
 @real
-def test_la_llista_de_demandes_es_la_de_neidet(monkeypatch):
+def test_la_llista_de_demandes_es_la_de_neudet(monkeypatch):
     monkeypatch.setenv("NEUDET_ROOT", str(_ESP3))
     assert E3.demandes_llista() == ["demanda_a", "demanda_b", "demanda_c", "demanda_d"]
 
@@ -138,7 +138,7 @@ def test_besso_la_vista_demanda_sobre_la_demanda_c_real():
     assert "1.00e+6" in html                                               # N = 1e6 (fmtNum)
     assert "E_extrem" in html and "fissio" in html                         # les cues declarades
     assert "no s'extrapola res" in html
-    assert "src/neidet/esp3/demanda.py" in html                            # qui valida, no la UI
+    assert "src/neudet/esp3/demanda.py" in html                            # qui valida, no la UI
     assert d["text"][:20] in html.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"') or "YAML cru" in html
 
 
@@ -159,10 +159,10 @@ def test_besso_el_diagnstic_minim_sobre_l_exemple_sintetic_real():
     i = a["finestra_limitant"]
     html = _js(f"e3Diagnostic(R, {json.dumps(i)})", v)
     f = a["finestres"][i]
-    assert f"{f['G_min']:.4g}" in html                                     # el G de la finestra, literal de neidet
+    assert f"{f['G_min']:.4g}" in html                                     # el G de la finestra, literal de neudet
     assert f"{f['Z2_ef']:.4g}" in html and f"{f['Z2_demanda']:.4g}" in html
     assert "G_dir vs G_rec" in html and "el veredicte és G_rec" in html
-    assert f["limitant"]["cas"] in html                                    # el cas que limita, tal com ho escriu neidet
+    assert f["limitant"]["cas"] in html                                    # el cas que limita, tal com ho escriu neudet
     assert "Per què limita" in html
     chb = [c for c in a["control_hipotesi_b"]["finestres"] if str(c["finestra"]) == str(i)]
     if chb:
@@ -188,7 +188,7 @@ def test_el_lector_de_recerca_llegeix_el_estat_real(monkeypatch):
     for v in E3.RESIDUS_VARIANTS:
         val = r["residus"][v]["validacio"]["dades"]
         prop = val["proporcions"]
-        assert prop["estat_proporcions"] == "no_coherent"                          # veredicte literal de neidet
+        assert prop["estat_proporcions"] == "no_coherent"                          # veredicte literal de neudet
         assert prop["proporcio_incertesa"] == "escenari_extrem"
         for nom, d in val["demandes"].items():
             assert isinstance(d["veredicte_global"], str) and d["veredicte_global"]
@@ -236,7 +236,7 @@ def test_besso_la_recerca_sobre_els_fitxers_reals():
         assert nom in html and d["veredicte_global"] in html
     conf = r["residus"]["base"]["confusio"]
     assert conf["dades"]["estat"] in html and conf["dades"]["per_geometria"][0]["cas"] in html
-    commit = ((val["dades"].get("meta") or {}).get("git") or {}).get("neidet", {}).get("commit")
+    commit = ((val["dades"].get("meta") or {}).get("git") or {}).get("neudet", {}).get("commit")
     if commit:
         assert commit in html                                                       # provenance per xifra
 
@@ -314,7 +314,7 @@ def test_besso_l_exemple_l3_l4():
     assert "intensitat" in html and "impossible" in html                          # nuisance i l'estat literal
     assert "no disponible" in html                                                # els nulls del signe impossible
     assert "perfilat" in html                                                     # Z2_rec: descriptiu, mai mesura
-    commit = ((p.get("meta") or {}).get("git") or {}).get("neidet", {}).get("commit")
+    commit = ((p.get("meta") or {}).get("git") or {}).get("neudet", {}).get("commit")
     if commit:
         assert commit in html                                                     # provenance del meta incrustat
 
