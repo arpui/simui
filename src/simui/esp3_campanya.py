@@ -7,9 +7,13 @@ llista i es llegeix amb els mateixos lectors.
 
 La UI no calcula res: la demanda i les agrupacions viatgen literals; la selecció (`seleccio.json`,
 esquema `seleccio_v1`) i l'`esp3_v2` de cada candidat es llegeixen tal com neudet els escriu i es
-validen contra els `enums` del propi JSON (com a `esp3_ui.carrega_avaluacio`). Els `R.npz` (les
-corbes de resposta per tub) estan exclosos de Git a neudet: la fitxa de resposta diu on són i no
-inventa cap corba a partir dels comptes cruds. MAI INVENTIS.
+validen contra els `enums` del propi JSON (com a `esp3_ui.carrega_avaluacio`).
+
+La **verificació** (G4 independent, empalmat, eficiència total, ε per canal) es llegeix de
+`verificacio()` i es presenta amb els mateixos lectors genèrics: es busca per patró de fitxer, no
+per nom de candidat ni de campanya. Els `R.npz` són a Git des de `868889e0` de neudet (excepció
+acotada del `.gitignore` per `resultats/R_*/R.npz`): la fitxa de resposta diu si hi són i no inventa
+cap corba a partir dels comptes cruds. MAI INVENTIS.
 """
 from __future__ import annotations
 
@@ -36,6 +40,23 @@ SELECCIO_CLAUS = ("schema", "ident", "finalista", "avis")
 RESPONSES_REL = "resultats/"
 RESPONSES_ESQUEMA = "resposta_tubs_v1"
 RESPONSES_CLAUS = ("schema", "id_R", "geometria_id", "noms_tubs", "n_tubs", "nE", "normalitzacio")
+#: La verificació G4 independent de la campanya (la secció 2 del seu inventari): viu fora de la cerca i en
+#: documents propis. Es llegeix per patró, no per nom de candidat: qualsevol campanya que en dugui en porta.
+FINESTRES_FITXER = "comparacio_finestres.json"   # G_sostre, N_req, estat i limitant per finestra
+FINESTRES_CLAUS = ("finestres", "finestres_MeV", "lectura", "id_R")
+EFICIENCIA_GLOB = "resultats/comparacio_verif_*.json"   # eficiència total: verif vs cerca vs directe
+EFICIENCIA_CLAUS = ("candidat", "files")
+EMPALMAT_GLOB = "resultats/seleccio/empalmat_*.json"    # veredicte de la unió directe↔G4 i les proporcions
+EMPALMAT_CLAUS = ("geometria", "criteri", "nodes", "veredicte")
+CANALS_GLOB = "etapes/*/canals.json"                    # ε per canal i energia (l'etapa directa)
+#: Reserval pels diagnòstics que neudet ha anunciat per a la v1.1. **No són dades**: és l'indret on es
+#: llegiran quan hi siguin, i la vista diu si ja n'hi ha cap. Cap valor s'inventa aquí.
+DIAGNOSTICS_V11 = (
+    ("condicionament", "resultats/**/condicionament*"),
+    ("incertesa", "resultats/**/incertesa*"),
+    ("agrupacions", "resultats/**/agrupacions*"),
+    ("perfil_de_capacitat", "resultats/**/*capacitat*"),
+)
 
 
 def _arrel() -> Path:
@@ -183,6 +204,103 @@ def resposta(id_: str) -> Dict[str, Any]:
     return {"rel": RESPONSES_REL, "respostes": out, "excloses": excloses}
 
 
+def _peça(ruta: Path, claus, què: str) -> Dict[str, Any]:
+    """Un artefacte de verificació: es llegeix, se'n comproven les claus **estructurals** i s'hi adjunta
+    la provenance. La validació científica és de neudet; aquí només no es porta endavant un fitxer buit."""
+    d = _carrega_json(ruta, què)
+    falta = [k for k in claus if k not in d]
+    if falta:
+        raise Esp3Error(f"esp3_campanya: {ruta} no porta {falta} ({què}): qui l'escriu és neudet i la UI no "
+                        f"inventa el que falta. {_on_buscar()}")
+    return {"rel": str(ruta.relative_to(DES.neudet_root())), "doc": d, "meta": meta_de(ruta)}
+
+
+def verificacio(id_: str) -> Dict[str, Any]:
+    """La verificació **independent** de la campanya (G4), separada de la cerca: el canvi de G_sostre per
+    finestra (cerca vs verificació), l'eficiència total (verificació vs cerca vs directe), l'empalmat amb
+    les seves proporcions per canal, l'ε per canal de l'etapa directa i l'`esp3_v2` oficial de la
+    verificació. Es busca per patró de fitxer: cap candidat ni cap campanya concreta està codificada aquí.
+
+    Una peça que falta no bloqueja la resta: en va el motiu a `falten` amb el camí exacte (MAI INVENTIS).
+    El reserval `diagnostics_v11` diu si ja hi ha cap diagnòstic anunciat per a la v1.1; no'n inventa cap.
+    """
+    dir_ = _dir(id_)
+    if not dir_.is_dir():
+        raise Esp3Error(f"esp3_campanya: no existeix la campanya {id_!r} ({dir_}). {_on_buscar()}")
+    falten: List[str] = []
+    # `.meta.json` és la provenance d'un altre fitxer, no un artefacte: mai no es llegeix com a tal.
+    def fitsxers(glob_: str) -> List[Path]:
+        return sorted(p for p in dir_.glob(glob_) if not p.name.endswith(".meta.json"))
+
+    def lliura(glob_: str, claus, què: str) -> List[Dict[str, Any]]:
+        out: List[Dict[str, Any]] = []
+        for ruta in fitsxers(glob_):
+            p, e = _tenta(_peça, ruta, claus, què)
+            if e:
+                falten.append(e)
+            else:
+                out.append(p)
+        return out
+
+    finestres = lliura("resultats/*/" + FINESTRES_FITXER, FINESTRES_CLAUS, "la comparació per finestra")
+    eficiencia = lliura(EFICIENCIA_GLOB, EFICIENCIA_CLAUS, "la comparació d'eficiència total")
+    empalmades = lliura(EMPALMAT_GLOB, EMPALMAT_CLAUS, "l'informe d'empalmat directe↔G4")
+
+    # ε per canal: `canals.json` és un mapa `<id de la geometria> → {n, canals[]}`; la clau de dalt és
+    # l'identificador que escriu el transport, no un nom de campanya, i per això es valida entrada per entrada.
+    canals: List[Dict[str, Any]] = []
+    for ruta in fitsxers(CANALS_GLOB):
+        d = _carrega_json(ruta, "els canals de l'etapa directa")
+        for geo, bloc in sorted(d.items()):
+            cs = (bloc or {}).get("canals")
+            if not isinstance(cs, list) or not cs or not all("eps" in c and "sig" in c for c in cs):
+                raise Esp3Error(f"esp3_campanya: {ruta}#{geo} no porta una llista de canals amb `eps` i "
+                                f"`sig`: qui els escriu és `neudet.esp3` i la UI no'n reconstrueix cap. "
+                                f"{_on_buscar()}")
+            canals.append({"rel": f"{ruta.relative_to(DES.neudet_root())}#{geo}", "geometria": geo,
+                           "n_comptes": bloc.get("n"), "canals": cs, "meta": meta_de(ruta)})
+
+    # L'`esp3_v2` de la verificació: el mateix esquema que el de la cerca. Es distingeix per **veïnat**
+    # (compartit directori amb un artefacte de verificació), no per nom de carpeta: els directoris de
+    # prova i els de la cerca es queden fora i es llisten amb el motiu, com a `resposta()`.
+    sel_dir = (dir_ / SELECCIO_REL).parent
+    veins = {p.parent for pat in ("resultats/*/" + FINESTRES_FITXER, EFICIENCIA_GLOB)
+             for p in fitsxers(pat)}
+    verifs: List[Dict[str, Any]] = []
+    excloses: List[Dict[str, str]] = []
+    for ruta in fitsxers("resultats/**/esp3_v2_*.json"):
+        if sel_dir in ruta.parents:
+            continue
+        rel = str(ruta.relative_to(DES.neudet_root()))
+        if ruta.parent not in veins:
+            excloses.append({"rel": rel, "motiu": "no hi ha cap artefacte de verificació al costat: "
+                                                  "és cerca o prova de banc, no verificació"})
+            continue
+        try:
+            doc = valida_esp3_v2(_carrega_json(ruta, "l'esp3_v2 de la verificació"), ruta)
+        except Esp3Error as exc:
+            falten.append(str(exc))
+            continue
+        meta = meta_de(ruta)
+        citables, avis = citable(doc, meta)
+        verifs.append({"rel": rel, "doc": doc, "meta": meta, "citables": citables, "avis": avis})
+
+    # Reserval v1.1: només es mira si el disc ja té fitxers amb el patró; es mostren els camí per camí,
+    # perquè un camí que digui «prova» és prova de banc i no un diagnòstic de campanya.
+    diagnostics: List[Dict[str, Any]] = []
+    for familia, patró in DIAGNOSTICS_V11:
+        trobats = sorted(str(p.relative_to(dir_)) for p in dir_.glob(patró)
+                         if p.is_file() and not p.name.endswith(".meta.json"))
+        diagnostics.append({"familia": familia, "patró": patró, "fitsxers": trobats})
+    if not (finestres or eficiencia or empalmades or verifs):
+        falten.append(f"la campanya {id_!r} no exporta cap peça de verificació: es busquen "
+                      f"`resultats/*/{FINESTRES_FITXER}`, `{EFICIENCIA_GLOB}`, `{EMPALMAT_GLOB}` i un "
+                      f"`esp3_v2_*.json` al costat d'un artefacte de verificació. {_on_buscar()}")
+    return {"rel": CAMP_REL + id_ + "/resultats/", "finestres": finestres, "eficiencia": eficiencia,
+            "empalmades": empalmades, "canals": canals, "esp3_v2_verif": verifs,
+            "excloses": excloses, "diagnostics_v11": diagnostics, "falten": falten}
+
+
 def comparacio(id_: str) -> Dict[str, Any]:
     """Tot el que la UI pinta d'una campanya d'ESP-3 d'una sola vegada: la campanya, la demanda, les
     agrupacions, la selecció §7.1 i l'`esp3_v2` de cada candidat (validat contra els seus propis
@@ -204,6 +322,7 @@ def comparacio(id_: str) -> Dict[str, Any]:
     dem, e = _tenta(demanda, id_); falten += [e] if e else []
     agr, e = _tenta(agrupacions, id_); falten += [e] if e else []
     res, e = _tenta(resposta, id_); falten += [e] if e else []
+    ver, e = _tenta(verificacio, id_); falten += [e] if e else []
     ruta_sel = dir_ / SELECCIO_REL
     if ruta_sel.is_file():
         sel = _carrega_json(ruta_sel, "la selecció")
@@ -239,4 +358,5 @@ def comparacio(id_: str) -> Dict[str, Any]:
                            "doc": p, "meta": meta, "citables": citables, "avis": avis}
     return {"id": id_, "rel": CAMP_REL + id_ + "/", "campanya": campanya, "demanda": dem,
             "agrupacions": agr, "seleccio": sel, "seleccio_rel": SELECCIO_REL if sel else None,
-            "comuns": comuns, "candidats": candidats, "resposta": res, "falten": falten}
+            "comuns": comuns, "candidats": candidats, "resposta": res, "verificacio": ver,
+            "falten": falten}

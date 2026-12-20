@@ -181,6 +181,66 @@ def test_besso_la_fitxa_de_resposta_diu_on_són_les_corbes(tmp_path, monkeypatch
     assert exclosa and "és prova, no producció" in html
 
 
+@real
+def test_la_verificacio_es_llegeix_per_patró_i_exclou_les_proves(monkeypatch):
+    """La verificació (G4) es busca per patró de fitxer, no per nom de candidat: les peces que hi són surten
+    senceres i els directoris de prova es queden fora amb el motiu (MAI INVENTIS, com `resposta()`)."""
+    monkeypatch.setenv("NEUDET_ROOT", str(_NEU))
+    c = EC.comparacio("c_ref")
+    V = c["verificacio"]
+    assert V["falten"] == [], f"la verificació real ha de llegir-se sencera, falta: {V['falten']}"
+    assert V["finestres"] and V["eficiencia"] and V["empalmades"] and V["canals"]
+    assert len(V["esp3_v2_verif"]) == 1, "només l'esp3_v2 al costat d'un artefacte de verificació"
+    for x in V["excloses"]:
+        assert "verificació" in x["motiu"], x
+    # els diagnòstics de la v1.1 són un reserval: es llisten els camins que hi ha, no se'n dedueix cap valor
+    fam = {d["familia"]: d for d in V["diagnostics_v11"]}
+    assert set(fam) == {"condicionament", "incertesa", "agrupacions", "perfil_de_capacitat"}
+    for d in V["diagnostics_v11"]:
+        assert all(not f.endswith(".meta.json") for f in d["fitsxers"]), d
+
+
+@real
+def test_una_campanya_sense_verificacio_diu_on_buscar(tmp_path, monkeypatch):
+    neu = _faux_neudet(tmp_path)
+    (neu / EC.CAMP_REL / "plena" / "resultats").mkdir()
+    monkeypatch.setenv("NEUDET_ROOT", str(neu))
+    V = EC.verificacio("plena")
+    assert V["finestres"] == [] and V["falten"], "sense artefactes, el motiu ha de dir què es buscava"
+    assert EC.FINESTRES_FITXER in V["falten"][0] and "NEUDET_ROOT" in V["falten"][0]
+
+
+@real
+@node
+def test_besso_la_verificacio_posa_el_canvi_per_finestra_al_costat(tmp_path, monkeypatch):
+    """El resultat científic que demana Albert: el canvi de G_sostre per finestra, l'eficiència total i les
+    proporcions per canal al mateix lloc, amb els números de neudet literals (cap recalculat aquí)."""
+    monkeypatch.setenv("NEUDET_ROOT", str(_NEU))
+    from simui import api
+    c = api.esp3_campanya("c_ref")
+    html = _js("e3CrefVerificacio()", c, tmp_path)
+    doc = c["verificacio"]["finestres"][0]["doc"]
+    # el canvi més gran viatga tal com l'ha escrit neudet (i no es converteix en una proporció nova)
+    pitjor = min(doc["finestres"], key=lambda f: f["canvi_pct"])
+    assert f"{pitjor['canvi_pct']:.4g}" in html, "el canvi de la finestra no ha arribat a la pàgina"
+    assert "G<sub>sostre</sub>" in html and "G_verif / G_cerca" in html
+    # els limitants de cada banda es mostren literals, amb la fletxa que els separa
+    assert "→" in html and all(l in html for f in doc["finestres"]
+                               for l in (f["cerca"]["limitant"], f["verificacio"]["limitant"]))
+    # el que neudet no calcula es mostra com és: mai no es posa un 0 ni un «ok» al seu lloc
+    assert "no_calculat" in html
+    # eficiència total i proporcions per canal, al mateix document
+    ef = c["verificacio"]["eficiencia"][0]["doc"]
+    assert f"{ef['max_abs_z']:.4g}" in html and f"{ef['n_z']}" in html
+    prop = c["verificacio"]["empalmades"][0]["doc"]["nodes"]
+    node = next(iter(prop.values()))
+    assert f"{node['proporcions']['chi2']:.4g}" in html
+    assert f"{node['proporcions']['p']:.4g}" in html
+    assert f"{node['proporcions']['pi_G4'][0]:.4g}" in html
+    # el reserval v1.1 diu que encara no hi ha res, en lloc de deixar un forat silent
+    assert "encara no n'hi ha cap" in html
+
+
 def test_la_connexio_esta_als_dos_costats():
     assert "/api/esp3/campanyes" in _SERVER and "/api/esp3/campanya" in _SERVER
     assert 'id="e-sel-origen"' in INDEX and "e3CrefPinta" in INDEX
