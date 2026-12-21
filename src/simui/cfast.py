@@ -1,0 +1,802 @@
+"""cfast.py — el Laboratori d'espectrometria C-FAST (LAB-CFAST). Només lectura de `NEUDET_ROOT/disseny/cfast/`.
+
+C-FAST és un **estudi multicampanya**: les 134 respostes G4 no són d'una campanya, són 32 campanyes i 15 etapes
+de les quals surten 106 *hash* de geometria diferents. Per això la vista no parteix d'una campanya (com
+`esp3_campanya`) sinó del propi banc, i la navegació és bidireccional: de la font i del banc es va a la
+geometria i la resposta, i de la resposta es torna a la campanya d'origen (`campanya` + `cami` de cada R).
+
+Aquest mòdul **no calcula res**: ni la FOM, ni ràtios, ni mitjanes, ni recompte de nodes retirats. Llegeix el
+que neudet ha escrit i el lliura tal qual; els veredictes viatgen literals des dels documents de
+`docs/site/espectrometria/ESP3_CFAST_*.md`. Si una dada no hi és, no hi és: la vista diu on buscar-la i el
+mòdul la apunta a `falten` amb el camí exacte.
+
+**Un salt fora de `disseny/cfast/`**, aprovat per Albert el 21-12-2026: les **posicions** dels tubs i
+l'**ε(E) per tub** no són al banc, són al fitxer d'origen de cada campanya. Neidet ja va escriure el camí —
+`pre_b2/pesos.json#detectors[].fitxer` apunta a `disseny/campanyes/<id>/<cami>[/motors/<m>]/resultats_tub.json`
+i, dins, `candidats[<hash>].tubs[].{x, y, z, tipus, eps, sig}`. El hash es comprova abans d'unir, igual que a
+la resta de taules, i el camí es pren de la dada, mai d'una cadena escrita aquí.
+
+El que **no** s'inventa mai: els camps que la documentació **retira**. `sigint_domina` i
+`B_domini_amb_sigint` encara els escriu `cf3_comptadors.json`, però `ESP3_CFAST_SIGINT.md` diu que no s'han
+de citar. Sorten de `comptadors()` i queden anotats a `RETIRATS`.
+"""
+from __future__ import annotations
+
+import csv
+import gzip
+import json
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from simphy.mcgen import design as DES
+
+from . import ancores_neudet as ANC
+from .esp3_ui import Esp3Error, _carrega_json, citable, meta_de
+
+#: arrel de tot el banc.
+CFAST_REL = "disseny/cfast/"
+#: l'únic salt fora del banc: el fitxer d'origen de cada geometria, que `pre_b2/pesos.json#detectors[].fitxer`
+#: ja apunta. Llegeix `_tubs()`; el camí no s'escriu mai aquí.
+CAMpanyes_REL = "disseny/campanyes/"
+#: l'índex que neudet escriu per a la UI quan tanqui el contracte (§9.2): encara no hi és, vegeu `pendents()`.
+GALERIA_REL = "disseny/cfast/simui/"
+GALERIA_ESQUEMA = "cfast_galeria_v1"
+INDEX_REL = "index.json"
+CORBES_REL = "corbes.json.gz"
+
+#: Camps que `cf3_comptadors.json` escriu i `ESP3_CFAST_SIGINT.md:9-10` retira: «les dades són bones; el
+#: criteri, no». Es lleixen fora de `comptadors()` perquè la UI no els Citï per error.
+RETIRATS: Tuple[Tuple[str, str], ...] = (
+    ("sigint_domina", "docs/site/espectrometria/ESP3_CFAST_SIGINT.md"),
+    ("B_domini_amb_sigint", "docs/site/espectrometria/ESP3_CFAST_SIGINT.md"),
+)
+
+#: La llista curta del que **falta** perquè neudet l'exporti. No és una queixa: és el que la vista ha de dir
+#: on buscar, i el que el coordinador pot demanar. Cada entrada diu el camp, on viuria i per què no s'inventa.
+FALTS: Tuple[Dict[str, str], ...] = (
+    {"camp": "`diàmetre` del tub",
+     "on_buscar": "només hi ha `tipus` (p. ex. `lnd_252399`), que és un id de catàleg; el diàmetre no es troba resolt",
+     "per_què": "la §9.2 demana «tipus i diàmetre del catàleg»; avui el diàmetre no existeix en cap artefacte."},
+    {"camp": "`id` de la demanda",
+     "on_buscar": "cap artefacte de C-FAST no en porta cap",
+     "per_què": "la §9.2 la demana i avui no hi ha cap clau que la faci servir."},
+    {"camp": "`generador` i `mètode` del dissenyador",
+     "on_buscar": "`M1R/pareto.json` té `ajust`/`validacio`, però no diu quin generador invers (I.2–I.4) ho va fer",
+     "per_què": "sense això no es pot dir, per un candidat, si ve del generador directe o del invers."},
+    {"camp": "`llavor` (el valor, no un booleà)",
+     "on_buscar": "`M1R/replica.json#fonts[k].seed_hash_E` i `parells[].seed_comuna` són booleans",
+     "per_què": "diuen si la llavor era comuna, no quina era; no reprodueixen res."},
+    {"camp": "`pressupost` consumit (segons de GPU)",
+     "on_buscar": "el sidecar `meta.json` porta `runtime` = `{created_utc, host, python, argv, device, env}`; `device` és `\"cpu\"` però no hi ha durada",
+     "per_què": "la §9.2 fixa el pressupost en temps de GPU, i avui no hi ha cap segons escrits enlloc."},
+    {"camp": "`previst` vs `verificat` com a parella explícita",
+     "on_buscar": "`ESP3_DISSENY_INVERS.md` (:135) ho demana: «el guany previst i el mesurat»",
+     "per_què": "cap artefacte porta les dues xifres juntes; avui només hi ha la verificada."},
+    {"camp": "`A` (agrupació) com a clau de candidat",
+     "on_buscar": "`pre_b2/pesos.json#detectors[]` té `estimadors.{principal,secundari,suma}`, no una clau `A`",
+     "per_què": "sense la clau no es pot saber, per un candidat, a quina agrupació pertany."},
+    {"camp": "l'esquelet sencer del mapa I0",
+     "on_buscar": "cap artefacte sota `disseny/cfast/` s'hi acosta",
+     "per_què": "la §9.2 demana eixos, energies, capes, normalització i hash del motor; avui no existeixen."},
+    {"camp": "`disseny/cfast/simui/{index.json,corbes.json.gz}` (`cfast_galeria_v1`)",
+     "on_buscar": "el nom surt una sola vegada a neudet: `ESP3_DISSENY_INVERS.md:379`, dins de la porta de la fase 0",
+     "per_què": "no és un esquema, és un nom pendent: tot el banc corre pel camí de reserva fins que neudet l'escrigui."},
+    {"camp": "comptes aleatoris (`cf4c/`) i les dues finestres (`cf4a/`)",
+     "on_buscar": "`disseny/cfast/cf4c/` i `disseny/cfast/cf4a/`",
+     "per_què": "els directoris encara no existeixen; `pendents()` els deixa reservats i diu quins hi ha."},
+)
+
+#: On el contracte de neidet es diu una cosa i l'altra diu una altra. No es trien: es mostren les dues i es
+#: demana que es tanquin. Aquestes tres surten de llegir `ESP3_DISSENY_INVERS.md` contra els artefactes.
+DIVERGENCIES: Tuple[Dict[str, str], ...] = (
+    {"quin": "el nom de l'esquema",
+     "una": "`ESP3_DISSENY_INVERS.md:379` diu `cfast_galeria_v1` (forma curta)",
+     "altra": "7 esquemes del banc porten `neudet_cfast_<fase>_v1` i només 2 porten la curta `cfast_<fase>_v1`",
+     "estat": "a tancar amb neidet"},
+    {"quin": "les capes del mapa I0",
+     "una": "la §9.2 (:393) en llista quatre: eficiència, contrast, complementarietat, incertesa",
+     "altra": "`ESP3_DISSENY_INVERS.md:280` en llista cinc: resposta absoluta, contrast espectral, complementarietat, incertesa i **factibilitat**",
+     "estat": "a tancar amb neidet: falta `factibilitat`, i la primera no s'anomena igual"},
+    {"quin": "els talls espacials",
+     "una": "l'encàrrec de LAB-CFAST en demana dos (XY i XZ)",
+     "altra": "`ESP3_DISSENY_INVERS.md:133` en demana tres: **XY, XZ i YZ**",
+     "estat": "reservats els tres a `PENDENTS`; la vista no els implementa"},
+)
+
+#: Les peces que arribaran més endavant. Es llisten per patró: si el dia d'avant neudet les escriu, surten
+#: sense tocar el codi; si no, la vista diu que encara no hi són. Cap valor se'n dedueix.
+PENDENTS: Tuple[Tuple[str, str, str], ...] = (
+    ("B2", "disseny/cfast/B2/", "el material de B2: `ESP3_CFAST_B2_MATERIALS.md` i `ESP3_CFAST_B2_REVISIO.md` "
+                                "ja ho descriuen; les dades de `B2/` encara no hi són."),
+    ("cf4c", "disseny/cfast/cf4c/", "comptes aleatoris (lectura additiva quan neidet tanqui CF.4c)."),
+    ("cf4a", "disseny/cfast/cf4a/", "les dues finestres (lectura additiva quan neidet tanqui CF.4a)."),
+    ("i0_talls", "disseny/cfast/simui/", "els talls espacials XY, XZ i **YZ** del mapa invers I0 "
+                                         "(`ESP3_DISSENY_INVERS.md:133`): la pestanya ja hi és a la UI, buida, "
+                                         "i s'omplirà quan l'esquema tanqui. Amb posició del tall, selector "
+                                         "d'energia o finestra i selector de capa."),
+)
+
+#: El contracte §9.2 (`ESP3_DISSENY_INVERS.md`, ESP3_DISSENY_INVERS de neidet): **proposat**, encara no
+#: exportat. Viu aquí perquè la vista pugui dir, camp a camp, quin hi és i quin falta — no perquè hi hagi res.
+CONTRACTE_92_CANDIDAT: Tuple[str, ...] = (
+    "id_geometria", "hash_motor", "tubs", "A", "pesos", "id_demanda",
+    "metriques_ajust", "metriques_validacio", "generador", "metode", "llavor",
+    "pressupost_consumit", "previst", "verificat", "procedencia",
+)
+CONTRACTE_92_MAPA: Tuple[str, ...] = (
+    "eixos", "energies", "capes", "normalitzacio", "hash_motor",
+)
+#: Les quatre capes de la §9.2. La :280 en diu cinc i la primera no s'anomena igual — vegeu `DIVERGENCIES`.
+CONTRACTE_92_CAPES: Tuple[str, ...] = ("eficiencia", "contrast", "complementarietat", "incertesa")
+
+#: La convenció d'esquemes del banc, tal com està escrita ara: `neudet_cfast_<fase>_v1` (7 fitxers) i
+#: `cfast_<fase>_v1` (2). `cfast_galeria_v1` segueix la curta; la llarga seria `neudet_cfast_galeria_v1`.
+#: Es llisten aquí perquè la proposta a neidet triï una, no perquè la UI triï.
+ESQUEMES_BANC: Tuple[str, ...] = (
+    "neudet_cfast_l1_v1", "neudet_cfast_sigint_v1", "neudet_cfast_banc_v1", "neudet_cfast_b1_v1",
+    "neudet_cfast_l2b_v1", "neudet_cfast_m1r_resum_v1", "neudet_cfast_m1r_pareto_v1",
+    "neudet_cfast_m1r_replica_v1", "cfast_transfer_v1", "cfast_pre_b2_v1",
+)
+
+
+def _arrel() -> Path:
+    return DES.neudet_root() / CFAST_REL
+
+
+def _on_buscar() -> str:
+    neu = DES.neudet_root()
+    return (f"NEUDET_ROOT={neu} apunta al repo de neudet; el banc C-FAST és a {neu / CFAST_REL} "
+            f"(L1, L1b, L2, L2b, M1R, transfer, pre_b2 i B2_MAT). Qui ho escriu és `scripts/espectro/"
+            f"esp3_cfast_*.py`; els documents del banc són a `docs/site/espectrometria/ESP3_CFAST_*.md`.")
+
+
+def _ruta(rel: str) -> Path:
+    return _arrel() / rel
+
+
+def _peça(rel: str, claus: Sequence[str], què: str) -> Dict[str, Any]:
+    """Un JSON del banc amb les seves claus estructurals comprovades, la seva provenance i si és citable.
+
+    Si falta una clau estructural s'atura dient qui l'ha d'escriure: una taula a mitges es pinta com a
+    buida i sembla que la dada no hi fos, i aquí mai no es confon «no hi és» amb «no se sap llegir».
+    """
+    ruta = _ruta(rel)
+    d = _carrega_json(ruta, què)
+    falta = [k for k in claus if k not in d]
+    if falta:
+        raise Esp3Error(
+            f"cfast: {ruta} no porta {falta} (hi ha {sorted(d)}). Qui ho escriu és "
+            f"`scripts/espectro/esp3_cfast_*.py` i la UI no dedueix cap clau. {_on_buscar()}")
+    meta = d.get("meta") if isinstance(d.get("meta"), dict) else meta_de(ruta)
+    return {"rel": CFAST_REL + rel, "doc": d, "meta": meta, "citables": citable(d, meta)}
+
+
+def _files(rel: str) -> Dict[str, Any]:
+    """Un CSV (o `.csv.gz`) del banc: columnes reals i files com a mapes de cadenes.
+
+    Les columnes es llegeixen del fitxer, no d'una llista escrita aquí: si neidet n'afegeix una, surta.
+    """
+    ruta = _ruta(rel)
+    if not ruta.is_file():
+        raise Esp3Error(f"cfast: no hi ha {ruta}. {_on_buscar()}")
+    abre = gzip.open if ruta.suffix == ".gz" else open
+    with abre(ruta, "rt", encoding="utf-8", newline="") as f:  # type: ignore[arg-type]
+        llegidor = csv.DictReader(f)
+        columnes = list(llegidor.fieldnames or [])
+        files = [dict(r) for r in llegidor]
+    if not columnes:
+        raise Esp3Error(f"cfast: {ruta} no té capçalera: no es pot presentar com a taula. {_on_buscar()}")
+    return {"rel": CFAST_REL + rel, "columnes": columnes, "files": files, "n": len(files),
+            "meta": meta_de(ruta)}
+
+
+def _num(v: Optional[str]) -> Optional[float]:
+    """Un camp CSV a número, o `None` si ve buit: `energia.csv#control_S` ve buit de franc i `0` no és el mateix."""
+    if v is None or v == "":
+        return None
+    try:
+        return float(v)
+    except ValueError:
+        return None
+
+
+def _comptadors_bruts() -> Dict[str, Any]:
+    """`L1/cf3_comptadors.json`, amb el `index_R` posat a mà.
+
+    Aquest fitxer és l'únic del banc que **no** porta `index_R` per registre: l'índex és la posició a `R[]`.
+    Es deixa escrit aquí perquè tota la resta del mòdul (i la UI) trigui per `index_R` igual que la resta de
+    taules, i perquè el dia que neidet afegeixi la clau no cal canvi: manda la clau.
+    """
+    p = _peça("L1/cf3_comptadors.json", ("schema", "n_R", "R"), "el comptador de L1")
+    doc = p["doc"]
+    n = doc.get("n_R")
+    if n != len(doc["R"]):
+        raise Esp3Error(
+            f"cfast: L1/cf3_comptadors.json diu `n_R`={n} pero `R[]` en té {len(doc['R'])}: "
+            f"qui ho escriu és `esp3_cfast_l1.py`. {_on_buscar()}")
+    regs = []
+    for i, r in enumerate(doc["R"]):
+        clau = r.get("index_R")
+        regs.append({**r, "index_R": i if clau is None else clau, "index_R_posicio": i})
+    return {**p, "n_R": n, "R": regs}
+
+
+def _treu_retirats(m: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
+    """Elimina d'un bloc `M0`/`M1` els camps retirats per la documentació i diu quins n'han sortit."""
+    surten = [k for k, _ in RETIRATS if k in m]
+    return {k: v for k, v in m.items() if k not in surten}, surten
+
+
+def _mesura(r: Dict[str, Any]) -> Dict[str, Any]:
+    """Els blocs `M0`/`M1` d'una R, sense els camps retirats."""
+    out: Dict[str, Any] = {}
+    for banda in ("M0", "M1"):
+        if isinstance(r.get(banda), dict):
+            net, surten = _treu_retirats(r[banda])
+            out[banda] = {**net, "_retirats": surten}
+    return out
+
+
+def _volts(v: Any) -> List[Any]:
+    return list(v) if isinstance(v, (list, tuple, set)) else [v]
+
+
+def sel_de(text: Optional[str]) -> Optional[List[float]]:
+    """La selecció de la URL (`?index_R=17,21,71`) a llista de girs: `None` si no se'n demana cap, i llavors
+    surten **totes** les files. Un valor que no sigui un número no es descarta en silenci: peta dient què s'ha
+    llegit, perquè una selecció mal escrita que filtres qui sap què és pitjor que un error."""
+    if text is None or str(text).strip() == "":
+        return None
+    out = []
+    for x in str(text).replace(";", ",").split(","):
+        x = x.strip()
+        if x == "":
+            continue
+        try:
+            out.append(float(x))
+        except ValueError:
+            raise Esp3Error(f"cfast: la selecció {text!r} no és una llista de `index_R`; "
+                            f"{x!r} no és un número. {_on_buscar()}")
+    return out or None
+
+
+def _hash_de(r: Dict[str, Any]) -> str:
+    """El *hash* d'una fila, de la clau que la taula que sigui: `L1b/banc/cr_per_forma.csv` i
+    `L1b/sigint_l1b.csv` guarden `R` com a `<cami>#<hash>` i la resta porta `hash` a vista."""
+    camí, _, h = str(r.get("R", "")).rpartition("#")
+    return str(h or r.get("hash") or "")
+
+
+def _triar(files: List[Dict[str, Any]], index_R: Optional[Any] = None,
+           hash_: Optional[Any] = None, forma: Optional[Any] = None) -> List[Dict[str, Any]]:
+    """Filtra files de qualsevol taula del banc per la **selecció** de la UI: `index_R`, `hash` o `forma`.
+    Sense cap filtre en surten totes: el filtre tria què es mostra, mai no n'hi afegeix ni n'hi treu.
+    """
+    out = files
+    if index_R is not None:
+        volts = {float(v) for v in _volts(index_R)}
+        out = [r for r in out if _num(r.get("index_R")) in volts]
+    if hash_ is not None:
+        volts = {str(h) for h in _volts(hash_)}
+        out = [r for r in out if _hash_de(r) in volts]
+    if forma is not None:
+        volts = {str(f) for f in _volts(forma)}
+        out = [r for r in out if str(r.get("forma")) in volts]
+    return out
+
+
+def comptadors(index_R: Optional[Any] = None) -> Dict[str, Any]:
+    """El banc brut de L1: les R, els seus *hash*, la campanya i l'etapa d'origen, el nombre de tubs, el
+    llindar i els tipus de tub. La provenance de qui ho va generar viatja amb el fitxer.
+
+    Per defecte surten **totes** les R, amb els seus `llindar_keV` nuls tal com són (32 de les 134 no en
+    tenen): no es filtra ni s'ordena per cap criteri de benvolença. `index_R` és la selecció de la UI.
+    """
+    p = _comptadors_bruts()
+    totes = [{k: v for k, v in r.items() if k not in ("M0", "M1")} | {"index_R": r["index_R"], **_mesura(r)}
+             for r in p["R"]]
+    R = _triar(totes, index_R=index_R)
+    # Els recomptes (n_R, hashes, campanyes, etapes) són del **banc sencer**, no de la selecció: si canviessin
+    # amb el filtre, la Galeria no podria dir «134 respostes, 106 hashes» mentre es mira una sola R.
+    per_hash: Dict[str, List[int]] = {}
+    for r in totes:
+        per_hash.setdefault(str(r.get("hash")), []).append(r["index_R"])
+    campanyes: Dict[str, List[int]] = {}
+    for r in totes:
+        campanyes.setdefault(str(r.get("campanya")), []).append(r["index_R"])
+    return {"n_R": p["n_R"], "n_hashes": len(per_hash), "R": R, "n_seleccionades": len(R),
+            "campanyes": [{"campanya": c, "index_R": i} for c, i in sorted(campanyes.items())],
+            "etapes": sorted({str(r.get("etapa")) for r in totes}),
+            "tipus_tubs": sorted({t for r in totes for t in (r.get("tipus_tubs") or [])}),
+            "per_hash": per_hash, "hashos_repetits": {k: v for k, v in per_hash.items() if len(v) > 1},
+            "banc": p["doc"].get("banc"), "convencions": p["doc"].get("convencions"),
+            "meta": p["meta"], "citables": p["citables"]}
+
+
+#: Les claus de `tubs[]` al fitxer d'origen que la Galeria hi pot mostrar tal quals. El que no hi és
+#: (`diàmetre`, per exemple) no s'afegeix aquí: si neidet l'escriu, la vista el llegirà de la fila.
+TUBS_CLAUS = ("i", "x", "y", "z", "tipus", "sentit", "forat", "he3_atm")
+
+
+def _origen(cami: Any, i_r: int, falten: List[str]) -> Optional[Path]:
+    """Obre el fitxer d'origen que `pre_b2/pesos.json` apunta. El camí ve de la dada, mai d'una plantilla.
+
+    Es rebutja qualsevol camí absolut o que surti del repo (`..`): és una ruta que ve d'un fitxer, i la UI
+    no obre el que li digui un JSON sense comprovar on acaba.
+    """
+    if not cami or not isinstance(cami, str):
+        falten.append(f"index_R={i_r}: `pre_b2/pesos.json#detectors[]` no porta `fitxer`; "
+                      f"sense ell no hi ha geometria d'origen. {_on_buscar()}")
+        return None
+    p = Path(cami)
+    if p.is_absolute() or ".." in p.parts:
+        falten.append(f"index_R={i_r}: `fitxer`={cami!r} no és un camí relatiu dins del repo; "
+                      f"no s'obre. {_on_buscar()}")
+        return None
+    ruta = DES.neudet_root() / cami
+    if not ruta.is_file():
+        falten.append(f"index_R={i_r}: el fitxer d'origen {ruta} no hi és, tot i que "
+                      f"`pesos.json#detectors[]` l'apunta. Qui l'escriu és "
+                      f"`src/neudet/disseny/resultats_tub.py`. {_on_buscar()}")
+        return None
+    return ruta
+
+
+def _tubs(i_r: int, hash_: str, pes: Optional[Dict[str, Any]], falten: List[str],
+          corbes: bool = False) -> Dict[str, Any]:
+    """Tubs i pesos d'una R: el que hi ha al banc (`id_tubs`, `interior`, estimadors) més les **posicions** i
+    l'**ε(E) per tub** del fitxer d'origen, amb el hash comprovat abans d'unir.
+
+    El número de fila **canvia** entre fitxers (l'ordre de `detectors[]` no és l'ordre de `cf3`), i per això
+    la unió es fa per `index_R` *i* per hash: si no quadren, la fila no s'uneix i el motiu queda escrit. El
+    hash es torna a comprovar dins del fitxer d'origen (`candidats[<hash>]`): si el hash ja no hi és, la
+    geometria d'aquella fila ha canviat i no s'adjunten tubs d'altri.
+    """
+    if pes is None:
+        falten.append(f"index_R={i_r}: no hi ha detector a `pre_b2/pesos.json#detectors[]`. {_on_buscar()}")
+        return {"disponible": False, "origen": None, "tubs": None, "energies_MeV": None}
+
+    base = {"disponible": True, "fitxer_origen": pes.get("fitxer"), "id_tubs": pes.get("id_tubs"),
+            "interior": pes.get("interior"), "estimadors": pes.get("estimadors"),
+            "posicions": None, "eps_per_tub": None}
+
+    ruta = _origen(pes.get("fitxer"), i_r, falten)
+    if ruta is None:
+        return base
+    doc = _carrega_json(ruta, f"el fitxer d'origen de index_R={i_r}")
+    candidats = doc.get("candidats")
+    if not isinstance(candidats, dict):
+        falten.append(f"index_R={i_r}: {ruta.name} no porta `candidats`. {_on_buscar()}")
+        return base
+    cand = candidats.get(hash_)
+    if not isinstance(cand, dict):
+        falten.append(f"index_R={i_r}: el hash {hash_} no és a `candidats` de {ruta.name} "
+                      f"(hi ha {len(candidats)} candidats): la geometria ha canviat i els tubs "
+                      f"que hi hagin són d'una altra. {_on_buscar()}")
+        return base
+    tubs = cand.get("tubs")
+    if not isinstance(tubs, list) or not tubs:
+        falten.append(f"index_R={i_r}: `candidats[{hash_}].tubs` de {ruta.name} és buit o no hi és. "
+                      f"{_on_buscar()}")
+        return base
+    base["origen"] = {"cami": str(pes.get("fitxer")), "nom": cand.get("nom"), "ronda": cand.get("ronda"),
+                      "n": cand.get("n"), "motor": doc.get("motor"), "etapa": doc.get("etapa"),
+                      "campanya": doc.get("campanya")}
+    # Les corbes (ε(E), `sig` i comptes) pesen ~17 kB per R i només les demana una selecció: sense `corbes`
+    # la fila porta la geometria, no els 24 punts de cada tub.
+    base["tubs"] = [{c: t.get(c) for c in TUBS_CLAUS if c in t}
+                    | ({k: t.get(k) for k in ("eps", "sig", "comptes") if corbes} if corbes else {})
+                    for t in tubs]
+    base["energies_MeV"] = doc.get("energies_MeV") if corbes else None
+    base["corbes"] = corbes
+    base["font"] = doc.get("font")
+    return base
+
+
+def graella() -> Dict[str, Any]:
+    """La graella de nodes de transport i els trams, tal com els va mesurar CF.0: `L1/cf0_inventari.json`.
+
+    El **buit 0,1–0,5 MeV** no es dedueix mirant les energies: neidet ja l'ha escrit com a tram amb
+    `n_interiors: 0`, i aquí surt literal, amb la massa de cada font per tram (`massa_b0_per_tram`) per veure
+    si és negligible **després** de mesurar-la, com diu `ESP3_DISSENY_INVERS.md:298`.
+    """
+    p = _peça("L1/cf0_inventari.json",
+              ("schema", "graella_transport_MeV", "n_nodes", "nodes_per_tram", "massa_b0_per_tram"),
+              "l'inventari de graella de CF.0")
+    doc = p["doc"]
+    trams = doc["nodes_per_tram"]
+    return {"schema": doc.get("schema"), "graella_MeV": doc.get("graella_transport_MeV"),
+            "n_nodes": doc.get("n_nodes"), "trams": trams,
+            "buits": [t for t in trams if t.get("n_interiors") == 0],
+            "massa_b0_per_tram": doc.get("massa_b0_per_tram"),
+            "font_central": doc.get("R_g4_font_central"),
+            "meta": p["meta"], "citables": p["citables"]}
+
+
+def docs() -> Dict[str, Any]:
+    """L'annex documental: cada veredicte que la UI cita, amb el `fitxer:línia` **resolt contra neidet** i la
+    frase literal. Cap número de línia escrit a mà: `ancores_neudet.resol_cfast` busca la frase i, si el
+    document s'ha mogut, la línia va amb ell; si el text ja no hi és, queda a `None` i la vista diu que la
+    citació ja no es pot fer.
+    """
+    root = DES.neudet_root()
+    res = ANC.resol_cfast(root)
+    cache: Dict[Tuple[Tuple[str, ...], str], List[str]] = {}
+    out = []
+    for nom, (dir_, fitxer, _) in ANC.ANCORES_CFAST.items():
+        lin = res.get(nom)
+        txt = None
+        if lin is not None:
+            k = (dir_, fitxer)
+            if k not in cache:
+                cache[k] = (root.joinpath(*dir_) / fitxer).read_text(encoding="utf-8").splitlines()
+            txt = cache[k][lin - 1]
+        out.append({"id": nom, "fitxer": "/".join(dir_ + (fitxer,)), "linia": lin, "text": txt})
+    return {"ancores": out, "n": len(out),
+            "n_resoltes": sum(1 for x in out if x["linia"] is not None),
+            "arrel": str(root)}
+
+
+def galeria(index_R: Optional[Any] = None, corbes: bool = False) -> Dict[str, Any]:
+    """La taula de la Galeria: una fila per R amb geometria, tubs, pesos i resposta, unida per `index_R` i
+    hash comprovat entre `L1/cf3_comptadors.json` i `pre_b2/pesos.json`.
+
+    Si neudet escriu l'índex `cfast_galeria_v1` (`disseny/cfast/simui/index.json`) manda ell: la lectura
+    accepta **qualsevol** nombre de registres d'aquest esquema —no les 134 d'avui— i els candidats nous del
+    dissenyador surten sense tocar res. Sense índex, es cau als fitxers de `disseny/cfast/` presents i es diu
+    clarament per on va.
+
+    `index_R` és la selecció de la UI (un número o una llista); sense selecció en surten totes. `corbes`
+    adereça la ε(E), `sig` i els comptes de cada tub —17 kB per R— i per això només el demana una selecció.
+    """
+    falten: List[str] = []
+    idx, e = _tenta(_galeria_v1)
+    falten += [e] if e else []
+
+    comp, e = _tenta(comptadors)
+    falten += [e] if e else []
+    pes, e = _tenta(_peça, "pre_b2/pesos.json",
+                    ("schema", "E_MeV", "formes_MeV", "fonts", "detectors"), "els pesos de pre_b2")
+    falten += [e] if e else []
+
+    per_index: Dict[int, Dict[str, Any]] = {}
+    if pes:
+        for d in pes["doc"]["detectors"]:
+            per_index[int(d["index_R"])] = d
+
+    banc = (comp or {}).get("R", [])
+    sel = _triar(banc, index_R=index_R)
+
+    # Les files que **no** s'uneixen es miren sobre el banc sencer, no sobre la selecció: una fila trencada
+    # ha de quedar escrita encara que la UI estigui mirant una altra R.
+    fora: List[Dict[str, Any]] = []
+    for r in banc:
+        i_r, h = int(r["index_R"]), str(r.get("hash"))
+        d = per_index.get(i_r)
+        if d is not None and str(d.get("hash")) != h:
+            fora.append({"index_R": i_r, "hash_cf3": h, "hash_pesos": d.get("hash"),
+                         "motiu": "el hash de `cf3_comptadors.json` i el de `pre_b2/pesos.json` no quadren "
+                                  "per aquest `index_R`: la fila no s'uneix (el número de fila pot canviar)."})
+
+    files: List[Dict[str, Any]] = []
+    for r in sel:
+        i_r, h = int(r["index_R"]), str(r.get("hash"))
+        d = per_index.get(i_r)
+        if d is not None and str(d.get("hash")) != h:
+            d = None
+        files.append({"index_R": i_r, "hash": h, "campanya": r.get("campanya"), "etapa": r.get("etapa"),
+                      "cami": r.get("cami"), "nom": r.get("nom"), "n_tubs": r.get("n_tubs"),
+                      "llindar_keV": r.get("llindar_keV"), "tipus_tubs": r.get("tipus_tubs"),
+                      "tubs": _tubs(i_r, h, d, falten, corbes=corbes), "mesura": _mesura(r)})
+
+    n = len(banc)
+    return {"esquema": (idx or {}).get("esquema") or "reserva (fitxers de disseny/cfast/)",
+            "index": idx, "n": n, "n_seleccionades": len(files), "files": files, "fora": fora,
+            "E_MeV": (pes or {}).get("doc", {}).get("E_MeV"),
+            "formes_MeV": list(((pes or {}).get("doc", {}).get("formes_MeV") or {}).keys()),
+            "fonts": (pes or {}).get("doc", {}).get("fonts"),
+            "banc": (pes or {}).get("doc", {}).get("banc"),
+            "meta": (pes or {}).get("meta"), "citables": (pes or {}).get("citables"),
+            "falten": falten}
+
+
+def _galeria_v1() -> Dict[str, Any]:
+    """L'índex `cfast_galeria_v1` si neudet l'ha publicat; `None` si no hi és (i la Galeria va de reserva).
+
+    L'esquema encara no ha tancat (§9.2). Aquí **no** se'n suposa cap forma concreta: es comprova la clau
+    `schema`, es llisten les claus que hi hagi de veritat i es reporta quins dels camps proposats falten.
+    Cap candidat es filtra per nombre: en surten tots, n'hi hagi 3 o 300.
+    """
+    ruta = _ruta(GALERIA_REL + INDEX_REL)
+    if not ruta.is_file():
+        return None
+    d = _carrega_json(ruta, "l'índex de la Galeria C-FAST")
+    esquema = d.get("schema")
+    if esquema != GALERIA_ESQUEMA:
+        raise Esp3Error(
+            f"cfast: {ruta} diu `schema`={esquema!r} i no {GALERIA_ESQUEMA!r}: o el contracte ha canviat de "
+            f"versió, o el fitxer no és l'índex de la Galeria. {_on_buscar()}")
+    candidats = d.get("candidats")
+    if not isinstance(candidats, list):
+        raise Esp3Error(
+            f"cfast: {ruta} no porta una llista `candidats` (hi ha {sorted(d)}). El contracte §9.2 de "
+            f"`ESP3_DISSENY_INVERS.md` ho fixa i la UI no inventa on és. {_on_buscar()}")
+    falten_camps = [c for c in candidats[0] if c not in CONTRACTE_92_CANDIDAT] if candidats else []
+    return {"esquema": esquema, "rel": GALERIA_REL + INDEX_REL, "claus": sorted(d),
+            "n_candidats": len(candidats), "candidats": candidats,
+            "camps_no_proposats": falten_camps,
+            "camps_proposats_absents": [c for c in CONTRACTE_92_CANDIDAT
+                                        if candidats and c not in candidats[0]],
+            "mapa_i0": d.get("mapa_i0"), "meta": meta_de(ruta)}
+
+
+def comptatge(index_R: Optional[Any] = None, forma: Optional[Any] = None) -> Dict[str, Any]:
+    """Fonts, formes admissibles de B1 i la reserva. Les 37 formes del preregistre congelat surten per
+    família amb el seu `estat`, i les **cues i buits** es fan visibles amb el que neudet ja hamesurat:
+    `nivell_cua`, les mescles declarades i els trams febles de `L1b/sigint_l1b.csv`.
+
+    No es recalcula cap suma ni cap pes: `pes_familia_intern` i `pes_global` són els de neidet.
+    """
+    falten: List[str] = []
+    pre, e = _tenta(_peça, "L2/preregistre_v1.json",
+                    ("versio", "estat", "formes", "nivell_cua", "mescles"), "el preregistre de B1")
+    falten += [e] if e else []
+    l1b, e = _tenta(_files, "L1b/sigint_l1b.csv")
+    falten += [e] if e else []
+    sig, e = _tenta(_files, "L2/sigint.csv")
+    falten += [e] if e else []
+
+    formes = (pre or {}).get("doc", {}).get("formes", {})
+    per_familia: Dict[str, List[Dict[str, Any]]] = {}
+    for nom, v in formes.items():
+        per_familia.setdefault(str(v.get("familia")), []).append({"forma": nom, **v})
+    # El preregistre (formes, reserva, mescles) no es filtra mai: és el catàleg sencer, no una fila del banc.
+    cues = []
+    if l1b:
+        camps = ("forma", "familia", "M", "a_extrems", "a_tram_feble", "b_tram_feble",
+                 "massa_tram_feble", "dom_t1", "dom_t2", "dom_t5", "dom_t10")
+        for r in _triar(l1b["files"], index_R=index_R, forma=forma):
+            cues.append({c: r.get(c) for c in camps if c in r})
+    variances = []
+    if sig:
+        camps = ("id", "familia", "index_R", "metode", "part_sigint_var", "part_feble_var",
+                 "int_ge_mc", "feble_majoria", "domina_L1")
+        for r in _triar(sig["files"], index_R=index_R, forma=forma):
+            variances.append({c: r.get(c) for c in camps if c in r})
+    return {"versio": (pre or {}).get("doc", {}).get("versio"),
+            "estat": (pre or {}).get("doc", {}).get("estat"),
+            "l3": (pre or {}).get("doc", {}).get("L3"),
+            "preregistre": (pre or {}).get("doc", {}).get("preregistre"),
+            "nivell_cua": (pre or {}).get("doc", {}).get("nivell_cua"),
+            "mescles": (pre or {}).get("doc", {}).get("mescles"),
+            "sha256": (pre or {}).get("doc", {}).get("sha256"),
+            "n_formes": len(formes), "per_familia": per_familia,
+            "reserva": [f for v in per_familia.values() for f in v if f.get("estat") == "reserva"],
+            "cues_i_buits": cues, "variances": variances,
+            "columnes_sigint": (sig or {}).get("columnes"), "meta": (pre or {}).get("meta"),
+            "citables": (pre or {}).get("citables"), "falten": falten}
+
+
+def suma_ponderacio(index_R: Optional[Any] = None, forma: Optional[Any] = None) -> Dict[str, Any]:
+    """Suma vs ponderació del banc: `C/R`, biaix `B` i `ε*` (absoluta i relativa) per forma, tal com els
+    escriu `L1b/banc/cr_per_forma.csv`. Aquí la clau de la R és `<cami>#<hash>`, no un `index_R`: la unió
+    amb el banc es fa per hash i el motiu, si no quadra, queda escrit. Per això el filtre de la selecció es
+    fa per `forma` o per hash, i `index_R` només hi entra si la fila del banc ja porta la clau.
+    """
+    t = _files("L1b/banc/cr_per_forma.csv")
+    sel = _triar(t["files"], index_R=index_R, forma=forma)
+    per_hash: Dict[str, List[Dict[str, Any]]] = {}
+    for r in sel:
+        per_hash.setdefault(_hash_de(r), []).append(r)
+    resum = _peça("L1b/banc/resum.json", ("schema",), "el resum del banc L1b")
+    return {**t, "files": sel, "n_seleccionades": len(sel), "n_hashes": len(per_hash),
+            "per_hash": per_hash, "banc_resum": resum, "columnes": t["columnes"]}
+
+
+def pareto(index_R: Optional[Any] = None) -> Dict[str, Any]:
+    """L'ajust i la **retirada de nodes**, separats.
+
+    `M1R/pareto.json` porta per detector una llista de punts amb `variant` (`M0`, `M1c`, `M1a`), `f`, i els
+    blocs `ajust` i `validacio` **separats**. La retirada de nodes no es dedueix aquí: la porta el propi
+    `variant` de neidet, i la UI només mostra quin és quin. Els inviables de `M1b_proposta` també són de
+    neidet i es llisten tal quals.
+    """
+    p = _peça("M1R/pareto.json", ("schema", "E_MeV", "f", "detectors"), "el pareto de M1R")
+    doc = p["doc"]
+    det = doc["detectors"]
+    variants = sorted({str(pt.get("variant")) for d in det for pt in d.get("punts", [])})
+    sel = _triar(det, index_R=index_R)
+    return {"schema": doc.get("schema"), "E_MeV": doc.get("E_MeV"), "f": doc.get("f"),
+            "fonts": doc.get("fonts"), "variants": variants, "n": len(det),
+            "detectors": sel, "n_seleccionades": len(sel),
+            "inviables": [{"index_R": d.get("index_R"), "hash": d.get("hash"),
+                           "inviables": (d.get("M1b_proposta") or {}).get("inviables")}
+                          for d in det if (d.get("M1b_proposta") or {}).get("inviables")],
+            "meta": p["meta"], "citables": p["citables"]}
+
+
+def transferencia(index_R: Optional[Any] = None) -> Dict[str, Any]:
+    """Retirades de família vs interpoladors: `transfer/models/models.csv` porta `familia_B` i `familia_eta`
+    per fila, i les dues no han de coincidir. Quan no quadren, el model és un **interpolador** creuat; quan
+    quadren, la família s'hi ha pogut mantenir. Aquesta comparació la fa la vista amb els dos camps tal
+    quals —el mòdul només llegeix i agrupa per compte de files, que no és càlcul físic.
+    """
+    t = _files("transfer/models/models.csv")
+    # Els comptes van sobre la taula **sencera**: «quants models creuen família» és una propietat del banc,
+    # no de la selecció que miri la UI.
+    creuats: Dict[str, int] = {}
+    per_model: Dict[str, int] = {}
+    for r in t["files"]:
+        per_model[str(r.get("model"))] = per_model.get(str(r.get("model")), 0) + 1
+        clau = f"{r.get('familia_B')}|{r.get('familia_eta')}"
+        creuats[clau] = creuats.get(clau, 0) + 1
+    sel = _triar(t["files"], index_R=index_R)
+    resum = _peça("transfer/resum.json", ("schema",), "el resum del transfer")
+    return {**t, "files": sel, "n_seleccionades": len(sel),
+            "per_model": per_model, "creuaments_familia": creuats,
+            "familia_B": sorted({r.get("familia_B") for r in t["files"]}),
+            "familia_eta": sorted({r.get("familia_eta") for r in t["files"]}),
+            "resum": resum}
+
+
+def repliques() -> Dict[str, Any]:
+    """Procedència i rèpliques: `M1R/replica.json` (quantes fonts, quins parells, `max_delta`, si la llavor
+    era comuna i si la rèplica està **acreditada** com a independent) i la provenance de cada fitxer del banc.
+
+    El cas R17/R21 viu aquí: dos `index_R` que comparteixen *hash* i, per tant, la mateixa rèplica.
+    """
+    p = _peça("M1R/replica.json", ("schema", "fonts", "parells"), "les rèpliques de M1R")
+    doc = p["doc"]
+    parells = doc["parells"]
+    provenencia = []
+    for rel in ("L1/cf3_comptadors.json", "L1b/resum.json", "L2/resum.json", "L2b/resum.json",
+                "M1R/resum.json", "M1R/pareto.json", "pre_b2/meta.json"):
+        ruta = _ruta(rel)
+        if not ruta.is_file():
+            provenencia.append({"rel": CFAST_REL + rel, "hi_ha": False})
+            continue
+        m = meta_de(ruta)
+        provenencia.append({"rel": CFAST_REL + rel, "hi_ha": True, "meta": m,
+                            "citables": citable({}, m)})
+    return {"schema": doc.get("schema"), "fonts": doc.get("fonts"), "parells": parells,
+            "n_parells": len(parells),
+            "delta_no_nul": [x for x in parells if (x.get("max_delta") or 0) != 0],
+            "acreditades": [x for x in parells if x.get("independent_acreditada")],
+            "provenencia": provenencia, "meta": p["meta"], "citables": p["citables"]}
+
+
+def l2b(id_espectre: Optional[Any] = None, index_R: Optional[Any] = None) -> Dict[str, Any]:
+    """`L2b`: el buit 0,1–0,5 MeV i el diagnòstic per espectre.
+
+    El buit és la casella `D` de `L2b/resum.json` entre 0,1 i 0,5 MeV: es llegeix de la llista, no es
+    dedueix de les energies. El diagnòstic es filtra per `id` (espectre) i/o `index_R`, i **les dues
+    etiquetes del mètode viatjun**: el CSV diu `M1` i el document diu `M1a`; es mostren les dues.
+    """
+    falten: List[str] = []
+    res, e = _tenta(_peça, "L2b/resum.json", ("schema", "E", "D", "total"), "el resum de L2b")
+    falten += [e] if e else []
+    diag, e = _tenta(_files, "L2b/diagnostic.csv.gz")
+    falten += [e] if e else []
+    doc = (res or {}).get("doc", {})
+    E = doc.get("E") or []
+    buits = [{"E_i": E[i], "E_j": E[i + 1], "D": doc.get("D", [None] * (len(E) - 1))[i]}
+             for i in range(len(E) - 1)] if E and doc.get("D") else []
+    files = (diag or {}).get("files", [])
+    sel = [r for r in files if id_espectre is None or r.get("id") in set(_volts(id_espectre))]
+    sel = [r for r in sel if index_R is None or _num(r.get("index_R")) in {float(v) for v in _volts(index_R)}]
+    return {"schema": doc.get("schema"), "E": E, "percentils": doc.get("percentils"),
+            "total": doc.get("total"), "families": doc.get("families"), "buits": buits,
+            "diagnostic": sel, "n_diagnostic": len(sel), "n_diagnostic_total": len(files),
+            "columnes": (diag or {}).get("columnes"),
+            "etiquetes_metode": {"al_csv": sorted({r.get("metode") for r in files}),
+                                 "al_document": "M1a",
+                                 "nota": "el CSV diu `M1`; `ESP3_CFAST_L2b.md` diu M1a. Les dues viatgen."},
+            # Els ids són àncores de `ancores_neudet.ANCORES_CFAST`; la vista els resol amb `docs()` i cita
+            # la frase literal. Cap número de línia escrit aquí.
+            "citacions": {"retira_0_134": "L1B_RETIRA", "tautologic": "L1_0_134_TAUTOLOGIC",
+                          "no_informa": "L1_NO_INFORMA", "buit": "BUIT_0_1_0_5",
+                          "tram_feble": "TRAM_FEBLE"},
+            "meta": (res or {}).get("meta"), "citables": (res or {}).get("citables"), "falten": falten}
+
+
+def energia(index_R: Optional[Any] = None) -> Dict[str, Any]:
+    """Espectrometria M2/M3: `pre_b2/energia.csv` (M2, M3 dos grups i M3 per tub).
+
+    L'error va en MeV i **no es retalla**: els extrems arriben fins als 315,125 MeV i surten tots. El
+    `coef_sigma` és un coeficient de soroll, **no una σ d'una exposició concreta**, i ho diu la vista amb el
+    text del document, no amb un càlcul d'aquí.
+    """
+    t = _files("pre_b2/energia.csv")
+    sel = _triar(t["files"], index_R=index_R)
+    per_metode: Dict[str, int] = {}
+    for r in t["files"]:
+        per_metode[str(r.get("metode"))] = per_metode.get(str(r.get("metode")), 0) + 1
+    return {**t, "files": sel, "n_seleccionades": len(sel), "per_metode": per_metode,
+            "familia": sorted({r.get("familia") for r in t["files"]}),
+            "forma_mateix": [r for r in sel if r.get("forma_i") != r.get("forma_j")],
+            # L'extrem de la taula no es retalla: l'àncora diu fins a on arriba segons neudet.
+            "citacions": {"extrems": "PRE_B2_EXTREMS"},
+            "meta": _peça("pre_b2/meta.json", ("schema",), "pre_b2")["meta"]}
+
+
+def soroll(index_R: Optional[Any] = None) -> Dict[str, Any]:
+    """M3 amb soroll limitat: `pre_b2/soroll/soroll.csv`, amb `limit_ajust` i `error_solver`.
+
+    Aquí els extrems **no** arriben als 315 MeV (el `maxim` es queda molt per sota): ho diu el propi
+    fitxer, i la vista ho mostra perquè no sembli que els 315 MeV s'hagin retallat sinó que aquesta taula
+    no els contempla.
+    """
+    t = _files("pre_b2/soroll/soroll.csv")
+    sel = _triar(t["files"], index_R=index_R)
+    return {**t, "files": sel, "n_seleccionades": len(sel),
+            "per_metode": sorted({r.get("metode") for r in t["files"]}),
+            "limit_ajust_buits": sum(1 for r in t["files"] if r.get("limit_ajust") in ("", None)),
+            "meta": _peça("pre_b2/soroll/meta.json", ("schema",), "el soroll de pre_b2")["meta"]}
+
+
+def pendents() -> Dict[str, Any]:
+    """B2 marcat com a pendent, els ganxos de `cf4a/` i `cf4c/` preparats per a la lectura additiva, els
+    talls espacials XY/XZ del mapa I0 reservats, i la llista curta del que falten perquè neudet ho exporti.
+
+    Els fitxers esperats es busquen per patró: si ja hi són, surten; si no, la vista diu que encara no hi
+    són. Cap valor se'n dedueix ni s'inventa.
+    """
+    trobats = []
+    for nom, patró, què in PENDENTS:
+        fitsxers = sorted(str(p.relative_to(_arrel())) for p in _arrel().glob(patró + "**/*") if p.is_file())
+        trobats.append({"pendent": nom, "patró": patró, "què": què, "fitsxers": fitsxers,
+                        "hi_ha": bool(fitsxers)})
+    return {"pendents": trobats, "falts": list(FALTS), "divergencies": list(DIVERGENCIES),
+            "contracte_92": {"candidat": list(CONTRACTE_92_CANDIDAT), "mapa": list(CONTRACTE_92_MAPA),
+                             "capes": list(CONTRACTE_92_CAPES), "esquemes_banc": list(ESQUEMES_BANC),
+                             "estat": "proposat: el format encara no ha tancat a neidet",
+                             "citacions": {"talls": "DISSENY_TALLS", "capes": "DISSENY_CAPES",
+                                           "contracte": "DISSENY_CONTRACTE", "previst": "DISSENY_PREVIST"}},
+            "galeria_v1": {"rel": GALERIA_REL + INDEX_REL,
+                           "hi_ha": _ruta(GALERIA_REL + INDEX_REL).is_file()}}
+
+
+def _tenta(func, *args):
+    """`(valor o None, error o None)`: una peça que falta no bloqueja la resta del laboratori; el motiu va a
+    `falten` amb el camí exacte i la vista continua amb el que sí que hi ha."""
+    try:
+        return func(*args), None
+    except Esp3Error as exc:
+        return None, str(exc)
+
+
+#: Les vistes lleugeres, que entren enters al resum, i les grans, que només hi entren comptades.
+VISTES_LEVES = (("docs", docs), ("graella", graella), ("pendents", pendents), ("repliques", repliques))
+VISTES_GREUS = (("comptadors", comptadors), ("galeria", galeria), ("comptatge", comptatge),
+                ("suma_ponderacio", suma_ponderacio), ("pareto", pareto), ("transferencia", transferencia),
+                ("l2b", l2b), ("energia", energia), ("soroll", soroll))
+
+
+def tota(index_R: Optional[Any] = None) -> Dict[str, Any]:
+    """El resum del Laboratori C-FAST: les vistes lleugerament enters, i de la resta **només el compte i les
+    claus** perquè la pàgina sàpiga què hi ha abans de demanar-ho.
+
+    Les vistes grans (la Galeria, el comptatge, la suma/ponderació, el pareto, L2b, l'energia, el soroll) es
+    carreguen per `/api/cfast/<nom>` amb la selecció de la UI. Carregar-les totes de cop són 134 files amb
+    tubs, pesos i corbes: cap navegador ho necessita per Dibuixar la pàgina.
+    """
+    vistes: Dict[str, Any] = {}
+    falten: List[str] = []
+    for nom, func in VISTES_LEVES:
+        v, e = _tenta(func)
+        vistes[nom] = v
+        falten += [e] if e else []
+        falten += list((v or {}).get("falten") or [])
+    resum: Dict[str, Any] = {}
+    for nom, func in VISTES_GREUS:
+        v, e = _tenta(func, index_R)
+        falten += [e] if e else []
+        falten += list((v or {}).get("falten") or [])
+        resum[nom] = {"n": None if v is None else (v.get("n") or v.get("n_seleccionades")
+                                                   or v.get("n_R") or v.get("n_formes")
+                                                   or v.get("n_diagnostic")),
+                      "claus": sorted(v)[:40] if isinstance(v, dict) else [],
+                      "falten": sorted(set((v or {}).get("falten") or []))}
+    return {"banc": CFAST_REL, "rel": CFAST_REL, "vistes": vistes, "resum": resum,
+            "falten": sorted(set(falten)),
+            "nota": "les vistes grans es demanen soles per /api/cfast/<nom>, amb index_R (o `forma`)."}

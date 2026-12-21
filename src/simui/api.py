@@ -640,6 +640,36 @@ def esp3_campanya(id_: str) -> Dict[str, Any]:
     return EC.comparacio(id_)
 
 
+#: les vistes grosses del Laboratori C-FAST, que es demanen soles (una per crida, amb la selecció de la UI)
+_CFAST_GREUS = ("comptadors", "galeria", "comptatge", "suma_ponderacio", "pareto",
+                "transferencia", "l2b", "energia", "soroll")
+
+
+def cfast(index_R: str = "") -> Dict[str, Any]:
+    """LAB-CFAST: el resum del Laboratori d'espectrometria C-FAST (les vistes lleugeres enteres i les grans
+    comptades). Només lectura de `NEUDET_ROOT/disseny/cfast/`; vegeu `cfast.tota`."""
+    from . import cfast as CFA
+    return CFA.tota(CFA.sel_de(index_R))
+
+
+def cfast_vista(nom: str, index_R: str = "", forma: str = "", id_espectre: str = "",
+                corbes: str = "") -> Dict[str, Any]:
+    """LAB-CFAST: una vista concreta del laboratori, amb la selecció de la UI. Només lectura; els noms
+    admissibles són els de `cfast.VISTES_GREUS` i cap identificador de campanya no hi és codificat."""
+    from . import cfast as CFA
+    from .esp3_ui import Esp3Error
+    if nom not in _CFAST_GREUS:
+        raise Esp3Error(f"cfast: {nom!r} no és una vista del laboratori; en surten {list(_CFAST_GREUS)}.")
+    kwargs: Dict[str, Any] = {"index_R": CFA.sel_de(index_R)}
+    if nom in ("comptatge", "suma_ponderacio"):
+        kwargs["forma"] = forma or None
+    if nom == "l2b":
+        kwargs["id_espectre"] = id_espectre or None
+    if nom == "galeria":
+        kwargs["corbes"] = corbes.strip().lower() in ("1", "true", "sí", "si")
+    return getattr(CFA, nom)(**kwargs)
+
+
 def campanya_informes(id_: str, hash_: str = "") -> Dict[str, Any]:
     """INFORMES-UI (contracte §34): els informes per etapa (`etapes[].informes`) i les conclusions (`conclusions`) de la campanya `id_`;
     amb `hash_`, només els informes que en parlen. Sense les claus al manifest, res i cap error. Només lectura."""

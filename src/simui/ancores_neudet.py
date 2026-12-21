@@ -27,6 +27,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 DIS = ("src", "neudet", "disseny")
 CONTRACTES = ("docs", "site", "contractes")
 SCRIPTS = ("scripts", "disseny")
+#: els documents del banc C-FAST (LAB-CFAST): aquí viuen els veredictes que la UI cita literals.
+ESPECTRO = ("docs", "site", "espectrometria")
 
 Anc = Tuple[Tuple[str, ...], str, Tuple[str, ...]]          # (directori, fitxer, cadena de regexs)
 
@@ -38,6 +40,11 @@ _EIX_Z = r"només eix z"
 
 def _d(fitxer: str, *patrons: str) -> Anc:
     return (DIS, fitxer, tuple(patrons))
+
+
+def _e(fitxer: str, *patrons: str) -> Anc:
+    """Una àncora dins de `docs/site/espectrometria/` (els documents del banc C-FAST)."""
+    return (ESPECTRO, fitxer, tuple(patrons))
 
 
 #: constants escalars `*_LINIA` de `campanya_form` → àncora
@@ -117,6 +124,32 @@ ANCORES_CLAU: Dict[str, Anc] = {
 ANCORA_CERCA_CAMP: Tuple[str, str] = (r'registra\("{tipus}"\)', r'spec(?:\.get\(|\[)"{clau}"')
 #: camps d'avaluació: `av_cfg.get("<clau>"…)` a campanya.py
 ANCORA_AVALUACIO_CAMP: Anc = _d("campanya.py", r'av_cfg\.get\("{k}"')
+
+
+#: Les àncores del annex C-FAST (LAB-CFAST, 21-12-2026): els veredictes que la Galeria i les vistes de
+#: Fiabilitat i Espectrometria citen **literals**. Cadascuna és una frase real del document, no un número
+#: escrit a mà: si neidet mou el paràgraf, `resol_cfast` en troba la línia nova sola (i si el text ja no hi
+#: és, queda a `None` i la vista diu que la citació ja no es pot fer — mai se'n inventa una).
+ANCORES_CFAST: Dict[str, Anc] = {
+    "L1B_RETIRA": _e("ESP3_CFAST_L2b.md", r"^La correcció \[L1b\].*retira el 0/134"),
+    "L1_0_134_TAUTOLOGIC": _e("ESP3_CFAST_L2b.md", r"El 0/134 és tautològic i no valida cap interpolació"),
+    "L1_NO_INFORMA": _e("ESP3_CFAST_SIGINT.md", r"El \*\*0/134 de L1 no informa\*\*"),
+    "CAMPS_RETIRATS": _e("ESP3_CFAST_SIGINT.md", r"Camps `sigint_domina` i `B_domini_amb_sigint`"),
+    "BUIT_0_1_0_5": _e("ESP3_CFAST_L2b.md", r"^En uniforme D=4\. Al buit 0,1–0,5"),
+    "TRAM_FEBLE": _e("ESP3_DISSENY_INVERS.md", r"Tram feble: 0,1–0,5 MeV"),
+    "DISSENY_TALLS": _e("ESP3_DISSENY_INVERS.md", r"incorporar talls XY, XZ i YZ"),
+    "DISSENY_CAPES": _e("ESP3_DISSENY_INVERS.md", r"Mapes de resposta absoluta, contrast espectral"),
+    "DISSENY_CONTRACTE": _e("ESP3_DISSENY_INVERS.md", r"Neudet calcula; SimUI llegeix"),
+    "DISSENY_PREVIST": _e("ESP3_DISSENY_INVERS.md", r"el guany previst i el mesurat"),
+    "PRE_B2_EXTREMS": _e("ESP3_CFAST_PRE_B2.md", r"arriba a \*\*315,12 MeV\*\*"),
+}
+
+
+def resol_cfast(root: Union[str, Path]) -> Dict[str, Optional[int]]:
+    """Les àncores del annex C-FAST resoltes contra l'arbre de neudet a `root`: {identificador: línia | None}."""
+    root = Path(root)
+    cache: Dict[Any, List[str]] = {}
+    return {nom: linia_de(_llegeix(root, d, f, cache), pats) for nom, (d, f, pats) in ANCORES_CFAST.items()}
 
 
 def _regex(patro: str, **subst: str) -> str:
