@@ -2590,7 +2590,7 @@ function cfGeo(){
     const resolts = [...perTipus.values()].filter(Boolean);
     if(resolts.length)
       out.push('<h4>Cotes del tub <span class="hint">(catàleg de neidet, per `tipus`, tal quals)</span></h4>' +
-        cfTaula(['tipus', 'model', 'alies', 'material_paret', 'Rcan (cm)', 'RMother (cm)',
+        cfTaula(['tipus', 'model', 'alies', 'material_paret', 'radi del tub (Rcan, cm)', 'RMother (cm)',
           'Ractive (cm)', 'Rpassive (cm)', 'Lactive (cm)', 'Lpassive (cm)', 'L_total (cm)'],
           [...perTipus].map(([tipus, c]) => Object.assign({tipus}, c || {})),
           r => `<tr><td><code>${escD(r.tipus)}</code></td>${['model', 'alies', 'material_paret'].map(c =>
@@ -2601,7 +2601,9 @@ function cfGeo(){
         '(`<code>mc/geant4/detector/config/tubs.json</code>`): no s\'inventen.</div>');
     out.push('<div class="hint">El catàleg dona <b>radis i longituds</b>, no diàmetres: es pinten tal quals i ' +
       'aquí no es multiplica per 2, perquè això ja seria calcular. El <b>volum</b> del tub segueix sense ser a ' +
-      'cap fitxer de neidet.</div>');
+      'cap fitxer de neidet. La columna del catàleg és el <b>radi del tub (Rcan)</b>, l\'envolupant; el ' +
+      '<b>radi de col·locació (r_ext)</b> és una altra magnitud, la que limita la posició amb l\'anell d\'aire ' +
+      'inclòs — no és una font que es contradigui, només difereixen als tipus `_v0`.</div>');
   }
   out.push(cfPanes(g.falten), cfMeta(g.meta));
   return out.join('');
@@ -2963,6 +2965,10 @@ function cfFinestres(){
       p.divergencies || [],
       r => `<tr><td><b>${escD(r.quin)}</b></td><td>${escD(r.una)}</td><td>${escD(r.altra)}</td>` +
         `<td>${escD(r.estat)}</td></tr>`));
+    // Els radis del tub NO són una divergència: són dues magnituds diferents i s'etiqueten pel seu nom.
+    out.push('<h4>Dues magnituds de radi, no dues fonts</h4>' +
+      cfTaula(['quin', 'què és'], p.radis || [],
+        r => `<tr><td><b>${escD(r.quin)}</b></td><td>${escD(r.què)}</td></tr>`));
   }
   return out.join('');
 }

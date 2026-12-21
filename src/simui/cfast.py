@@ -125,10 +125,23 @@ DIVERGENCIES: Tuple[Dict[str, str], ...] = (
      "una": "l'encàrrec de LAB-CFAST en demana dos (XY i XZ)",
      "altra": "`ESP3_DISSENY_INVERS.md:133` en demana tres: **XY, XZ i YZ**",
      "estat": "reservats els tres a `PENDENTS`; la vista no els implementa"},
-    {"quin": "el radi exterior dels tubs congelats `lnd300_v0_*`",
-     "una": "`mc/geant4/detector/config/tubs.json`: `Rcan` = 1,27 cm (és el que mostra la UI, tal qual)",
-     "altra": "`neudet.disseny.candidat.DIMS['lnd300_v0_*']['r_ext']` = 1,35 cm (el forat del disseny)",
-     "estat": "a tancar amb neidet: per a la resta de tubs les dues fonts coincideixen"},
+)
+
+#: Dues **magnituds diferents**, no dues fonts que es contradiuen (coordinador, 21-12). Per això no són una
+#: divergència i no viuen a `DIVERGENCIES`: es etiqueta cadascuna pel seu nom.
+RADIS_TUBS: Tuple[Tuple[str, str], ...] = (
+    ("radi del tub (`Rcan`)",
+     "l'envolupant del tub, tal qual surt del catàleg `mc/geant4/detector/config/tubs.json`"),
+    ("radi de col·locació (`r_ext`)",
+     "el radi que limita la col·locació del tub, amb l'anell d'aire inclòs si n'hi ha "
+     "(`src/neudet/disseny/candidat.py:34`)"),
+    ("quan difereixen",
+     "només als tipus `_v0` (`counterUPC_v0`, `lnd300_v0_*`): geometria antiga congelada, anell d'aire de "
+     "0,8 mm, d'abans de la regla «cap volum implícit» del 23-10 (`src/neudet/disseny/candidat.py:38`, "
+     "`:50-53`)"),
+    ("a la resta de tipus",
+     "els dos radis coincideixen. Si un tipus que **no** és `_v0` els té diferents, hi ha un volum implícit: "
+     "ho fa fallar `tests/test_cfast_ui.py`"),
 )
 
 #: Les peces que arribaran més endavant. Es llisten per patró: si el dia d'avant neudet les escriu, surten
@@ -1220,6 +1233,7 @@ def pendents() -> Dict[str, Any]:
     ix, _ = _tenta(index_cf4a)
     falts = [f for f in FALTS if not (ix and ix["hi_ha"] and f["camp"].startswith("CF.4a dins de l'índex"))]
     return {"pendents": trobats, "falts": falts, "divergencies": list(DIVERGENCIES),
+            "radis": [{"quin": q, "què": c} for q, c in RADIS_TUBS],
             "contracte_92": {"candidat": list(CONTRACTE_92_CANDIDAT), "mapa": list(CONTRACTE_92_MAPA),
                              "capes": list(CONTRACTE_92_CAPES), "esquemes_banc": list(ESQUEMES_BANC),
                              "estat": "proposat: el format encara no ha tancat a neidet",
