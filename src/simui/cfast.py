@@ -35,12 +35,24 @@ from .esp3_ui import Esp3Error, _carrega_json, citable, meta_de
 
 #: arrel de tot el banc.
 CFAST_REL = "disseny/cfast/"
-#: l'únic salt fora del banc: el fitxer d'origen de cada geometria, que `pre_b2/pesos.json#detectors[].fitxer`
+#: Salt fora del banc: el fitxer d'origen de cada geometria, que `pre_b2/pesos.json#detectors[].fitxer`
 #: ja apunta. Llegeix `_tubs()`; el camí no s'escriu mai aquí.
 CAMpanyes_REL = "disseny/campanyes/"
+#: Segon salt fora del banc, aprovat pel coordinador el 21-12-2026: el **catàleg de tubs** de neidet, on cada
+#: `tipus` del banc (`lnd_252285`, `lnd_252399`, …) té les seves cotes. És una **consulta**, no un càlcul:
+#: s'hi llegeix el que hi ha i no se'n dedueix res. Vegeu `_catalog_tubs()`.
+CATALOG_REL = "mc/geant4/detector/config/tubs.json"
+#: Les cotes del catàleg que la Galeria hi pot mostrar tal quals. El catàleg dona **radis** (`Rcan`, `Ractive`,
+#: `Rpassive`) i longituds, no diàmetres: aquí no es multiplica per 2, perquè això ja seria calcular.
+CATALOG_CLAUS = ("model", "alies", "material_paret", "he3_atm",
+                 "Rcan", "RMother", "LMother", "Ractive", "Rpassive",
+                 "Lactive", "Lpassive", "L_total_cm")
 #: l'índex que neudet escriu per a la UI quan tanqui el contracte (§9.2): encara no hi és, vegeu `pendents()`.
 GALERIA_REL = "disseny/cfast/simui/"
 GALERIA_ESQUEMA = "cfast_galeria_v1"
+#: Prefix del nom **llarg** que el coordinador va aprovar el 21-12-2026 (divergència C.1):
+#: `neudet_cfast_<fase>_v<N>`, s'adopta quan pugi la versió. La Galeria accepta **tots dos** noms.
+GALERIA_ESQUEMA_LLARG = "neudet_cfast_galeria_v"
 INDEX_REL = "index.json"
 CORBES_REL = "corbes.json.gz"
 #: quantes files de `cf4c/interpolacio.csv` van a la payload. La taula no és gran però sí que és densa, i la
@@ -57,9 +69,8 @@ RETIRATS: Tuple[Tuple[str, str], ...] = (
 #: La llista curta del que **falta** perquè neudet l'exporti. No és una queixa: és el que la vista ha de dir
 #: on buscar, i el que el coordinador pot demanar. Cada entrada diu el camp, on viuria i per què no s'inventa.
 FALTS: Tuple[Dict[str, str], ...] = (
-    {"camp": "`diàmetre` del tub",
-     "on_buscar": "només hi ha `tipus` (p. ex. `lnd_252399`), que és un id de catàleg; el diàmetre no es troba resolt",
-     "per_què": "la §9.2 demana «tipus i diàmetre del catàleg»; avui el diàmetre no existeix en cap artefacte."},
+    # El `diàmetre` del tub **ja no hi és** (coordinador 21-12): surt del catàleg de neidet,
+    # `mc/geant4/detector/config/tubs.json`, i `_catalog_tubs()` el llegeix per `tipus`. Queda el que falta.
     {"camp": "`id` de la demanda",
      "on_buscar": "cap artefacte de C-FAST no en porta cap",
      "per_què": "la §9.2 la demana i avui no hi ha cap clau que la faci servir."},
@@ -100,7 +111,9 @@ DIVERGENCIES: Tuple[Dict[str, str], ...] = (
     {"quin": "el nom de l'esquema",
      "una": "`ESP3_DISSENY_INVERS.md:379` diu `cfast_galeria_v1` (forma curta)",
      "altra": "7 esquemes del banc porten `neudet_cfast_<fase>_v1` i només 2 porten la curta `cfast_<fase>_v1`",
-     "estat": "a tancar amb neidet"},
+     "estat": "decisió del coordinador (21-12): el llarg `neudet_cfast_<fase>_v<N>` s'adopta quan pugi la "
+              "versió i el curt continua valent; la Galeria accepta **tots dos** noms (`_esquema_admes`). "
+              "Queda tancar-ho amb neidet quan exporti, i amb el test que ho fixa"},
     {"quin": "les capes del mapa I0",
      "una": "la §9.2 (:393) en llista quatre: eficiència, contrast, complementarietat, incertesa",
      "altra": "`ESP3_DISSENY_INVERS.md:280` en llista cinc: resposta absoluta, contrast espectral, complementarietat, incertesa i **factibilitat**",
@@ -334,9 +347,34 @@ def comptadors(index_R: Optional[Any] = None) -> Dict[str, Any]:
             "meta": p["meta"], "citables": p["citables"]}
 
 
-#: Les claus de `tubs[]` al fitxer d'origen que la Galeria hi pot mostrar tal quals. El que no hi és
-#: (`diàmetre`, per exemple) no s'afegeix aquí: si neidet l'escriu, la vista el llegirà de la fila.
+#: Les claus de `tubs[]` al fitxer d'origen que la Galeria hi pot mostrar tal quals. El que no hi és no
+#: s'afegeix aquí: si neidet l'escriu, la vista el llegirà de la fila. Les **cotes** del tub no venen d'aquí
+#: sinó del catàleg (`_catalog_tubs()`), per `tipus`.
 TUBS_CLAUS = ("i", "x", "y", "z", "tipus", "sentit", "forat", "he3_atm")
+
+
+def _catalog_tubs(falten: List[str]) -> Dict[str, Dict[str, Any]]:
+    """El catàleg de tubs de neidet (`CATALOG_REL`), indexat per `nom`, amb les cotes de `CATALOG_CLAUS`.
+
+    És una **consulta**: s'hi llegeix el fitxer tal com és, no se'n dedueix cap valor. El catàleg dona
+    **radis i longituds** (`Rcan`, `Ractive`, `Lactive`, …), no diàmetres, i aquí no es multiplica per 2.
+    Si el fitxer no hi és, la vista diu on buscar i retorna buit: un tub sense cotes es mostra sense cotes,
+    mai no s'inventa.
+    """
+    ruta = DES.neudet_root() / CATALOG_REL
+    if not ruta.is_file():
+        falten.append(f"el catàleg de tubs {ruta} no hi és: els tipus del banc (`lnd_252285`, `lnd_252399`, …) "
+                      f"queden sense cotes. Qui l'escriu és `mc/geant4/detector/config/` de neidet "
+                      f"(`FillDetParameters`, `PCDetectorConstruction.cc`). {_on_buscar()}")
+        return {}
+    doc = _carrega_json(ruta, "el catàleg de tubs de neidet")
+    tubs = doc.get("tubs")
+    if not isinstance(tubs, list):
+        falten.append(f"{ruta.name} no porta `tubs` com a llista: els tipus del banc queden sense cotes. "
+                      f"{_on_buscar()}")
+        return {}
+    return {t["nom"]: {c: t[c] for c in CATALOG_CLAUS if c in t}
+            for t in tubs if isinstance(t, dict) and t.get("nom")}
 
 
 def _origen(cami: Any, i_r: int, falten: List[str]) -> Optional[Path]:
@@ -364,7 +402,7 @@ def _origen(cami: Any, i_r: int, falten: List[str]) -> Optional[Path]:
 
 
 def _tubs(i_r: int, hash_: str, pes: Optional[Dict[str, Any]], falten: List[str],
-          corbes: bool = False) -> Dict[str, Any]:
+          corbes: bool = False, cat: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
     """Tubs i pesos d'una R: el que hi ha al banc (`id_tubs`, `interior`, estimadors) més les **posicions** i
     l'**ε(E) per tub** del fitxer d'origen, amb el hash comprovat abans d'unir.
 
@@ -405,8 +443,11 @@ def _tubs(i_r: int, hash_: str, pes: Optional[Dict[str, Any]], falten: List[str]
                       "campanya": doc.get("campanya")}
     # Les corbes (ε(E), `sig` i comptes) pesen ~17 kB per R i només les demana una selecció: sense `corbes`
     # la fila porta la geometria, no els 24 punts de cada tub.
-    base["tubs"] = [{c: t.get(c) for c in TUBS_CLAUS if c in t}
-                    | ({k: t.get(k) for k in ("eps", "sig", "comptes") if corbes} if corbes else {})
+    # Les **cotes** del tub no venen d'aquí: s'unen del catàleg de neidet pel `tipus`, tal quals. Un `tipus`
+    # que el catàleg no coneix queda amb `cotes: None` i s'avança que no hi és; cap valor se'n dedueix.
+    cat = cat or {}
+    base["tubs"] = [dict(((c, t.get(c)) for c in TUBS_CLAUS if c in t), cotes=cat.get(t.get("tipus")),
+                         **({k: t.get(k) for k in ("eps", "sig", "comptes") if corbes} if corbes else {}))
                     for t in tubs]
     base["energies_MeV"] = doc.get("energies_MeV") if corbes else None
     base["corbes"] = corbes
@@ -525,6 +566,9 @@ def galeria(index_R: Optional[Any] = None, corbes: bool = False) -> Dict[str, An
                          "motiu": "el hash de `cf3_comptadors.json` i el de `pre_b2/pesos.json` no quadren "
                                   "per aquest `index_R`: la fila no s'uneix (el número de fila pot canviar)."})
 
+    # El catàleg de tubs es carrega **una vegada** per a tota la taula, no per fila.
+    cat = _catalog_tubs(falten)
+
     files: List[Dict[str, Any]] = []
     for r in sel:
         i_r, h = int(r["index_R"]), str(r.get("hash"))
@@ -534,7 +578,7 @@ def galeria(index_R: Optional[Any] = None, corbes: bool = False) -> Dict[str, An
         files.append({"index_R": i_r, "hash": h, "campanya": r.get("campanya"), "etapa": r.get("etapa"),
                       "cami": r.get("cami"), "nom": r.get("nom"), "n_tubs": r.get("n_tubs"),
                       "llindar_keV": r.get("llindar_keV"), "tipus_tubs": r.get("tipus_tubs"),
-                      "tubs": _tubs(i_r, h, d, falten, corbes=corbes), "mesura": _mesura(r)})
+                      "tubs": _tubs(i_r, h, d, falten, corbes=corbes, cat=cat), "mesura": _mesura(r)})
 
     n = len(banc)
     return {"esquema": (idx or {}).get("esquema") or "reserva (fitxers de disseny/cfast/)",
@@ -545,6 +589,17 @@ def galeria(index_R: Optional[Any] = None, corbes: bool = False) -> Dict[str, An
             "banc": (pes or {}).get("doc", {}).get("banc"),
             "meta": (pes or {}).get("meta"), "citables": (pes or {}).get("citables"),
             "falten": falten}
+
+
+def _esquema_admes(esquema: Any) -> bool:
+    """Els **dos** noms que la Galeria accepta, com va decidir el coordinador el 21-12-2026 (C.1): el curt
+    `cfast_galeria_v1`, que continua valent, i el llarg `neudet_cfast_galeria_v<N>`, que s'adopta quan pugi la
+    versió. Un altre nom no s'admet i no se'n dedueix cap alias."""
+    if esquema == GALERIA_ESQUEMA:
+        return True
+    if isinstance(esquema, str) and esquema.startswith(GALERIA_ESQUEMA_LLARG):
+        return esquema[len(GALERIA_ESQUEMA_LLARG):].isdigit()
+    return False
 
 
 def _galeria_v1() -> Dict[str, Any]:
@@ -559,10 +614,11 @@ def _galeria_v1() -> Dict[str, Any]:
         return None
     d = _carrega_json(ruta, "l'índex de la Galeria C-FAST")
     esquema = d.get("schema")
-    if esquema != GALERIA_ESQUEMA:
+    if not _esquema_admes(esquema):
         raise Esp3Error(
-            f"cfast: {ruta} diu `schema`={esquema!r} i no {GALERIA_ESQUEMA!r}: o el contracte ha canviat de "
-            f"versió, o el fitxer no és l'índex de la Galeria. {_on_buscar()}")
+            f"cfast: {ruta} diu `schema`={esquema!r} i la Galeria només n'admet dos: la curta "
+            f"{GALERIA_ESQUEMA!r} i la llarga {GALERIA_ESQUEMA_LLARG!r}<N> (decisió del coordinador, 21-12). "
+            f"O el contracte ha canviat de nom, o el fitxer no és l'índex de la Galeria. {_on_buscar()}")
     candidats = d.get("candidats")
     if not isinstance(candidats, list):
         raise Esp3Error(

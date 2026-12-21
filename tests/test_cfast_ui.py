@@ -153,7 +153,10 @@ def test_el_pas_finestres_diu_el_què_falta_i_deixa_b2_pendent(tmp_path, tot, vi
         assert pendent in html, pendent
     assert "cfast_galeria_v1" in html
     # La llista curta de camps que falten ha de ser visible: és el que se li retorna a neidet.
-    assert "diàmetre" in html
+    camps = [f["camp"] for f in tot["vistes"]["pendents"]["falts"]]
+    assert camps
+    # El `diàmetre` **ja no hi és** (coordinador 21-12): la UI el llegeix del catàleg de neidet.
+    assert not any("diàmetre" in c for c in camps), camps
     # B2 segueix sent l'únic pendent de debò: cf4a i cf4c ja hi són i la vista els llegeix.
     pe = {p["pendent"]: p["hi_ha"] for p in tot["vistes"]["pendents"]["pendents"]}
     assert pe["B2"] is False and pe["cf4a"] is True and pe["cf4c"] is True, pe
@@ -344,3 +347,88 @@ def test_cap_pintador_petamb_quando_li_falta_la_seva_vista(tmp_path, tot):
         html = _js("(CF_PAS = %r, CF_PINTA[CF_PAS]())" % pas, {"tot": tot, "vistes": {}, "selecció": []},
                    tmp_path)
         assert isinstance(html, str)
+
+
+# ── D.1: el diàmetre surt del catàleg de tubs de neidet, no de FALTS ───────────────────────────────────
+@real
+def test_el_diàmetre_es_llegeix_del_catàleg_real_de_neidet():
+    """Test bessó de `cfast._catalog_tubs()` contra el catàleg **real**: `NEUDET_ROOT`/
+    `mc/geant4/detector/config/tubs.json`, amb els tipus que el banc fa servir de veritat.
+
+    El catàleg dona **radis i longituds**, no diàmetres. Aquí es comprova que el valor que surt a la fila és
+    el del fitxer tal qual: si la UI el multipliqués per 2 per «donar el diàmetre», aquest test ho veu.
+    """
+    cat = (_NEU / CF.CATALOG_REL)
+    assert cat.is_file(), f"no hi ha el catàleg de tubs: {cat}"
+    doc = json.loads(cat.read_text(encoding="utf-8"))
+    per_nom = {t["nom"]: t for t in doc["tubs"]}
+    assert per_nom, "el catàleg no porta cap tub"
+
+    g = CF.galeria()
+    assert g["falten"] == [], g["falten"]
+    tipus_banc = {t for f in g["files"] for t in (f.get("tipus_tubs") or [])}
+    assert {"lnd_252285", "lnd_252399"} <= set(tipus_banc), sorted(tipus_banc)[:5]
+
+    n_cotes = 0
+    # La unió es fa pel `tipus` de cada tub del fitxer d'origen: cada fila du les cotes d'aquest tipus, amb les
+    # claus del catàleg **tal quals** — cap valor doblat per «donar-ne el diàmetre».
+    for f in g["files"]:
+        for t in (f["tubs"] or {}).get("tubs") or []:
+            nom = t.get("tipus")
+            ref = per_nom.get(nom)
+            esperat = {c: ref[c] for c in CF.CATALOG_CLAUS if c in ref} if ref else None
+            assert t.get("cotes") == esperat, f"index_R={f['index_R']}: {nom}"
+            if t.get("cotes"):
+                n_cotes += 1
+    assert n_cotes > 0, "cap tub ha resolt les seves cotes al catàleg"
+
+    # I els radis del catàleg real són aquests: si neidet els canvia, el test ha de dir-ho, no reescriure's-los.
+    assert per_nom["lnd_252285"]["Rcan"] == 1.27 and per_nom["lnd_252285"]["Ractive"] == 1.219
+    assert per_nom["lnd_252399"]["L_total_cm"] == 37.62
+    assert "diametre" not in " ".join(CF.CATALOG_CLAUS)
+
+
+@real
+@node
+def test_la_vista_pinta_les_cotes_del_catàleg_i_no_n_dobla_cap(tmp_path, tot):
+    """El radi del catàleg viatja a l'HTML tal qual: cap valor doblat per «donar-ne el diàmetre»."""
+    g = CF.galeria()
+    html = _js("(CF_PAS = 'geo', CF_PINTA['geo']())", {"tot": tot, "vistes": {"galeria": g}, "selecció": []},
+               tmp_path)
+    # Els `assert` van sobre **booleans**: l'HTML de 134 files és gegant i pytest s'hi ofegaria fent el diff.
+    hi_ha_cotes = "Cotes del tub" in html
+    assert hi_ha_cotes, "la vista no pinta la taula de cotes del catàleg"
+    ref = json.loads((_NEU / CF.CATALOG_REL).read_text(encoding="utf-8"))
+    rcan = {t["nom"]: t.get("Rcan") for t in ref["tubs"]}
+    pinta = {n for n, v in rcan.items() if v is not None}
+    assert pinta, "el catàleg no porta cap radi"
+    # El radi es pinten amb 4 xifres (`e3K`): n'hi ha algun que quadra literalment.
+    alguna = False
+    for f in g["files"]:
+        for t in (f["tubs"] or {}).get("tubs") or []:
+            c = t.get("cotes") or {}
+            if c.get("Rcan") is not None and str(c["Rcan"]) in html:
+                alguna = True
+    assert alguna, "cap radi del catàleg surt pintat a la pàgina"
+    text_antics = "el diàmetre del tub no és al banc" in html
+    assert not text_antics, "el text antic del pla encara diu que el diàmetre no hi és"
+
+
+@real
+def test_el_diàmetre_ja_no_surta_com_a_camp_que_falta():
+    """El coordinador (21-12) treu el diàmetre de `FALTS`: la dada existeix, al catàleg."""
+    camps = [f["camp"] for f in CF.FALTS]
+    assert not any("diàmetre" in c for c in camps), camps
+    assert len(camps) == 9, camps   # deu abans d'avui;-ne va un
+
+
+@real
+def test_la_galeria_accepta_tots_dos_noms_desquema():
+    """C.1: el curt continua i el llarg s'adopta quan pugi la versió. La UI accepta tots dos."""
+    assert CF._esquema_admes("cfast_galeria_v1")
+    assert CF._esquema_admes("neudet_cfast_galeria_v2")
+    assert not CF._esquema_admes("neudet_cfast_galeria_2")
+    assert not CF._esquema_admes("cfast_galeria_v2")
+    assert not CF._esquema_admes(None)
+    # La divergència NO es tanca: neidet encara no ha exportat, i el test que la fixa hi queda.
+    assert any(d["quin"] == "el nom de l'esquema" for d in CF.DIVERGENCIES)
