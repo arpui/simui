@@ -2471,8 +2471,8 @@ function cfBanc(){
 }
 // ── pas «Geometria i resposta» ────────────────────────────────────────────────────────────────────────
 // Un pla XY per R: els tubs a les seves posicions reals, interiors i exteriors separats pel color. Els
-// cercles són d'un raig fix i serveixen per llegir la disposició: el diàmetre del tub és a la taula (catàleg de
-// neidet, 2·Rcan) i el dibuix no l'escala.
+// cercles són d'un **raig fix** i serveixen per llegir la disposició, no per mesurar: les cotes reals del
+// tub (els radis del catàleg de neidet) surten a la taula de sota, tal quals.
 function cfPla(t, opts){
   const o = opts || {}, W = o.W || 320, H = o.H || 300, m = 26, tubs = (t || {}).tubs || [];
   const xs = tubs.map(x => Number(x.x)).filter(v => isFinite(v));
@@ -2502,7 +2502,7 @@ function cfPla(t, opts){
     h += `<text x="3" y="12" font-size="9" fill="var(--muted)">font ${escD(f.tipus || '?')} a ` +
       `[${escD(f.pos_cm.join(', '))}] cm</text>`;
   h += `<text x="${m}" y="${H - 6}" font-size="9" fill="var(--muted)">blau interior · taronja exterior ` +
-    `(raigs fixos: el diàmetre és a la taula)</text></svg>`;
+    `(raigs fixos per llegir la disposició: les cotes reals del tub són a la taula de sota)</text></svg>`;
   return h;
 }
 // La ε(E) de cada tub al mateix pla: l'eix E és logarítmic (les energies van de 0,0001 a 100 MeV) i la
@@ -2579,14 +2579,29 @@ function cfGeo(){
         r => `<tr><td>${escD(r.estimador)}</td><td class="pre">${escD(JSON.stringify(r.w))}</td></tr>`) +
         `<div class="hint">Les tres llistes de pesos porten 16 valors i **cap clau** que les lligui al tub: per ` +
         `això es mostren tal quals, sense unir-les a <code>id_tubs</code> (unir-les seria suposar l'ordre).</div>`);
-    out.push(cfTaula(['i', 'x', 'y', 'z', 'tipus', 'Ø (mm)', 'sentit', 'forat', 'he3_atm', 'eps[0]', 'sig[0]'], tubs,
-      r => `<tr>${['i', 'x', 'y', 'z', 'tipus', 'diametre_mm', 'sentit', 'forat', 'he3_atm'].map(c =>
+    out.push(cfTaula(['i', 'x', 'y', 'z', 'tipus', 'sentit', 'forat', 'he3_atm', 'eps[0]', 'sig[0]'], tubs,
+      r => `<tr>${['i', 'x', 'y', 'z', 'tipus', 'sentit', 'forat', 'he3_atm'].map(c =>
         `<td>${e3K(r[c])}</td>`).join('')}<td>${r.eps ? e3K(r.eps[0]) : E3_ND}</td>` +
         `<td>${r.sig ? e3K(r.sig[0]) : E3_ND}</td></tr>`));
-    out.push('<div class="hint">El diàmetre (Ø) és <b>2·<code>Rcan</code></b> del catàleg de tubs de neidet ' +
-      '(<code>mc/geant4/detector/config/tubs.json</code>), resolt pel <code>tipus</code>: la UI el llegeix, no el ' +
-      'calcula d\'enlloc més. Si un tipus no hi és, la cel·la diu «no disponible» i el motiu és a baix. El volum ' +
-      'no és al banc i no s\'inventa.</div>');
+    // Les cotes del catàleg de tubs de neidet, unides pel `tipus` i pintades tal quals. El catàleg dona
+    // **radis i longituds**, no diàmetres: aquí no es multiplica per 2, perquè això ja seria calcular.
+    const perTipus = new Map();
+    for(const r of tubs) if(!perTipus.has(r.tipus)) perTipus.set(r.tipus, r.cotes);
+    const resolts = [...perTipus.values()].filter(Boolean);
+    if(resolts.length)
+      out.push('<h4>Cotes del tub <span class="hint">(catàleg de neidet, per `tipus`, tal quals)</span></h4>' +
+        cfTaula(['tipus', 'model', 'alies', 'material_paret', 'Rcan (cm)', 'RMother (cm)',
+          'Ractive (cm)', 'Rpassive (cm)', 'Lactive (cm)', 'Lpassive (cm)', 'L_total (cm)'],
+          [...perTipus].map(([tipus, c]) => Object.assign({tipus}, c || {})),
+          r => `<tr><td><code>${escD(r.tipus)}</code></td>${['model', 'alies', 'material_paret'].map(c =>
+            `<td>${escD(r[c])}</td>`).join('')}${['Rcan', 'RMother', 'Ractive', 'Rpassive', 'Lactive',
+            'Lpassive', 'L_total_cm'].map(c => `<td>${e3K(r[c])}</td>`).join('')}</tr>`));
+    else
+      out.push('<div class="panel warn">Cap tub ha resolt les seves cotes al catàleg de neidet ' +
+        '(`<code>mc/geant4/detector/config/tubs.json</code>`): no s\'inventen.</div>');
+    out.push('<div class="hint">El catàleg dona <b>radis i longituds</b>, no diàmetres: es pinten tal quals i ' +
+      'aquí no es multiplica per 2, perquè això ja seria calcular. El <b>volum</b> del tub segueix sense ser a ' +
+      'cap fitxer de neidet.</div>');
   }
   out.push(cfPanes(g.falten), cfMeta(g.meta));
   return out.join('');

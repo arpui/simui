@@ -24,15 +24,15 @@ Avui cada registre de `disseny/cfast/simui/index.json#registres` porta: `campany
 |---|---|---|---|---|
 | `id_geometria` | string | `registres[i]` | «id de geometria» | avui només hi ha `nom`, que no és un id estable |
 | `hash_motor` | string | `registres[i]` | «hash del motor» | avui `motor` és `"geant4"`, un nom, no un hash; el hash de tres capes ja existeix a `identitat_motor_*.json` d'altres bancs |
-| `tubs[]` | objecte | `registres[i]` | «tubs: x, y, z, tipus i diàmetre del catàleg» | avui `tipus_tubs[]` porta només els tipus; `x`, `y`, `z`, `eps[]` i `sig[]` són al `resultats_tub.json` d'origen (la UI ja hi salta) i **el diàmetre no existeix enlloc** (§D.1) |
+| `tubs[]` | objecte | `registres[i]` | «tubs: x, y, z, tipus i diàmetre del catàleg» | avui `tipus_tubs[]` porta només els tipus; `x`, `y`, `z`, `eps[]` i `sig[]` són al `resultats_tub.json` d'origen (la UI ja hi salta) i **les cotes del tub es llegeixen del catàleg** de neidet (§D.1, **tancat** el 21-12) |
 | `A` | string | `registres[i]` | «A i pesos» | clau d'agrupació; avui `pre_b2/pesos.json#detectors[i].estimadors` té `principal`/`secundari`/`suma`, no una clau `A` (§D.7) |
 | `pesos[]` | float[] | `registres[i]` | «A i pesos» | avui viuen a `pre_b2/pesos.json#detectors[i].estimadors.*.w` i cal anar-hi a buscar-los |
 | `id_demanda` | string | `registres[i]` | «id de la demanda» | cap artefacte de C-FAST no en porta cap (§D.2) |
 | `ajust{}` / `validacio{}` | objectes separats | `registres[i]` | «mètriques amb ajust i validació separats» | avui `M1R/pareto.json` ja els separa; la proposta és que el registre també ho faci, perquè la UI **mai** els ajunta |
-| `generador`, `metode` | string | `registres[i]` | «generador, mètode» | `cf4c/meta.json#extra.generador` = `"PCG64"` és el generador d'**aleatoris**, no el del disseny (§D.3) |
+| `generador_disseny`, `metode` | string | `registres[i]` | «generador, mètode» | **decisió del coordinador (21-12)**: el camp del generador del disseny es diu `generador_disseny`, perquè **no** és `rng`; `cf4c/meta.json#extra.generador` = `"PCG64"` és el generador d'**aleatoris** (§D.3) |
 | `llavor` | integer | `registres[i]` | «llavor» | avui només booleans: `M1R/replica.json#fonts[k].seed_hash_E` i `parells[k].seed_comuna` diuen si era comuna, no quina (§D.4) |
 | `pressupost{}` | objecte | `registres[i]` | «pressupost consumit» | §9.2 el fixa en **segons de GPU**; avui `meta.json#runtime` porta `device` però cap durada (§D.5) |
-| `previst` / `verificat` | float | `registres[i]` | «previst vs verificat» | parella explícita; avui només hi ha la verificada (§D.6) |
+| `previst` / `verificat` | objecte `{valor, metrica, motor}` | `registres[i]` | «previst vs verificat» | **decisió del coordinador (21-12)**: no són floats sinó objectes, perquè cada xifra diu amb què i amb quin motor s'ha mesurat; avui només hi ha la verificada (§D.6) |
 | `procedencia{}` | objecte | `registres[i]` | «procedència» | `{fitxer, hash, commit}` del que ha generat el candidat, com ja fan els `.meta.json` dels altres bancs |
 
 **Versió de l'esquema.** Cap camp de la taula de dalt treu ni renombra cap camp existent, així que
@@ -56,9 +56,9 @@ disseny/cfast/i0/mapa.json
   generador, metode, llavor                            # el que fa el mapa, no el que fa el candidat
 ```
 
-Les **capes** són la divergència de §C.2: la proposta de la UI és les **cinc** de `ESP3_DISSENY_INVERS.md:280`
-(resposta absoluta, contrast espectral, complementarietat, incertesa, **factibilitat**), perquè és la llista més
-completa; però és una decisió de neidet i la UI llegeix les que hi hagin, quantes que siguin.
+Les **capes** són les **cinc** de `ESP3_DISSENY_INVERS.md:280` (resposta absoluta, contrast espectral,
+complementarietat, incertesa, **factibilitat**), com va decidir el coordinador el 21-12-2026; els talls són
+**XY, XZ i YZ**. Encara **no s'implementen**: la UI llegeix les capes que neidet escrigui, quantes que siguin.
 
 La pestanya **I0** del Laboratori ja hi és, buida i marcada com a pendent, i l'estructura de pestanyes està
 preparada per als **talls espacials** sense implementar-los.
@@ -70,32 +70,37 @@ preparada per als **talls espacials** sense implementar-los.
 Escrites i **no unificades** a la UI: es mostren les dues fonts tal com són, i ho fixa un test
 (`tests/test_cfast_ui.py`). Cap de les dues es pot tancar des de simui.
 
-**C.1 · El nom de l'esquema.**
+**C.1 · El nom de l'esquema — decidit (coordinador, 21-12-2026).**
 - `disseny/cfast/ESP3_DISSENY_INVERS.md:379` diu **`cfast_galeria_v1`** (forma curta) — i és el que diu de fet
   `disseny/cfast/simui/index.json#schema`.
 - Al banc, **7** esquemes porten `neudet_cfast_<fase>_v1` i només **2** porten la curta `cfast_<fase>_v1`.
-- A tancar: un nom per esquema. La UI prefixa el que hi ha i no en dedueix cap alias.
+- **Decisió**: els esquemes són `neudet_cfast_<fase>_v<N>`. Els noms curts que ja existeixen **continuen**; el nom
+  llarg s'adopta quan pugi la versió. **La UI accepta tots dos noms** (`cfast._esquema_admes`: la curta exacta, o
+  `neudet_cfast_galeria_v` + número), i cap alias de cap altre nom.
+- Queda: neidet ha d'exportar amb el nom que triï. **La divergència no es tanca des de simui**, i el test que la
+  fixa hi queda fins que l'exportació arribi.
 
-**C.2 · Les capes del mapa I0.**
+**C.2 · Les capes del mapa I0 — les cinc, encara sense implementar.**
 - `ESP3_DISSENY_INVERS.md:393` (§9.2) en llista **quatre**: eficiència, contrast, complementarietat, incertesa.
 - `ESP3_DISSENY_INVERS.md:280` en llista **cinc**: resposta absoluta, contrast espectral, complementarietat,
   incertesa i **factibilitat**.
-- A tancar: quines són, com s'anomena la primera, i si `factibilitat` hi entra.
+- **Decisió (coordinador, 21-12-2026)**: **cinc capes** — `resposta_absoluta`, `contrast_espectral`,
+  `complementarietat`, `incertesa`, `factibilitat` — i **talls XY, XZ i YZ**. Encara **no s'implementen**: la
+  pestanya I0 queda buida i la vista només llegirà les capes que neidet escrigui, quantes que siguin.
 
-*(Tercera, no comptada aquí: l'encàrrec de LAB-CFAST demana dos talls espacials —XY i XZ— i
-`ESP3_DISSENY_INVERS.md:133` en demana tres, **XY, XZ i YZ**. Estan reservats els tres a `cfast.PENDENTS`; la
-vista no els implementa.)*
+*(La tercera divergència —dos talls espacials a l'encàrrec, tres a `ESP3_DISSENY_INVERS.md:133`— queda tancada
+per la mateixa decisió: **XY, XZ i YZ**, reservats a `cfast.PENDENTS` i no implementats.)*
 
 ---
 
-## §D · Els 10 camps de `cfast.FALTS`, amb el fitxer i el camp on haurien de sortir
+## §D · Els camps de `cfast.FALTS`, amb el fitxer i el camp on haurien de sortir
 
 Aquesta és la **llista curta que se li retorna** perquè neidet els exporti. Sota `disseny/cfast/`, cap d'aquests
-camp hi és avui; la UI mostra on buscar i no'n inventa cap valor.
+camp hi és avui; la UI mostra on buscar i no'n inventa cap valor. **Són nou**: la D.1 s'ha tancat el 21-12.
 
 | # | Camp | On és avui (i per què no n'hi ha prou) | On hauria de sortir |
 |---|---|---|---|
-| D.1 | `diàmetre` del tub | `disseny/campanyes/<campanya>/etapes/<etapa>/resultats_tub.json#tubs[i].tipus` — un **id de catàleg** (p. ex. `lnd_252399`), no resolt | o bé `resultats_tub.json#tubs[i].diametre_mm`, o un catàleg exportat (`disseny/cfast/catalog_tubs.json#<tipus>.diametre_mm`). La UI llegeix el que hi haja |
+| D.1 | ~~`diàmetre` del tub~~ · **TANCAT** | **Decisió del coordinador (21-12)**: la UI el llegeix de `NEUDET_ROOT/mc/geant4/detector/config/tubs.json`, una **consulta, no un càlcul**. Surt de `cfast.FALTS` i ho fixa un test bessó amb el catàleg real | **Un avís**: el catàleg porta **radis i longituds** (`Rcan`, `Ractive`, `Lactive`, `L_total_cm`), **cap diàmetre**. La UI pinta els radis tal quals i **no els multiplica per 2**, perquè això ja seria calcular. Si neidet vol el diàmetre com a camp, l'escriu ell al catàleg |
 | D.2 | `id` de la demanda | cap artefacte de C-FAST no en porta cap | `disseny/cfast/simui/index.json#registres[i].id_demanda`, i el fitxer de la demanda al costat |
 | D.3 | `generador` i `metode` del dissenyador | `cf4c/meta.json#extra.generador` = `"PCG64"` és el generador d'**aleatoris**; `M1R/pareto.json` té `ajust`/`validacio` però no diu quin generador invers (I.2–I.4) ho va fer | `disseny/cfast/<fase>/meta.json#extra.generador_invers` i `#extra.metode`, o per candidat al registre (§A) |
 | D.4 | `llavor` (el valor, no un booleà) | `cf4c/meta.json#extra.llavor` = `20261221` ja hi és, però només pels comptes aleatoris; `M1R/replica.json#fonts[k].seed_hash_E` i `parells[k].seed_comuna` segueixen sent **booleans** | afegir `seed` al costat del booleà (mantenir `seed_comuna`): el booleà diu si era comuna, no quina era, i no reprodueix res |
@@ -104,7 +109,7 @@ camp hi és avui; la UI mostra on buscar i no'n inventa cap valor.
 | D.7 | `A` (agrupació) com a clau de candidat | `pre_b2/pesos.json#detectors[i].estimadors` té `principal`/`secundari`/`suma`, no una clau `A` | `pre_b2/pesos.json#detectors[i].A` i `index.json#registres[i].A` |
 | D.8 | L'esquelet sencer del **mapa I0** | cap artefacte sota `disseny/cfast/` s'hi acosta | §B sencer: `disseny/cfast/i0/mapa.json` |
 | D.9 | Pressupost i demanda de **CF.4a** i **CF.4c** | `cf4a/meta.json` i `cf4c/meta.json` porten `git`, `inputs`, `runtime` i `warnings`: es poden datar i citar, però no dir quant van costar ni de quina demanda surten | `cf4a/meta.json#budget` i `#id_demanda`; idem `cf4c/` |
-| D.10 | **CF.4a** dins de l'índex vivent | `disseny/cfast/cf4a/` hi és i és citable (commit neidet `7a937a89ce22`), però **no** hi és `disseny/cfast/simui/index.json` | afegir-hi els registres amb `etapa: "CF.4a"`. La UI ja llegeix CF.4a pel seu camí (`cf4a()`), però un candidat nou del dissenyador que només sortís a CF.4a no hi seria. **És un canvi de format i ho decideix el coordinador** |
+| D.10 | **CF.4a** dins de l'índex vivent — **APROVAT** | `disseny/cfast/cf4a/` hi és i és citable (commit neidet `7a937a89ce22`), però **no** hi és `disseny/cfast/simui/index.json` | **El coordinador ho ha aprovat (21-12) i neidet hi afegirà CF.4a.** La UI ja llegeix CF.4a pel seu camí (`cf4a()`); l'índex hi afegirà els registres amb `etapa: "CF.4a"` |
 
 A més, l'**exportació pròpia de la UI** (`disseny/cfast/simui/{index.json, corbes.json.gz}`) **sí que hi és** com
 a índex vivent, però CF.4a i CF.4c **no hi figuren**: la Galeria en cau als fitxers de `disseny/cfast/` i ho diu.
@@ -121,7 +126,8 @@ Res de càlcul. En arribar els camps:
 - **§B**: la pestanya I0, avui buida i marcada com a pendent, passa a llegir `mapa.json` i pintar les capes que
   hi hagin; els talls espacials QUEDEN reservats i no s'implementen sense ordre.
 - **§C**: quan neidet triï un nom i unes capes, la UI talla la divergència i el test que la fixa.
-- **§D**: cada fila es tanca sols quan el camp hi és; `cfast.FALTS` baixa de deu.
+- **§D**: cada fila es tanca sols quan el camp hi és. `cfast.FALTS` **ja ha baixat de deu a nou** (D.1 tancada:
+  el catàleg de tubs); les altres nou esperen l'exportació de neidet.
 
 **Marcats com a pendents**: només **B2** (les dades no hi són). **CF.4a i CF.4c ja es llegeixen**
 (`cf4a()` al pas Finestres, `cf4c()` a Fonts i comptatge).
