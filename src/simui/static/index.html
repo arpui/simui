@@ -2548,8 +2548,8 @@ function cfGeo(){
     'quadra, els tubs que hi hagin són d\'una altra geometria i no s\'adjunten.</div>');
   if(!g) return out.join('') + cfError('galeria');
   out.push(`<div class="hint">Esquema: <code>${escD(g.esquema)}</code> · ` +
-    (g.index ? `índex \`cfast_galeria_v1\` (${e3K(g.index.n_candidats)} candidats, ` +
-      `${escD((g.index.camps_no_proposats || []).join(', ') || 'cap camp nou')})` :
+    (g.index ? `índex \`cfast_galeria_v1\` (${e3K(g.index.n_registres)} registres, ` +
+      `camps: ${escD((g.index.camps || []).join(', ') || '—')})` :
       'l\'índex `cfast_galeria_v1` encara no hi és: es va de reserva als fitxers de `disseny/cfast/`') + '</div>');
   out.push(cfDet(g.n, g.n_seleccionades));
   if((g.fora || []).length)
@@ -2590,15 +2590,17 @@ function cfGeo(){
     const resolts = [...perTipus.values()].filter(Boolean);
     if(resolts.length)
       out.push('<h4>Cotes del tub <span class="hint">(catàleg de neidet, per `tipus`, tal quals)</span></h4>' +
-        cfTaula(['tipus', 'model', 'alies', 'material_paret', 'Rcan (cm)', 'RMother (cm)',
+        cfTaula(['tipus', 'model', 'alies', 'material_paret', 'Rcan (cm) · radi del tub', 'RMother (cm)',
           'Ractive (cm)', 'Rpassive (cm)', 'Lactive (cm)', 'Lpassive (cm)', 'L_total (cm)'],
           [...perTipus].map(([tipus, c]) => Object.assign({tipus}, c || {})),
-          r => `<tr><td><code>${escD(r.tipus)}</code></td>${['model', 'alies', 'material_paret'].map(c =>
+          r => `<tr><td><code>${escD(r.tipus)}</code>${((g.radis || {}).tipus_v0 || []).includes(r.tipus) ?
+            ' <span class="hint">· _v0: el radi de col·locació (<code>r_ext</code>) és una altra magnitud</span>' : ''}</td>${['model', 'alies', 'material_paret'].map(c =>
             `<td>${escD(r[c])}</td>`).join('')}${['Rcan', 'RMother', 'Ractive', 'Rpassive', 'Lactive',
             'Lpassive', 'L_total_cm'].map(c => `<td>${e3K(r[c])}</td>`).join('')}</tr>`));
     else
       out.push('<div class="panel warn">Cap tub ha resolt les seves cotes al catàleg de neidet ' +
         '(`<code>mc/geant4/detector/config/tubs.json</code>`): no s\'inventen.</div>');
+    if((g.radis || {}).nota) out.push(`<div class="hint">${escD(g.radis.nota)}</div>`);
     out.push('<div class="hint">El catàleg dona <b>radis i longituds</b>, no diàmetres: es pinten tal quals i ' +
       'aquí no es multiplica per 2, perquè això ja seria calcular. El <b>volum</b> del tub segueix sense ser a ' +
       'cap fitxer de neidet.</div>');
