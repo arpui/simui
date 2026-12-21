@@ -2345,16 +2345,15 @@ async function e3GalRetoca(){
 let CF_TOT = null, CF_ERR = null, CF_V = {}, CF_VERR = {}, CF_CAT = null;
 let CF_SEL = {R: [], forma: null, espectre: null}, CF_PAS = 'banc';
 // La cadena de navegació demanada (font i banc → geometria i resposta → comptatge → validació → energia
-// mitjana → finestres). L'últim pas és un ganxo: els talls espacials del mapa invers I0 **no** s'implementen
-// ara, només hi queda la pestanya preparada i diu què hi fa falta.
+// mitjana → finestres → talls I0). L'últim pas llegeix el mapa invers I0 si existeix (i el valida); si no, diu què hi falta.
 const CF_PASSOS = [['banc', 'Banc'], ['geo', 'Geometria i resposta'], ['comptatge', 'Comptatge'],
   ['validacio', 'Validació'], ['energia', 'Energia mitjana'], ['finestres', 'Finestres'],
-  ['i0', 'Talls I0 · reservat']];
+  ['i0', 'Talls I0']];
 // Les vistes grans de cada pas; les lleugeres (docs, graella, pendents, repliques, catalog) ja vénen dins de
 // `/api/cfast`, així que aquí només hi ha el que cal demanar amb la selecció.
 const CF_PAS_VISTES = {banc: ['comptadors'], geo: ['galeria'], comptatge: ['comptatge', 'suma_ponderacio', 'cf4c'],
   validacio: ['pareto', 'transferencia', 'l2b'], energia: ['energia', 'soroll'],
-  finestres: ['cf4a'], i0: []};
+  finestres: ['cf4a'], i0: ['i0']};
 
 function cfVista(nom){ return CF_V[nom] || null; }
 function cfErrDe(nom){ return CF_VERR[nom] || null; }
@@ -2472,8 +2471,8 @@ function cfBanc(){
 }
 // ── pas «Geometria i resposta» ────────────────────────────────────────────────────────────────────────
 // Un pla XY per R: els tubs a les seves posicions reals, interiors i exteriors separats pel color. Els
-// cercles són d'un raig fix i serveixen per llegir la disposició: el diàmetre del tub **no** és al banc i
-// no se'n inventa cap (es diu a la vista).
+// cercles són d'un raig fix i serveixen per llegir la disposició: el diàmetre del tub és a la taula (catàleg de
+// neidet, 2·Rcan) i el dibuix no l'escala.
 function cfPla(t, opts){
   const o = opts || {}, W = o.W || 320, H = o.H || 300, m = 26, tubs = (t || {}).tubs || [];
   const xs = tubs.map(x => Number(x.x)).filter(v => isFinite(v));
@@ -2503,7 +2502,7 @@ function cfPla(t, opts){
     h += `<text x="3" y="12" font-size="9" fill="var(--muted)">font ${escD(f.tipus || '?')} a ` +
       `[${escD(f.pos_cm.join(', '))}] cm</text>`;
   h += `<text x="${m}" y="${H - 6}" font-size="9" fill="var(--muted)">blau interior · taronja exterior ` +
-    `(raigs fixos: el diàmetre del tub no és al banc)</text></svg>`;
+    `(raigs fixos: el diàmetre és a la taula)</text></svg>`;
   return h;
 }
 // La ε(E) de cada tub al mateix pla: l'eix E és logarítmic (les energies van de 0,0001 a 100 MeV) i la
@@ -2580,12 +2579,14 @@ function cfGeo(){
         r => `<tr><td>${escD(r.estimador)}</td><td class="pre">${escD(JSON.stringify(r.w))}</td></tr>`) +
         `<div class="hint">Les tres llistes de pesos porten 16 valors i **cap clau** que les lligui al tub: per ` +
         `això es mostren tal quals, sense unir-les a <code>id_tubs</code> (unir-les seria suposar l'ordre).</div>`);
-    out.push(cfTaula(['i', 'x', 'y', 'z', 'tipus', 'sentit', 'forat', 'he3_atm', 'eps[0]', 'sig[0]'], tubs,
-      r => `<tr>${['i', 'x', 'y', 'z', 'tipus', 'sentit', 'forat', 'he3_atm'].map(c =>
+    out.push(cfTaula(['i', 'x', 'y', 'z', 'tipus', 'Ø (mm)', 'sentit', 'forat', 'he3_atm', 'eps[0]', 'sig[0]'], tubs,
+      r => `<tr>${['i', 'x', 'y', 'z', 'tipus', 'diametre_mm', 'sentit', 'forat', 'he3_atm'].map(c =>
         `<td>${e3K(r[c])}</td>`).join('')}<td>${r.eps ? e3K(r.eps[0]) : E3_ND}</td>` +
         `<td>${r.sig ? e3K(r.sig[0]) : E3_ND}</td></tr>`));
-    out.push('<div class="hint">El diàmetre del tub i el volum no són al banc: no s\'inventen. Qui els escriuria ' +
-      'és neidet, al catàleg de tubs.</div>');
+    out.push('<div class="hint">El diàmetre (Ø) és <b>2·<code>Rcan</code></b> del catàleg de tubs de neidet ' +
+      '(<code>mc/geant4/detector/config/tubs.json</code>), resolt pel <code>tipus</code>: la UI el llegeix, no el ' +
+      'calcula d\'enlloc més. Si un tipus no hi és, la cel·la diu «no disponible» i el motiu és a baix. El volum ' +
+      'no és al banc i no s\'inventa.</div>');
   }
   out.push(cfPanes(g.falten), cfMeta(g.meta));
   return out.join('');
@@ -2950,24 +2951,85 @@ function cfFinestres(){
   }
   return out.join('');
 }
-// ── pas «Talls I0» · reservat, **no implementat** ─────────────────────────────────────────────────────
-// La vista de talls espacials XY/XZ del mapa invers I0 no s'escriu ara: la pestanya hi és perquè l'esquelet
-// de navegació ja no canvia, i diu exactament què hi fa falta (les capes del mapa, amb el seu hash de motor).
+// ── pas «Talls I0» ────────────────────────────────────────────────────────────────────────────────────
+// El mapa invers I0 (`disseny/cfast/i0/mapa.json`, contracte §9.2) es llegeix i es valida a `cfast.i0()`; aquí
+// només es pinta. **Cap valor no es calcula**: la normalització és la del fitxer, i l'escala de colors és de
+// pantalla (mínim–màxim del tall mostrat, escrit al peu). Un mapa que no passa el validador no es dibuixa: es
+// llisten els problemes. Mentre la Fase 1 no estigui aprovada, el mapa va marcat com a provisional.
+let CF_I0 = {capa: null, tall: 'XY', e: '0'};
+const CF_I0_EIX = {XY: ['x', 'y', 'z'], XZ: ['x', 'z', 'y'], YZ: ['y', 'z', 'x']};
+function cfI0Color(t){   // t ∈ [0,1] → rampa seqüencial clara→fosca (només presentació)
+  const u = Math.max(0, Math.min(1, t));
+  return `hsl(${Math.round(210 - 20 * u)} ${Math.round(30 + 55 * u)}% ${Math.round(96 - 70 * u)}%)`;
+}
+function cfI0Mapa(m, capa, tall, ie){
+  const dades = capa.talls[tall], a = CF_I0_EIX[tall][0], b = CF_I0_EIX[tall][1], zc = CF_I0_EIX[tall][2];
+  const xs = m.eixos[a], ys = m.eixos[b], M = dades.mides;
+  let lo = Infinity, hi = -Infinity;
+  for(let i = 0; i < xs.length; i++) for(let k = 0; k < ys.length; k++){
+    const v = M[i][k][ie]; if(v < lo) lo = v; if(v > hi) hi = v;
+  }
+  const W = 360, H = 300, ml = 44, mb = 30, cw = (W - ml - 8) / xs.length, ch = (H - mb - 8) / ys.length, cel = [];
+  for(let i = 0; i < xs.length; i++) for(let k = 0; k < ys.length; k++){
+    const v = M[i][k][ie];
+    cel.push(`<rect x="${(ml + i * cw).toFixed(1)}" y="${(H - mb - (k + 1) * ch).toFixed(1)}" ` +
+      `width="${(cw + .4).toFixed(1)}" height="${(ch + .4).toFixed(1)}" ` +
+      `fill="${cfI0Color(hi > lo ? (v - lo) / (hi - lo) : 0)}"><title>${a} = ${xs[i]} cm · ${b} = ${ys[k]} cm · ` +
+      `${v}</title></rect>`);
+  }
+  const f = v => (Math.abs(v) >= 100 ? String(Math.round(v)) : String(+v.toPrecision(3)));
+  const marques = [`<text x="${ml}" y="${H - 14}" font-size="10" fill="currentColor">${f(xs[0])}</text>`,
+    `<text x="${W - 8}" y="${H - 14}" font-size="10" text-anchor="end" fill="currentColor">${f(xs[xs.length - 1])}</text>`,
+    `<text x="${ml + (W - ml - 8) / 2}" y="${H - 2}" font-size="10" text-anchor="middle" fill="currentColor">${a} (cm)</text>`,
+    `<text x="${ml - 4}" y="${H - mb}" font-size="10" text-anchor="end" fill="currentColor">${f(ys[0])}</text>`,
+    `<text x="${ml - 4}" y="16" font-size="10" text-anchor="end" fill="currentColor">${f(ys[ys.length - 1])}</text>`,
+    `<text x="10" y="${(H - mb) / 2}" font-size="10" text-anchor="middle" fill="currentColor" ` +
+      `transform="rotate(-90 10 ${(H - mb) / 2})">${b} (cm)</text>`];
+  return `<svg viewBox="0 0 ${W} ${H}" style="max-width:420px;width:100%;height:auto" role="img" ` +
+    `aria-label="tall ${escD(tall)} de la capa ${escD(capa.nom)}">${cel.join('')}${marques.join('')}</svg>` +
+    `<div class="hint">Tall ${escD(tall)} a ${zc} = <b>${e3K(dades.coord_cm)}</b> cm · E = <b>${e3K(m.energies_MeV[ie])}</b> MeV · ` +
+    `escala de pantalla: ${e3K(lo)} → ${e3K(hi)} (mínim–màxim d'aquest tall; la normalització de la capa és ` +
+    `<code>${escD(capa.normalitzacio)}</code>, la del fitxer).</div>`;
+}
 function cfI0(){
-  const p = (CF_TOT.vistes || {}).pendents || {}, c92 = p.contracte_92 || {}, out = [];
-  out.push('<div class="panel warn"><b>Vista reservada.</b> Els talls espacials XY/XZ del mapa invers I0 ' +
-    'no s\'implementen en aquesta entrega: no hi ha cap mapa I0 al banc avui. La pestanya es deixa preparada ' +
-    'perquè, quan neidet tanqui el format, la vista s\'hi afegeixi sense tocar la resta de la navegació.</div>');
-  out.push(cfCitacions(c92, 'talls', 'capes'));
-  out.push('<h4>Què demana el contracte §9.2 per al mapa</h4>' +
-    cfTaula(['clau'], (c92.mapa || []).map(x => ({clau: x}))) +
-    '<div class="hint">Sense `eixos`, `energies` i `hash del motor` no es pot dibuixar cap tall: dibuixar-ne ' +
-    'un ara seria inventar-se\'l. Quan el mapa arribi, les capes es pintaran una a una (eficiència, contrast, ' +
-    'complementarietat, incertesa) i **la normalització es llegeix del fitxer**, no es recalcula.</div>');
-  const idx = (((CF_V || {}).galeria || {}).index) || null;
-  out.push('<h4>Estat</h4><div class="hint">Índex `cfast_galeria_v1`: ' +
-    (idx ? `hi ha, ${e3K(idx.n_candidats)} candidats` : 'encara no hi és') + '. ' +
-    'Quan hi sigui, el tall es llegeix d\'aquí.</div>');
+  const v = cfVista('i0'), err = cfErrDe('i0'), p = (CF_TOT.vistes || {}).pendents || {}, c92 = p.contracte_92 || {};
+  const out = [];
+  if(err) return `<div class="panel bad pre">${escD(err)}</div>`;
+  if(!v) return '<div class="hint">carregant el mapa I0…</div>';
+  const marca = `<span class="tag t-wa" title="Fase 1 encara no aprovada">${escD(v.provisional)}</span>`;
+  if(!v.hi_ha){
+    out.push('<div class="panel warn"><b>Encara no hi ha cap mapa I0.</b> La pestanya llegeix ' +
+      `<code>${escD(v.rel)}</code> amb el validador del contracte §9.2 (${v.capes_contracte.length} capes, talls ` +
+      `${v.talls.map(escD).join(', ')}); el dia que neidet el generi apareixerà aquí, marcat ${marca}.</div>`);
+    out.push(`<div class="hint pre">${(v.falten || []).map(escD).join('\n')}</div>`);
+    out.push(cfCitacions(c92, 'talls', 'capes'));
+    out.push('<h4>Què demana el contracte §9.2 per al mapa</h4>' +
+      cfTaula(['clau'], (c92.mapa || []).map(x => ({clau: x}))));
+    return out.join('');
+  }
+  out.push(`<div class="panel warn">${marca} <code>${escD(v.rel)}</code></div>`);
+  if(!v.valid){
+    out.push('<div class="panel bad"><b>El mapa no passa el validador del contracte §9.2: no es dibuixa.</b>' +
+      `<ul>${(v.problemes || []).map(x => `<li>${escD(x)}</li>`).join('')}</ul></div>`);
+    out.push(`<div class="hint pre">${(v.falten || []).map(escD).join('\n')}</div>`);
+    return out.join('');
+  }
+  const capes = v.capes, capa = capes.find(c => c.nom === CF_I0.capa) || capes[0];
+  if(!capa.talls[CF_I0.tall]) CF_I0.tall = Object.keys(capa.talls)[0];
+  const ie = Math.min(+CF_I0.e || 0, v.energies_MeV.length - 1);
+  const sel = (clau, valor, opcions) => `<select data-cfi0="${clau}">` + opcions.map(([k, t]) =>
+    `<option value="${escD(k)}"${String(k) === String(valor) ? ' selected' : ''}>${escD(t)}</option>`).join('') + '</select>';
+  out.push('<div class="row" style="gap:10px;flex-wrap:wrap;margin:8px 0">' +
+    '<label>capa ' + sel('capa', capa.nom, capes.map(c => [c.nom, c.nom])) + '</label>' +
+    '<label>tall ' + sel('tall', CF_I0.tall, Object.keys(capa.talls).map(t => [t, t])) + '</label>' +
+    '<label>energia ' + sel('e', ie, v.energies_MeV.map((x, i) => [i, `${fmtNum(x)} MeV`])) + '</label></div>');
+  out.push(cfI0Mapa(v, capa, CF_I0.tall, ie));
+  if((v.capes_absents || []).length)
+    out.push(`<div class="hint">El mapa porta ${v.n} de les ${v.capes_contracte.length} capes del contracte; falten: ` +
+      `<b>${v.capes_absents.map(escD).join(', ')}</b>.</div>`);
+  out.push('<h4>Procedència</h4>' + cfTaula(['clau', 'valor'], [
+    ['schema', v.schema], ['hash del motor', v.hash_motor], ['generador', v.generador], ['mètode', v.metode],
+    ['llavor', v.llavor], ['rng', v.rng]].map(([clau, valor]) => ({clau, valor}))));
   return out.join('');
 }
 // L'annex: els documents de neidet que fan de capa narrativa. Cada àncora es cita amb la seva frase literal i
@@ -2997,6 +3059,7 @@ function cfPinta(){
     (falta ? '<div class="hint">carregant les vistes del pas…</div>' : (CF_PINTA[CF_PAS] || (() => ''))()) +
     cfAnnex();
   QA('#e-cfast .tabs [data-cf]').forEach(b => b.onclick = () => cfCanviaPas(b.dataset.cf));
+  QA('#e-cfast [data-cfi0]').forEach(x => x.onchange = () => { CF_I0[x.dataset.cfi0] = x.value; cfPinta(); });
   const c = Q('#e-cf-comte');
   if(c) c.textContent = `només lectura de NEUDET_ROOT/disseny/cfast/ · pas «${
     (CF_PASSOS.find(x => x[0] === CF_PAS) || ['', '?'])[1]}»`;

@@ -153,7 +153,9 @@ def test_el_pas_finestres_diu_el_què_falta_i_deixa_b2_pendent(tmp_path, tot, vi
         assert pendent in html, pendent
     assert "cfast_galeria_v1" in html
     # La llista curta de camps que falten ha de ser visible: és el que se li retorna a neidet.
-    assert "diàmetre" in html
+    assert "id` de la demanda" in html
+    # D.1 ja no és un FALT: el diàmetre es llegeix del catàleg de tubs (vegeu els tests de `tubs_cataleg`).
+    assert not any("diàmetre" in f["camp"] for f in CF.FALTS), "el diàmetre ja no ha de ser a FALTS"
     # B2 segueix sent l'únic pendent de debò: cf4a i cf4c ja hi són i la vista els llegeix.
     pe = {p["pendent"]: p["hi_ha"] for p in tot["vistes"]["pendents"]["pendents"]}
     assert pe["B2"] is False and pe["cf4a"] is True and pe["cf4c"] is True, pe
@@ -344,3 +346,346 @@ def test_cap_pintador_petamb_quando_li_falta_la_seva_vista(tmp_path, tot):
         html = _js("(CF_PAS = %r, CF_PINTA[CF_PAS]())" % pas, {"tot": tot, "vistes": {}, "selecció": []},
                    tmp_path)
         assert isinstance(html, str)
+
+# ── D.1: el diàmetre del tub, llegit del catàleg real de neudet (mc/geant4/detector/config/tubs.json) ──────────
+def _tubs_json():
+    ruta = _NEU / CF.TUBS_CATALEG_REL
+    if not ruta.is_file():
+        pytest.skip(f"no hi ha {ruta}")
+    return json.loads(ruta.read_text(encoding="utf-8"))["tubs"]
+
+
+def test_el_diàmetre_és_2_rcan_del_catàleg_real_per_a_cada_tub():
+    """Bessó: el catàleg real és la font; cap diàmetre és a la UI. Ø = 2·Rcan (mm), pel nom i per l'àlies."""
+    tubs = _tubs_json()
+    cat = CF.tubs_cataleg()
+    assert len(tubs) >= 20, "el catàleg de tubs ha crescut o s'ha buidat: revisa " + str(_NEU / CF.TUBS_CATALEG_REL)
+    for t in tubs:
+        for clau in (t["nom"], t.get("alies")):
+            if clau:
+                assert cat[clau]["diametre_mm"] == pytest.approx(20 * t["Rcan"]), clau
+    # La nota del propi catàleg: lnd_252399 és de 25,4 mm (1 polzada).
+    assert cat["lnd_252399"]["diametre_mm"] == pytest.approx(25.4)
+
+
+def test_el_diàmetre_del_catàleg_contra_el_r_ext_del_dissenyador_de_neudet():
+    """Dues fonts de neudet: `tubs.json#Rcan` i `neudet.disseny.candidat.DIMS[...]['r_ext']`. Coincideixen per a tots
+    els tubs que tenen les dues, **excepte** els congelats `lnd300_v0_*` (catàleg Ø 25,4 mm; DIMS r_ext 1,35 → 27,0 mm).
+    No se'n tria cap per decret: la UI mostra la del catàleg i la divergència queda escrita (`DIVERGENCIES`)."""
+    _tubs_json()
+    cand, _ = CF.DES._neudet()
+    cat = CF.tubs_cataleg()
+    divergeixen = {}
+    comparats = 0
+    for nom, dims in cand.DIMS.items():
+        if nom in cat and "r_ext" in dims:
+            comparats += 1
+            if abs(20 * dims["r_ext"] - cat[nom]["diametre_mm"]) > 1e-6:
+                divergeixen[nom] = (cat[nom]["diametre_mm"], round(20 * dims["r_ext"], 3))
+    assert comparats >= 30, "gairebé cap tub comparat: DIMS i el catàleg ja no comparteixen noms"
+    assert divergeixen == {f"lnd300_v0_{a}atm": (25.4, 27.0) for a in (4, 6, 8, 10)}, (
+        f"la divergència catàleg/DIMS ha canviat: {divergeixen}. Si neudet l'ha tancada, treu-la de "
+        f"`cfast.DIVERGENCIES` i d'aquí; si és nova, escriu-la.")
+    assert any("lnd300_v0" in d["quin"] for d in CF.DIVERGENCIES), "la divergència v0 ha d'estar a DIVERGENCIES"
+
+
+@real
+def test_cada_tub_de_la_galeria_porta_diametre_o_el_motiu_per_què_no():
+    g = CF.galeria()
+    cat = CF.tubs_cataleg()
+    n = 0
+    for f in g["files"]:
+        for t in (f.get("tubs") or {}).get("tubs") or []:
+            n += 1
+            if t["tipus"] in cat:
+                assert t["diametre_mm"] == cat[t["tipus"]]["diametre_mm"]
+            else:
+                assert t["diametre_mm"] is None
+                assert any(repr(t["tipus"]) in m for m in g["falten"]), t["tipus"]
+    assert n > 0, "la galeria no porta cap tub: el test no comprova res"
+
+
+def test_un_tipus_desconegut_no_té_diàmetre_i_diu_on_buscar():
+    falten: list = []
+    assert CF.diametre_mm("tub_que_no_existeix", {"lnd_252399": {"diametre_mm": 25.4}}, falten) is None
+    assert len(falten) == 1 and "tub_que_no_existeix" in falten[0] and CF.TUBS_CATALEG_REL in falten[0]
+    assert CF.diametre_mm(None, {}, []) is None
+
+
+def test_sense_catàleg_s_atura_dient_on_és(tmp_path, monkeypatch):
+    (tmp_path / "src" / "neudet" / "disseny").mkdir(parents=True)
+    monkeypatch.setenv("NEUDET_ROOT", str(tmp_path))
+    with pytest.raises(CF.Esp3Error) as e:
+        CF.tubs_cataleg()
+    assert "tubs.json" in str(e.value)
+
+
+# ── CF.4a des de `index.json#cf4a` i la pestanya I0 (feina nocturna 21-12: contracte §9.2 de ESP3-S92-CONTR) ───
+import copy  # noqa: E402
+import hashlib  # noqa: E402
+import importlib.util  # noqa: E402
+
+
+def _arbre_amb(tmp_path, monkeypatch, canvis):
+    """Una còpia **de symlinks** de NEUDET_ROOT amb alguns fitxers canviats (`{ruta relativa: bytes}`).
+
+    Mai no s'escriu a neudet: només els directoris que porten un fitxer canviat es materialitzen (a tmp), i
+    tota la resta són enllaços a l'arbre real."""
+    arrel = tmp_path / "neudet_fals"
+
+    def omple(dst: Path, src: Path, rels):
+        dst.mkdir(parents=True, exist_ok=True)
+        tocats = {r.split("/", 1)[0] for r in rels}
+        if src.is_dir():
+            for e in src.iterdir():
+                if e.name not in tocats:
+                    (dst / e.name).symlink_to(e)
+        for t in sorted(tocats):
+            sub = [r.split("/", 1)[1] for r in rels if r.split("/", 1)[0] == t and "/" in r]
+            if sub:
+                omple(dst / t, src / t, sub)
+
+    omple(arrel, _NEU, list(canvis))
+    for rel, dades in canvis.items():
+        f = arrel / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(dades)
+    monkeypatch.setenv("NEUDET_ROOT", str(arrel))
+    return arrel
+
+
+def _mapa_i0(**canvis):
+    """Un mapa I0 sintètic **vàlid** segons el contracte (3×4×2 nodes, 2 energies); `canvis` el sobreescriu."""
+    ex = {"x": [0.0, 1.0, 2.0], "y": [0.0, 1.0, 2.0, 3.0], "z": [-1.0, 0.0]}
+    E = [0.5, 2.0]
+
+    def tall(na, nb, c, k):
+        return {"coord_cm": c, "mides": [[[round(0.1 * k + i + 0.5 * j + 0.25 * e, 6) for e in range(len(E))]
+                                         for j in range(nb)] for i in range(na)]}
+    nx, ny, nz = len(ex["x"]), len(ex["y"]), len(ex["z"])
+    capes = [{"nom": nom, "normalitzacio": "màxim = 1", "talls": {
+        "XY": tall(nx, ny, 0.0, k), "XZ": tall(nx, nz, 1.0, k), "YZ": tall(ny, nz, 2.0, k)}}
+        for k, nom in enumerate(CF.I0_CAPES[:2])]
+    d = {"schema": "neudet_cfast_i0_v1", "eixos": ex, "energies_MeV": E, "capes": capes,
+         "hash_motor": "abc123", "generador": "dissenyador_v1", "metode": "scan", "llavor": 7}
+    d.update(canvis)
+    return d
+
+
+_TRENCS = {
+    "forma": lambda d: d["capes"][0]["talls"]["XY"].update(mides=[[[1.0, 2.0]]]),
+    "no_finit": lambda d: d["capes"][0]["talls"]["XY"]["mides"][0][0].__setitem__(0, None),
+    "coord_no_node": lambda d: d["capes"][0]["talls"]["XZ"].update(coord_cm=0.5),
+    "capa_desconeguda": lambda d: d["capes"][0].update(nom="altra"),
+    "capa_repetida": lambda d: d["capes"][1].update(nom=d["capes"][0]["nom"]),
+    "generador_rng": lambda d: d.update(generador="PCG64"),
+    "sense_normalitzacio": lambda d: d["capes"][0].update(normalitzacio=""),
+    "tall_desconegut": lambda d: d["capes"][0]["talls"].update(ZZ=d["capes"][0]["talls"]["XY"]),
+    "llavor_bool": lambda d: d.update(llavor=True),
+    "eix_buit": lambda d: d["eixos"].update(z=[]),
+    "energies_buides": lambda d: d.update(energies_MeV=[]),
+    "sense_capes": lambda d: d.update(capes=[]),
+}
+
+
+def test_un_mapa_i0_valid_no_dona_problemes():
+    assert CF.valida_mapa_i0(_mapa_i0()) == []
+    assert CF.valida_mapa_i0([1]) and CF.valida_mapa_i0({})
+
+
+@pytest.mark.parametrize("nom", sorted(_TRENCS))
+def test_el_validador_refusa_cada_trencament_del_contracte(nom):
+    d = _mapa_i0()
+    _TRENCS[nom](d)
+    assert CF.valida_mapa_i0(d), nom
+
+
+def _contracte_s92():
+    """`contracte_s92.py` de neudet: de `NEUDET_ROOT` si ja és fusionat, o de la branca ESP3-S92-CONTR (només com a
+    **referència**: no és autoritat fins que es fusioni)."""
+    pytest.importorskip("numpy")
+    cands = [_NEU / "src" / "neudet" / "disseny" / "contracte_s92.py"]
+    cands += sorted((Path.home() / "projects" / "wt").glob("neudet_ESP3*S92*CONTR*/src/neudet/disseny/contracte_s92.py"))
+    for f in cands:
+        if f.is_file():
+            spec = importlib.util.spec_from_file_location("contracte_s92_ref", f)
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules["contracte_s92_ref"] = mod
+            spec.loader.exec_module(mod)
+            return mod
+    pytest.skip("neudet encara no té `contracte_s92.py` (ni fusionat ni a la branca ESP3-S92-CONTR)")
+
+
+def test_bessó_les_capes_els_talls_i_els_rng_son_els_del_contracte_de_neudet():
+    c = _contracte_s92()
+    assert CF.I0_CAPES == tuple(c.CAPES_I0)
+    assert CF.I0_TALLS == tuple(c.TALLS_I0)
+    assert CF.I0_RNG_CONEGUTS == frozenset(c.RNG_CONEGUTS)
+
+
+def test_bessó_el_que_el_contracte_escriu_el_validador_ho_accepta_i_el_que_refusa_també():
+    c = _contracte_s92()
+    kw = lambda d: {k: d[k] for k in ("eixos", "energies_MeV", "capes", "hash_motor", "generador", "metode", "llavor")}
+    bo = _mapa_i0()
+    sortida = c.mapa_i0(**kw(bo))                     # el que escriu neudet de veritat…
+    assert CF.valida_mapa_i0(sortida) == []           # …passa el validador de la UI
+    for nom, trenca in _TRENCS.items():
+        d = copy.deepcopy(bo)
+        trenca(d)
+        try:
+            c.mapa_i0(**kw(d))
+            contracte_refusa = False
+        except Exception:
+            contracte_refusa = True
+        # el contracte refusa ⇒ la UI també (l'invers no cal: la UI és, com a molt, més estricta)
+        if contracte_refusa:
+            assert CF.valida_mapa_i0(d), f"{nom}: neudet ho refusa i la UI ho deixaria passar"
+
+
+def test_sense_mapa_la_vista_i0_ho_diu_i_no_inventa_res():
+    v = CF.i0()
+    mapa = CF.DES.neudet_root() / CF.CFAST_REL / CF.I0_REL
+    assert v["hi_ha"] == mapa.is_file()
+    assert v["provisional"] == "provisional (Fase 1 no aprovada)"
+    if not v["hi_ha"]:
+        assert v["valid"] is None and v["n"] == 0 and "capes" not in v
+        assert "mapa.json" in v["falten"][0] and "NEUDET_ROOT" in v["falten"][0]
+
+
+def test_i0_amb_un_mapa_valid_el_llegeix_marcat_provisional(tmp_path, monkeypatch):
+    _arbre_amb(tmp_path, monkeypatch, {"disseny/cfast/i0/mapa.json": json.dumps(_mapa_i0()).encode()})
+    v = CF.i0()
+    assert v["hi_ha"] and v["valid"] and v["problemes"] == []
+    assert v["provisional"] == CF.I0_PROVISIONAL == "provisional (Fase 1 no aprovada)"
+    assert v["n"] == 2 and v["capes_absents"] == list(CF.I0_CAPES[2:])
+    assert v["capes"] == _mapa_i0()["capes"]            # tal qual, sense normalitzar res
+    assert any("falten" in x for x in v["falten"])
+    # i entra al resum del laboratori i a les vistes que `/api/cfast/vista` admet
+    assert "i0" in api._cfast_greus()
+
+
+def test_i0_amb_un_mapa_invalid_no_envia_les_dades_i_diu_els_problemes(tmp_path, monkeypatch):
+    d = _mapa_i0()
+    _TRENCS["forma"](d)
+    _arbre_amb(tmp_path, monkeypatch, {"disseny/cfast/i0/mapa.json": json.dumps(d).encode()})
+    v = CF.i0()
+    assert v["hi_ha"] and v["valid"] is False and v["n"] == 0
+    assert "capes" not in v and "eixos" not in v           # mai es dibuixa un mapa que no compleix
+    assert v["problemes"] and "forma" in v["problemes"][0]
+    assert "validador" in v["falten"][0]
+
+
+def test_i0_amb_json_trencat_s_atura(tmp_path, monkeypatch):
+    _arbre_amb(tmp_path, monkeypatch, {"disseny/cfast/i0/mapa.json": b"{no es json"})
+    with pytest.raises(CF.Esp3Error):
+        CF.i0()
+
+
+# ── CF.4a des de l'índex ────────────────────────────────────────────────────────────────────────────────
+def _index_real():
+    f = _NEU / CF.CFAST_REL / "simui" / CF.INDEX_REL
+    if not f.is_file():
+        pytest.skip(f"no hi ha {f}")
+    return json.loads(f.read_text(encoding="utf-8"))
+
+
+@real
+def test_cf4a_a_l_index_real_avui_no_hi_es_i_diu_on_mirar():
+    ix = _index_real()
+    v = CF.index_cf4a()
+    assert v["hi_ha"] == ("cf4a" in ix)
+    if not v["hi_ha"]:
+        assert "ESP3-S92-CONTR" in v["motiu"] and "cf4a/" in v["motiu"]
+        assert any("CF.4a dins de l'índex" in f["camp"] for f in CF.pendents()["falts"])
+
+
+@real
+def test_cf4a_es_llegeix_de_l_index_quan_hi_es_i_es_comprova_el_sha256(tmp_path, monkeypatch):
+    res = (_NEU / CF.CFAST_REL / "cf4a" / "resum.json")
+    if not res.is_file():
+        pytest.skip(f"no hi ha {res}")
+    ix = copy.deepcopy(_index_real())
+    sha = hashlib.sha256(res.read_bytes()).hexdigest()
+    ix["cf4a"] = {"fitxer": CF.CFAST_REL + "cf4a/resum.json", "meta": CF.CFAST_REL + "cf4a/resum.meta.json",
+                  "sha256": sha, "esquema": "cf4a_resum"}
+    _arbre_amb(tmp_path, monkeypatch, {"disseny/cfast/simui/index.json": json.dumps(ix).encode()})
+    v = CF.index_cf4a()
+    assert v["hi_ha"] and v["sha256_ok"] and v["fitxer"] == ix["cf4a"]["fitxer"]
+    c = CF.cf4a()
+    assert c["index_cf4a"]["sha256_ok"] and not any("sha256" in f for f in c["falten"])
+    assert not any("CF.4a dins de l'índex" in f["camp"] for f in CF.pendents()["falts"])   # el FALT es tanca
+    # amb un sha que no és el del fitxer, ho diu (no es calla ni s'amaga el resum)
+    ix["cf4a"]["sha256"] = "0" * 64
+    (tmp_path / "neudet_fals" / "disseny/cfast/simui/index.json").write_text(json.dumps(ix), encoding="utf-8")
+    c2 = CF.cf4a()
+    assert not c2["index_cf4a"]["sha256_ok"] and any("sha256" in f for f in c2["falten"])
+
+
+@real
+@pytest.mark.parametrize("fitxer", ["/etc/passwd", "../../../etc/passwd", "altre/lloc.json"])
+def test_cf4a_refusa_un_cami_que_no_es_dins_del_banc(tmp_path, monkeypatch, fitxer):
+    ix = copy.deepcopy(_index_real())
+    ix["cf4a"] = {"fitxer": fitxer, "sha256": "0" * 64}
+    _arbre_amb(tmp_path, monkeypatch, {"disseny/cfast/simui/index.json": json.dumps(ix).encode()})
+    with pytest.raises(CF.Esp3Error, match="camí relatiu"):
+        CF.index_cf4a()
+
+
+@real
+def test_cf4a_a_l_index_sense_sha_o_amb_fitxer_absent_s_atura(tmp_path, monkeypatch):
+    ix = copy.deepcopy(_index_real())
+    ix["cf4a"] = {"fitxer": CF.CFAST_REL + "cf4a/resum.json"}
+    _arbre_amb(tmp_path, monkeypatch, {"disseny/cfast/simui/index.json": json.dumps(ix).encode()})
+    with pytest.raises(CF.Esp3Error, match="sha256"):
+        CF.index_cf4a()
+    ix["cf4a"] = {"fitxer": CF.CFAST_REL + "cf4a/no_hi_es.json", "sha256": "0" * 64}
+    (tmp_path / "neudet_fals" / "disseny/cfast/simui/index.json").write_text(json.dumps(ix), encoding="utf-8")
+    with pytest.raises(CF.Esp3Error, match="no hi és"):
+        CF.index_cf4a()
+
+
+# ── la pestanya I0 al navegador (node) ──────────────────────────────────────────────────────────────────
+@real
+@node
+def test_la_pestanya_i0_sense_mapa_diu_que_no_n_hi_ha_i_no_dibuixa(tmp_path, tot):
+    v = CF.i0()
+    if v["hi_ha"]:
+        pytest.skip("neudet ja té un mapa I0: aquest cas el cobreix el test amb mapa")
+    html = _js("(CF_PAS = 'i0', CF_PINTA.i0())", {"tot": tot, "vistes": {"i0": v}, "selecció": []}, tmp_path)
+    assert "Encara no hi ha cap mapa I0" in html and "<svg" not in html
+    assert "provisional (Fase 1 no aprovada)" in html
+
+
+@real
+@node
+def test_la_pestanya_i0_pinta_el_mapa_valid_amb_la_marca_i_els_valors_del_fitxer(tmp_path, tot, monkeypatch):
+    _arbre_amb(tmp_path, monkeypatch, {"disseny/cfast/i0/mapa.json": json.dumps(_mapa_i0()).encode()})
+    v = CF.i0()
+    html = _js("(CF_PAS = 'i0', CF_PINTA.i0())", {"tot": tot, "vistes": {"i0": v}, "selecció": []}, tmp_path)
+    assert "provisional (Fase 1 no aprovada)" in html
+    assert html.count("<rect") == 3 * 4                    # tall XY: nx·ny cel·les, ni una de més
+    assert "resposta_absoluta" in html and "contrast_espectral" in html
+    assert "complementarietat, incertesa, factibilitat" in html        # les capes que falten, dites
+    assert "màxim = 1" in html                             # la normalització és la del fitxer
+    # una cel·la porta el valor del fitxer tal qual: XY, i=2, j=3, e=0 de la capa 0 → 0.0+2+1.5+0
+    assert "x = 2 cm · y = 3 cm · 3.5" in html
+    assert "abc123" in html and "dissenyador_v1" in html   # procedència
+
+
+@real
+@node
+def test_la_pestanya_i0_amb_un_mapa_invalid_no_dibuixa_res(tmp_path, tot, monkeypatch):
+    d = _mapa_i0()
+    _TRENCS["coord_no_node"](d)
+    _arbre_amb(tmp_path, monkeypatch, {"disseny/cfast/i0/mapa.json": json.dumps(d).encode()})
+    v = CF.i0()
+    html = _js("(CF_PAS = 'i0', CF_PINTA.i0())", {"tot": tot, "vistes": {"i0": v}, "selecció": []}, tmp_path)
+    assert "no passa el validador" in html and "no és un node de l&#39;eix" in html.replace("'", "&#39;") or \
+        "no és un node de l'eix" in html
+    assert "<svg" not in html and "<rect" not in html
+
+
+@node
+def test_la_pestanya_i0_ja_no_es_reservat_i_demana_la_seva_vista(tmp_path):
+    assert "Talls I0 · reservat" not in INDEX and "i0: ['i0']" in INDEX
+    assert "['i0', 'Talls I0']" in INDEX

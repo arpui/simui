@@ -24,7 +24,10 @@ from __future__ import annotations
 
 import csv
 import gzip
+import hashlib
 import json
+import math
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -57,9 +60,6 @@ RETIRATS: Tuple[Tuple[str, str], ...] = (
 #: La llista curta del que **falta** perquè neudet l'exporti. No és una queixa: és el que la vista ha de dir
 #: on buscar, i el que el coordinador pot demanar. Cada entrada diu el camp, on viuria i per què no s'inventa.
 FALTS: Tuple[Dict[str, str], ...] = (
-    {"camp": "`diàmetre` del tub",
-     "on_buscar": "només hi ha `tipus` (p. ex. `lnd_252399`), que és un id de catàleg; el diàmetre no es troba resolt",
-     "per_què": "la §9.2 demana «tipus i diàmetre del catàleg»; avui el diàmetre no existeix en cap artefacte."},
     {"camp": "`id` de la demanda",
      "on_buscar": "cap artefacte de C-FAST no en porta cap",
      "per_què": "la §9.2 la demana i avui no hi ha cap clau que la faci servir."},
@@ -109,6 +109,10 @@ DIVERGENCIES: Tuple[Dict[str, str], ...] = (
      "una": "l'encàrrec de LAB-CFAST en demana dos (XY i XZ)",
      "altra": "`ESP3_DISSENY_INVERS.md:133` en demana tres: **XY, XZ i YZ**",
      "estat": "reservats els tres a `PENDENTS`; la vista no els implementa"},
+    {"quin": "el diàmetre dels tubs congelats `lnd300_v0_*`",
+     "una": "`mc/geant4/detector/config/tubs.json`: `Rcan` 1,27 cm → Ø 25,4 mm (és el que mostra la UI)",
+     "altra": "`neudet.disseny.candidat.DIMS['lnd300_v0_*']['r_ext']` = 1,35 cm → 27,0 mm (el forat del disseny)",
+     "estat": "a tancar amb neidet: per a la resta de tubs les dues fonts coincideixen"},
 )
 
 #: Les peces que arribaran més endavant. Es llisten per patró: si el dia d'avant neudet les escriu, surten
@@ -149,6 +153,63 @@ ESQUEMES_BANC: Tuple[str, ...] = (
     "cfast_cf4a_v1", "cfast_cf4c_v1", "cfast_galeria_v1",
 )
 
+
+#: El catàleg de tubs de neudet: d'on surt el **diàmetre** (D.1 de la §9.2). No hi ha camp `diametre`: el
+#: catàleg guarda `Rcan`, el radi exterior de la carcassa (cm), i el diàmetre és 2·`Rcan` (lnd_252399:
+#: `Rcan` 1,27 cm → Ø 25,4 mm, que és el que diu la nota del propi catàleg). Es llegeix, no es copia aquí.
+TUBS_CATALEG_REL = "mc/geant4/detector/config/tubs.json"
+
+
+def tubs_cataleg() -> Dict[str, Any]:
+    """`{tipus: {nom, alies, Rcan_cm, diametre_mm}}` del catàleg real de tubs de neudet, tant pel `nom`
+    (`lnd_252399`) com per l'`alies` (`counterGSI`): el banc escriu l'un o l'altre.
+
+    El diàmetre és `2·Rcan` en mm; la UI no el calcula per cap altra via ni n'agafa cap per defecte. Si el
+    catàleg no hi és, o un tub no porta `Rcan`, s'atura dient on mirar (MAI INVENTIS).
+    """
+    ruta = DES.neudet_root() / TUBS_CATALEG_REL
+    d = _carrega_json(ruta, "el catàleg de tubs de neudet")
+    llista = d.get("tubs")
+    if not isinstance(llista, list) or not llista:
+        raise Esp3Error(f"cfast: {ruta} no porta `tubs` (hi ha {sorted(d)}). Qui l'escriu és neudet "
+                        f"(`mc/geant4/detector/config/`); la UI no n'inventa el diàmetre.")
+    out: Dict[str, Any] = {}
+    for t in llista:
+        if not isinstance(t.get("Rcan"), (int, float)):
+            raise Esp3Error(f"cfast: el tub {t.get('nom')!r} de {ruta} no porta `Rcan` numèric: sense el radi "
+                            f"exterior no es pot dir el diàmetre i la UI no n'inventa cap.")
+        fila = {"nom": t.get("nom"), "alies": t.get("alies"), "Rcan_cm": t["Rcan"],
+                "diametre_mm": round(2 * t["Rcan"] * 10, 3)}
+        for clau in (t.get("nom"), t.get("alies")):
+            if clau:
+                out[clau] = fila
+    return out
+
+
+def diametre_mm(tipus: Any, cataleg: Dict[str, Any], falten: List[str]) -> Optional[float]:
+    """El diàmetre (mm) d'un `tipus` de tub, o `None` amb el motiu a `falten` si el catàleg no el coneix."""
+    fila = cataleg.get(tipus) if isinstance(tipus, str) else None
+    if fila is None:
+        msg = (f"el tipus de tub {tipus!r} no és al catàleg {DES.neudet_root() / TUBS_CATALEG_REL}: "
+               f"el diàmetre no es dedueix.")
+        if msg not in falten:
+            falten.append(msg)
+        return None
+    return fila["diametre_mm"]
+
+
+#: Mapa invers I0 (§B de la proposta, contracte §9.2 de neidet: `neudet.disseny.contracte_s92.mapa_i0`). La UI el
+#: **llegeix i el valida**; no el construeix ni en calcula res. Les cinc capes i els tres talls són els del contracte.
+I0_REL = "i0/mapa.json"
+I0_CAPES: Tuple[str, ...] = ("resposta_absoluta", "contrast_espectral", "complementarietat", "incertesa", "factibilitat")
+I0_TALLS: Tuple[str, ...] = ("XY", "XZ", "YZ")
+#: L'eix del qual surt la `coord_cm` de cada tall (XY és a una z, XZ a una y, YZ a una x).
+I0_EIX_COORD = {"XY": "z", "XZ": "y", "YZ": "x"}
+#: Generadors d'**aleatoris** (no del dissenyador): el contracte els rebutja a `generador` i van a `rng`.
+I0_RNG_CONEGUTS = frozenset({"pcg64", "pcg64dxsm", "mt19937", "philox", "sfc64", "default_rng", "randomstate", "random"})
+#: La marca que el coordinador del núvol ha ordenat per a tot mapa I0 (21-12-2026) mentre la Fase 1 no s'aprovi.
+#: No és un camp del fitxer: es treu d'aquí quan l'aprovació arribi, no per cap deducció de la UI.
+I0_PROVISIONAL = "provisional (Fase 1 no aprovada)"
 
 def _arrel() -> Path:
     return DES.neudet_root() / CFAST_REL
@@ -336,7 +397,7 @@ def comptadors(index_R: Optional[Any] = None) -> Dict[str, Any]:
 
 #: Les claus de `tubs[]` al fitxer d'origen que la Galeria hi pot mostrar tal quals. El que no hi és
 #: (`diàmetre`, per exemple) no s'afegeix aquí: si neidet l'escriu, la vista el llegirà de la fila.
-TUBS_CLAUS = ("i", "x", "y", "z", "tipus", "sentit", "forat", "he3_atm")
+TUBS_CLAUS = ("i", "x", "y", "z", "tipus", "sentit", "forat", "he3_atm")  # + `diametre_mm` del catàleg (D.1)
 
 
 def _origen(cami: Any, i_r: int, falten: List[str]) -> Optional[Path]:
@@ -408,6 +469,13 @@ def _tubs(i_r: int, hash_: str, pes: Optional[Dict[str, Any]], falten: List[str]
     base["tubs"] = [{c: t.get(c) for c in TUBS_CLAUS if c in t}
                     | ({k: t.get(k) for k in ("eps", "sig", "comptes") if corbes} if corbes else {})
                     for t in tubs]
+    # D.1: el diàmetre surt del catàleg de neudet, per `tipus`. Si el catàleg no hi és, la fila no es
+    # trenca: es diu per què el diàmetre no hi és.
+    cat, e_cat = _tenta(tubs_cataleg)
+    if e_cat:
+        falten.append(e_cat)
+    for t in base["tubs"]:
+        t["diametre_mm"] = diametre_mm(t.get("tipus"), cat, falten) if cat is not None else None
     base["energies_MeV"] = doc.get("energies_MeV") if corbes else None
     base["corbes"] = corbes
     base["font"] = doc.get("font")
@@ -885,7 +953,19 @@ def cf4a(index_R: Optional[Any] = None, hash_: Optional[Any] = None,
     manda la selecció de la pàgina a les vistes del detector.
     """
     falten: List[str] = []
-    res = _peça("cf4a/resum.json", ("schema", "definitions", "familia", "n_files"), "el resum de CF.4a")
+    # Quan l'índex porta `cf4a` (neudet ESP3-S92-CONTR) el resum es llegeix d'allà i se'n comprova el sha256;
+    # mentrestant, pel seu camí de sempre. `registres` no té mai cap entrada de CF.4a.
+    ix, e_ix = _tenta(index_cf4a)
+    if e_ix:
+        falten.append(e_ix)
+    res_rel = "cf4a/resum.json"
+    if ix and ix["hi_ha"]:
+        res_rel = ix["fitxer"][len(CFAST_REL):]
+        if not ix["sha256_ok"]:
+            falten.append(f"el sha256 de {ix['fitxer']} no és el de `index.json#cf4a` (el fitxer és "
+                          f"{ix['sha256'][:12]}…, l'índex diu {str(ix['ref']['sha256'])[:12]}…): el resum pot ser "
+                          f"d'una altra versió que l'índex.")
+    res = _peça(res_rel, ("schema", "definitions", "familia", "n_files"), "el resum de CF.4a")
     # La provenance d'aquesta fase no és un `resum.meta.json` sinó un `meta.json` de carpeta, i és ell qui
     # porta les voras i les lectures. Sense ell la xifra no és citable, i aquí no s'inventa: es diu.
     met = _tenta(_peça, "cf4a/meta.json", ("schema", "extra", "git"), "el meta de CF.4a")
@@ -897,7 +977,7 @@ def cf4a(index_R: Optional[Any] = None, hash_: Optional[Any] = None,
     for v, e in (fin, dia):
         if e:
             falten.append(e)
-    return {"schema": res["doc"]["schema"], "definicions": res["doc"]["definitions"],
+    return {"index_cf4a": ix, "schema": res["doc"]["schema"], "definicions": res["doc"]["definitions"],
             "familia": res["doc"]["familia"], "control_ordre8": res["doc"].get("control_ordre8"),
             "n_files": res["doc"].get("n_files"), "masses_excloses": {"B0": res["doc"].get("masses_excloses_B0"),
                                                                       "B1": res["doc"].get("masses_excloses_B1")},
@@ -953,6 +1033,164 @@ def cf4c(index_R: Optional[Any] = None, hash_: Optional[Any] = None,
             "citables": citable(res["doc"], met[0]["doc"] if met[0] else None)}
 
 
+def index_cf4a() -> Dict[str, Any]:
+    """`disseny/cfast/simui/index.json#cf4a`: la referència de neidet a `cf4a/resum.json` (fitxer, meta, `sha256`).
+
+    Quan neudet fusioni ESP3-S92-CONTR, CF.4a es llegeix **d'aquí** (no de `registres`, on no hi és). Mentre
+    la clau no hi sigui, `hi_ha` és fals i el motiu diu on mirar: CF.4a segueix llegint-se pel seu camí.
+    El `sha256` es comprova contra el fitxer: si no quadra, ho diu (el resum pot ser d'una altra versió).
+    """
+    ruta = _ruta("simui/" + INDEX_REL)
+    if not ruta.is_file():
+        return {"hi_ha": False, "ref": None,
+                "motiu": f"no hi ha {ruta}: CF.4a es llegeix directament de `disseny/cfast/cf4a/`."}
+    d = _carrega_json(ruta, "l'índex de la Galeria C-FAST")
+    ref = d.get("cf4a")
+    if ref is None:
+        return {"hi_ha": False, "ref": None,
+                "motiu": f"{ruta} encara no porta `cf4a` (claus: {sorted(d)}); es fusiona amb ESP3-S92-CONTR de "
+                         f"neidet. Mentrestant CF.4a es llegeix directament de `disseny/cfast/cf4a/`."}
+    manca = [k for k in ("fitxer", "sha256") if not isinstance(ref, dict) or not isinstance(ref.get(k), str)]
+    if manca:
+        raise Esp3Error(f"cfast: `cf4a` de {ruta} no porta {manca} com a cadena (hi ha "
+                        f"{sorted(ref) if isinstance(ref, dict) else type(ref).__name__}). Qui l'escriu és "
+                        f"`scripts/espectro/esp3_cfast_index.py` de neidet; la UI no n'endevina el camí.")
+    rel = Path(ref["fitxer"])
+    if rel.is_absolute() or ".." in rel.parts or not str(rel).startswith(CFAST_REL):
+        raise Esp3Error(f"cfast: `cf4a.fitxer`={ref['fitxer']!r} de {ruta} no és un camí relatiu dins de "
+                        f"`{CFAST_REL}`; no s'obre.")
+    fit = DES.neudet_root() / rel
+    if not fit.is_file():
+        raise Esp3Error(f"cfast: `cf4a.fitxer` de {ruta} apunta a {fit}, que no hi és. {_on_buscar()}")
+    sha = hashlib.sha256(fit.read_bytes()).hexdigest()
+    return {"hi_ha": True, "ref": ref, "fitxer": ref["fitxer"], "sha256": sha,
+            "sha256_ok": sha == ref["sha256"],
+            "meta_rel": ref.get("meta") if isinstance(ref.get("meta"), str) else None,
+            "motiu": None}
+
+
+def _finit_i0(x: Any) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def _forma_i0(m: Any) -> Optional[Tuple[int, ...]]:
+    """La forma d'una matriu imbricada, o `None` si és irregular o té valors no finits. No copia res."""
+    if _finit_i0(m):
+        return ()
+    if not isinstance(m, list) or not m:
+        return None
+    fills = [_forma_i0(x) for x in m]
+    if any(f is None for f in fills) or len(set(fills)) != 1:
+        return None
+    return (len(m),) + fills[0]
+
+
+def valida_mapa_i0(d: Any) -> List[str]:
+    """Els problemes del mapa I0 contra el contracte §9.2 (`contracte_s92.mapa_i0`); llista buida = vàlid.
+
+    Mirall de lectura, no de construcció: comprova esquema, eixos, energies, capes (les cinc del contracte, les
+    que hi hagin), talls XY/XZ/YZ amb la forma `(n_a, n_b, n_E)`, valors finits, `coord_cm` com a node de l'eix,
+    i hash del motor, generador (que no sigui un RNG), mètode i llavor. No normalitza ni recalcula res.
+    """
+    err: List[str] = []
+    if not isinstance(d, dict):
+        return [f"el mapa no és un objecte JSON (és {type(d).__name__})"]
+    if not (isinstance(d.get("schema"), str) and re.fullmatch(r"neudet_cfast_i0_v[0-9]+", d["schema"])):
+        err.append(f"`schema`={d.get('schema')!r}: ha de ser `neudet_cfast_i0_v<N>`")
+    eixos = d.get("eixos")
+    ex: Dict[str, List[float]] = {}
+    if not isinstance(eixos, dict):
+        err.append("`eixos`: ha de ser {x, y, z}")
+    else:
+        for k in ("x", "y", "z"):
+            v = eixos.get(k)
+            if not isinstance(v, list) or not v or not all(_finit_i0(a) for a in v):
+                err.append(f"`eixos.{k}`: llista no buida de nombres finits")
+            else:
+                ex[k] = v
+    E = d.get("energies_MeV")
+    if not isinstance(E, list) or not E or not all(_finit_i0(a) for a in E):
+        err.append("`energies_MeV`: llista no buida de nombres finits")
+        E = None
+    for k in ("hash_motor", "generador", "metode"):
+        if not (isinstance(d.get(k), str) and d[k].strip()):
+            err.append(f"`{k}`: cadena no buida (no {d.get(k)!r})")
+    if isinstance(d.get("generador"), str) and d["generador"].strip().lower() in I0_RNG_CONEGUTS:
+        err.append(f"`generador`={d['generador']!r} és un generador d'aleatoris, no el del dissenyador: va a `rng`")
+    ll = d.get("llavor")
+    if isinstance(ll, bool) or not isinstance(ll, int):
+        err.append(f"`llavor`: enter (no {ll!r})")
+    if "rng" in d and not (isinstance(d["rng"], str) and d["rng"].strip()):
+        err.append("`rng`: si hi és, cadena no buida")
+    capes = d.get("capes")
+    if not isinstance(capes, list) or not capes:
+        err.append("`capes`: cal almenys una")
+        return err
+    vistes = set()
+    for c in capes:
+        nom = c.get("nom") if isinstance(c, dict) else None
+        if nom not in I0_CAPES:
+            err.append(f"capa {nom!r}: ha de ser una de {list(I0_CAPES)}")
+            continue
+        if nom in vistes:
+            err.append(f"capa {nom!r} repetida")
+        vistes.add(nom)
+        if not (isinstance(c.get("normalitzacio"), str) and c["normalitzacio"].strip()):
+            err.append(f"capa {nom}: `normalitzacio` ha de ser una cadena no buida")
+        talls = c.get("talls")
+        if not isinstance(talls, dict) or not talls or not set(talls) <= set(I0_TALLS):
+            err.append(f"capa {nom}: `talls` ha de ser un subconjunt no buit de {list(I0_TALLS)}")
+            continue
+        for t, dades in talls.items():
+            if not isinstance(dades, dict) or "mides" not in dades:
+                err.append(f"capa {nom}, tall {t}: ha de portar `mides` i `coord_cm`")
+                continue
+            if len(ex) == 3 and E is not None:
+                a, b = (t[0].lower(), t[1].lower())
+                esperada = (len(ex[a]), len(ex[b]), len(E))
+                forma = _forma_i0(dades["mides"])
+                if forma != esperada:
+                    err.append(f"capa {nom}, tall {t}: forma {forma} (o valors no finits) ≠ {esperada}")
+            co = dades.get("coord_cm")
+            if not _finit_i0(co):
+                err.append(f"capa {nom}, tall {t}: `coord_cm` ha de ser un nombre finit")
+            elif I0_EIX_COORD[t] in ex and co not in ex[I0_EIX_COORD[t]]:
+                err.append(f"capa {nom}, tall {t}: `coord_cm`={co} no és un node de l'eix {I0_EIX_COORD[t]}")
+    return err
+
+
+def i0(index_R: Optional[Any] = None) -> Dict[str, Any]:
+    """Mapa invers I0 · `disseny/cfast/i0/mapa.json`, validat contra el contracte i **mai** dibuixat si no el compleix.
+
+    Si el fitxer no hi és (avui és així), `hi_ha` és fals i la vista segueix reservada. Si hi és, es marca com a
+    `provisional (Fase 1 no aprovada)` (`I0_PROVISIONAL`). Un mapa que no passa el validador no s'envia a la
+    pàgina: es mostren els problemes. `index_R` s'accepta i s'ignora: el mapa és de l'espai, no d'una R.
+    """
+    ruta = _ruta(I0_REL)
+    base = {"rel": CFAST_REL + I0_REL, "talls": list(I0_TALLS), "capes_contracte": list(I0_CAPES),
+            "provisional": I0_PROVISIONAL}
+    if not ruta.is_file():
+        return {**base, "hi_ha": False, "valid": None, "n": 0, "problemes": [],
+                "falten": [f"no hi ha {ruta}: el mapa I0 el genera neidet (`contracte_s92.mapa_i0`, branca "
+                           f"ESP3-S92-CONTR) i encara no s'ha escrit. {_on_buscar()}"]}
+    d = _carrega_json(ruta, "el mapa invers I0")
+    prob = valida_mapa_i0(d)
+    meta = d.get("meta") if isinstance(d.get("meta"), dict) else meta_de(ruta)
+    if prob:
+        return {**base, "hi_ha": True, "valid": False, "n": 0, "problemes": prob, "meta": meta,
+                "schema": d.get("schema") if isinstance(d, dict) else None,
+                "falten": [f"{ruta} no passa el validador del contracte §9.2 ({len(prob)} problemes); no es "
+                           f"dibuixa. Qui l'escriu és `neudet.disseny.contracte_s92.mapa_i0`."]}
+    presents = [c["nom"] for c in d["capes"]]
+    return {**base, "hi_ha": True, "valid": True, "problemes": [], "schema": d["schema"],
+            "eixos": d["eixos"], "energies_MeV": d["energies_MeV"], "capes": d["capes"], "n": len(d["capes"]),
+            "capes_presents": presents, "capes_absents": [c for c in I0_CAPES if c not in presents],
+            "hash_motor": d["hash_motor"], "generador": d["generador"], "metode": d["metode"],
+            "llavor": d["llavor"], "rng": d.get("rng"), "meta": meta,
+            "falten": [f"el mapa té {len(presents)} de les {len(I0_CAPES)} capes del contracte; falten "
+                       f"{[c for c in I0_CAPES if c not in presents]}."] if len(presents) < len(I0_CAPES) else []}
+
+
 def pendents() -> Dict[str, Any]:
     """B2 marcat com a pendent, els ganxos de `cf4a/` i `cf4c/` preparats per a la lectura additiva, els
     talls espacials XY/XZ del mapa I0 reservats, i la llista curta del que falten perquè neudet ho exporti.
@@ -971,7 +1209,9 @@ def pendents() -> Dict[str, Any]:
         fitsxers = sorted(str(p.relative_to(arrel)) for p in base.glob("**/*") if p.is_file())
         trobats.append({"pendent": nom, "patró": patró, "què": què, "fitsxers": fitsxers,
                         "hi_ha": base.is_dir() and bool(fitsxers)})
-    return {"pendents": trobats, "falts": list(FALTS), "divergencies": list(DIVERGENCIES),
+    ix, _ = _tenta(index_cf4a)
+    falts = [f for f in FALTS if not (ix and ix["hi_ha"] and f["camp"].startswith("CF.4a dins de l'índex"))]
+    return {"pendents": trobats, "falts": falts, "divergencies": list(DIVERGENCIES),
             "contracte_92": {"candidat": list(CONTRACTE_92_CANDIDAT), "mapa": list(CONTRACTE_92_MAPA),
                              "capes": list(CONTRACTE_92_CAPES), "esquemes_banc": list(ESQUEMES_BANC),
                              "estat": "proposat: el format encara no ha tancat a neidet",
@@ -996,7 +1236,7 @@ VISTES_LEVES = (("docs", docs), ("graella", graella), ("pendents", pendents), ("
 VISTES_GREUS = (("comptadors", comptadors), ("galeria", galeria), ("comptatge", comptatge),
                 ("suma_ponderacio", suma_ponderacio), ("pareto", pareto), ("transferencia", transferencia),
                 ("l2b", l2b), ("energia", energia), ("soroll", soroll),
-                ("cf4a", cf4a), ("cf4c", cf4c))
+                ("cf4a", cf4a), ("cf4c", cf4c), ("i0", i0))
 
 
 def tota(index_R: Optional[Any] = None) -> Dict[str, Any]:
