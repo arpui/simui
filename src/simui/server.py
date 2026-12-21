@@ -138,6 +138,12 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/esp3/campanya":                     # només lectura (GET): LAB-CREF, una campanya
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             self._tracta(api.esp3_campanya, q.get("id", ""))
+        elif path == "/api/esp3/galeria":                      # només lectura (GET): LAB-D3C, banc de geometries
+            q = {k: v[0] for k, v in parse_qs(url.query).items()}
+            self._tracta(api.esp3_galeria, q.get("id", ""))
+        elif path == "/api/esp3/matriu":                       # només lectura (GET): LAB-D3C, E/R/sig d'un R.npz
+            q = {k: v[0] for k, v in parse_qs(url.query).items()}
+            self._tracta(api.esp3_matriu, q.get("id", ""), q.get("dir", ""))
         elif path == "/api/campanya/espectro":                 # només lectura (GET): ESPECTRO-UI, contracte §30
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             self._tracta(api.campanya_espectro, q.get("id", ""), q.get("hash", ""))

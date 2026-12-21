@@ -1,9 +1,10 @@
 """esp3_campanya.py — les campanyes REALS d'ESP-3 al Laboratori (LAB-CREF). Només lectura.
 
 Font: `NEUDET_ROOT/disseny/campanyes/<id>/`. Una campanya és «d'ESP-3» si té la seva demanda
-(`demanda.yaml`) i les agrupacions congelades (`agrupacions.json`); la detecció és genèrica — cap
-campanya concreta està codificada aquí, qualsevol campanya futura amb aquestes dues peces surt a la
-llista i es llegeix amb els mateixos lectors.
+(`demanda.yaml`) i l'estructura dels seus detectores, que pot ser les agrupacions congelades
+(`agrupacions.json`, ids per canal) o el banc de geometries (`geometries.json`, una llista amb
+posicions pròpies); la detecció és genèrica — cap campanya concreta està codificada aquí, qualsevol
+campanya futura amb aquestes peces surt a la llista i es llegeix amb els mateixos lectors.
 
 La UI no calcula res: la demanda i les agrupacions viatgen literals; la selecció (`seleccio.json`,
 esquema `seleccio_v1`) i l'`esp3_v2` de cada candidat es llegeixen tal com neudet els escriu i es
@@ -28,9 +29,16 @@ from .esp3_ui import (CLAUS_ARREL, CLAUS_AVALUACIO, ENUMS_FINESTRA, ENUMS_GLOBAL
 
 #: arrel de les campanyes de neudet (la mateixa que llegeix `campanya_vista.llista`).
 CAMP_REL = "disseny/campanyes/"
-#: les dues peces que fan d'una campanya una campanya d'ESP-3 (detectores, no cap id concret).
+#: les peces que fan d'una campanya una campanya d'ESP-3 (detectores, no cap id concret). La demanda és
+#: obligatòria; l'estructura dels detectores pot ser `agrupacions.json` (ids congelats per canal) o
+#: `geometries.json` (una llista de geometries amb posicions pròpies), i amb qualsevol de les dues la
+#: campanya surt a la llista i es llegeix amb els mateixos lectors.
 DEMANDA_FITXER = "demanda.yaml"
 AGRUPACIONS_FITXER = "agrupacions.json"
+GEOMETRIES_FITXER = "geometries.json"
+#: claus que ha de portar cada geometria de `geometries.json` perquè es pugui dibuixar sense inventar res.
+GEOMETRIES_CLAUS = ("geometries",)
+GEO_CLAUS = ("id", "familia", "posicions", "noms_tubs", "k4_geometric", "mides_k4")
 #: la selecció §7.1 de la campanya: el veredicte finalista i les lectures per candidat.
 SELECCIO_REL = "resultats/seleccio/seleccio.json"
 SELECCIO_ESQUEMA = "seleccio_v1"
@@ -66,7 +74,8 @@ def _arrel() -> Path:
 def _on_buscar() -> str:
     neu = DES.neudet_root()
     return (f"NEUDET_ROOT={neu} apunta al repo de neudet; les campanyes d'ESP-3 hi són a "
-            f"{neu / CAMP_REL} (una n'hi ha si té {DEMANDA_FITXER} + {AGRUPACIONS_FITXER}). "
+            f"{neu / CAMP_REL} (una n'hi ha si té {DEMANDA_FITXER} + {AGRUPACIONS_FITXER} "
+            f"o {GEOMETRIES_FITXER}). "
             f"Lectores: {neu}/src/neudet/esp3/ (seleccio.py, resposta.py, empalmat.py).")
 
 
@@ -117,8 +126,10 @@ def campanyes() -> Dict[str, Any]:
         raise Esp3Error(f"esp3_campanya: no trobo {root}: neudet no té {CAMP_REL}. {_on_buscar()}")
     out: List[Dict[str, Any]] = []
     for d in sorted(p for p in root.iterdir() if p.is_dir()):
-        falta = [f for f in (DEMANDA_FITXER, AGRUPACIONS_FITXER) if not (d / f).is_file()]
-        if falta:
+        if not (d / DEMANDA_FITXER).is_file():
+            continue
+        te_geo = (d / GEOMETRIES_FITXER).is_file()
+        if not (d / AGRUPACIONS_FITXER).is_file() and not te_geo:
             continue
         sel = d / SELECCIO_REL
         motius: List[str] = []
@@ -132,6 +143,8 @@ def campanyes() -> Dict[str, Any]:
             motius.append(f"encara no hi ha {SELECCIO_REL}: la selecció §7.1 no s'ha executat")
         out.append({"id": d.name, "demanda_rel": CAMP_REL + d.name + "/" + DEMANDA_FITXER,
                     "estat": estat, "resum": resum, "te_seleccio": sel.is_file(),
+                    "te_geometries": te_geo,
+                    "geometries_rel": CAMP_REL + d.name + "/" + GEOMETRIES_FITXER if te_geo else None,
                     "seleccio_rel": SELECCIO_REL if sel.is_file() else None, "motius": motius})
     return {"rel": CAMP_REL, "campanyes": out}
 
@@ -162,6 +175,59 @@ def agrupacions(id_: str) -> Dict[str, Any]:
                         f"`neudet.esp3.cref_grups`. {_on_buscar()}")
     d["_rel"] = str(ruta.relative_to(DES.neudet_root()))
     return d
+
+
+def domini(id_: str) -> Dict[str, Any]:
+    """El domini de la campanya tal com l'escriu `campanya.yaml` (bloc, font, motor). La UI el representa
+    tal qual i no'n dedueix cap mida que el fitxer no dugui: si hi falta el bloc, es dibuixa sense marc."""
+    y = _yaml(id_, "campanya.yaml")
+    d = y.get("domini")
+    if not isinstance(d, dict) or not d:
+        raise Esp3Error(f"esp3_campanya: {CAMP_REL}{id_}/campanya.yaml no porta un mapa `domini`: la UI no "
+                        f"inventa les mides del bloc. {_on_buscar()}")
+    return d
+
+
+def geometries(id_: str) -> Dict[str, Any]:
+    """El banc de geometries d'una campanya que les llista en comptes de congelar ids per canal
+    (`geometries.json`). La UI no reagrupa ni recalcula cap FOM: llegeix posicions, noms, el canal de
+    lectura de cada tub i els avis que hi hagi escrits, i representa el que diu el fitxer.
+
+    Els camps `proxy_*` porten el prefix que els posa neudet i viatgen etiquetats com a tal: no són
+    resultats de transport i la vista els mostra com a estratificació prèvia, mai com a G medida.
+    """
+    ruta = _dir(id_) / GEOMETRIES_FITXER
+    if not ruta.is_file():
+        raise Esp3Error(f"esp3_campanya: no hi ha {ruta}. {_on_buscar()}")
+    d = _carrega_json(ruta, "les geometries")
+    falta = [k for k in GEOMETRIES_CLAUS if k not in d]
+    if falta:
+        raise Esp3Error(f"esp3_campanya: {ruta} no porta {falta}: qui l'escriu és neudet i la UI no "
+                        f"inventa el que falta. {_on_buscar()}")
+    gs = d["geometries"]
+    if not isinstance(gs, list) or not gs:
+        raise Esp3Error(f"esp3_campanya: {ruta}#geometries no és una llista amb geometries. {_on_buscar()}")
+    ids = []
+    for i, g in enumerate(gs):
+        if not isinstance(g, dict):
+            raise Esp3Error(f"esp3_campanya: {ruta}#geometries[{i}] no és un mapa. {_on_buscar()}")
+        falta = [k for k in GEO_CLAUS if k not in g]
+        if falta:
+            raise Esp3Error(f"esp3_campanya: {ruta}#geometries[{i}] ({g.get('id', '?')}) no porta {falta}: "
+                            f"la UI no'n dedueix cap. {_on_buscar()}")
+        n = len(g["posicions"])
+        if not (len(g["noms_tubs"]) == len(g["k4_geometric"]) == n):
+            raise Esp3Error(f"esp3_campanya: {ruta}#geometries[{i}] ({g['id']}) no quadra el nombre de tubs: "
+                            f"{n} posicions, {len(g['noms_tubs'])} noms, {len(g['k4_geometric'])} kanals. "
+                            f"{_on_buscar()}")
+        ids.append(g["id"])
+    duplicats = sorted({x for x in ids if ids.count(x) > 1})
+    if duplicats:
+        raise Esp3Error(f"esp3_campanya: {ruta} té ids de geometria repetits {duplicats}. {_on_buscar()}")
+    return {"rel": str(ruta.relative_to(DES.neudet_root())), "doc": d, "meta": meta_de(ruta),
+            "esquema": d.get("schema"), "n_geometries": len(gs), "ids": ids,
+            "avis": d.get("avis"), "G_fiable": d.get("G_fiable"),
+            "proxy_prefix": [k for k in (gs[0] or {}) if str(k).startswith("proxy")]}
 
 
 def resposta(id_: str) -> Dict[str, Any]:
@@ -321,6 +387,9 @@ def comparacio(id_: str) -> Dict[str, Any]:
     sel = None
     dem, e = _tenta(demanda, id_); falten += [e] if e else []
     agr, e = _tenta(agrupacions, id_); falten += [e] if e else []
+    # les dues estructures de detectores són alternatives: només és un forat si no n'hi ha cap de les dues
+    geo, e = _tenta(geometries, id_)
+    falten += [e] if e and not agr else []
     res, e = _tenta(resposta, id_); falten += [e] if e else []
     ver, e = _tenta(verificacio, id_); falten += [e] if e else []
     ruta_sel = dir_ / SELECCIO_REL
@@ -357,6 +426,7 @@ def comparacio(id_: str) -> Dict[str, Any]:
         candidats[cand] = {"ident": ident, "rel": str(ruta.relative_to(DES.neudet_root())),
                            "doc": p, "meta": meta, "citables": citables, "avis": avis}
     return {"id": id_, "rel": CAMP_REL + id_ + "/", "campanya": campanya, "demanda": dem,
-            "agrupacions": agr, "seleccio": sel, "seleccio_rel": SELECCIO_REL if sel else None,
+            "agrupacions": agr, "geometries": geo, "seleccio": sel,
+            "seleccio_rel": SELECCIO_REL if sel else None,
             "comuns": comuns, "candidats": candidats, "resposta": res, "verificacio": ver,
             "falten": falten}

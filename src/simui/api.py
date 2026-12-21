@@ -611,10 +611,26 @@ def esp3_laboratori() -> Dict[str, Any]:
 
 
 def esp3_campanyes() -> Dict[str, Any]:
-    """LAB-CREF: les campanyes REALS d'ESP-3 de neudet (`disseny/campanyes/*/` amb demanda i agrupacions).
-    Només lectura; la detecció és genèrica, cap campanya concreta hi és codificada. Vegeu `esp3_campanya.py`."""
+    """LAB-CREF: les campanyes REALS d'ESP-3 de neudet (`disseny/campanyes/*/` amb demanda i estructura de
+    detectores: `agrupacions.json` o `geometries.json`). Només lectura; la detecció és genèrica, cap
+    campanya concreta hi és codificada. Vegeu `esp3_campanya.py`."""
     from . import esp3_campanya as EC
     return EC.campanyes()
+
+
+def esp3_galeria(id_: str) -> Dict[str, Any]:
+    """LAB-D3C: el banc de geometries d'una campanya d'ESP-3 que llista geometries (`geometries.json`),
+    l'inventari de les seves exportacions `R_*` i els artefactes agregats de `resultats/`. Només lectura:
+    la UI no calcula la FOM ni els rànquings. Vegeu `esp3_galeria.py`."""
+    from . import esp3_galeria as EG
+    return EG.galeria(id_)
+
+
+def esp3_matriu(id_: str, dir_: str) -> Dict[str, Any]:
+    """LAB-D3C: `E`, `R` i `sig` de `resultats/<dir>/R.npz`, llegits amb `numpy` i exportats com a
+    llistes. És lectura del fitxer, no càlcul: si l'npz no porta les tres claus, s'atura i ho diu."""
+    from . import esp3_galeria as EG
+    return EG.matriu(id_, dir_)
 
 
 def esp3_campanya(id_: str) -> Dict[str, Any]:
