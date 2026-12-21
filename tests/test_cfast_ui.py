@@ -65,6 +65,12 @@ def tot():
     return CF.tota()
 
 
+@pytest.fixture(scope="module")
+def vistes():
+    """Totes les vistes del laboratori, carregades un cop: les prova bessó les comparteixen totes."""
+    return {nom: CF.__dict__[nom]() for nom, _ in CF.VISTES_GREUS}
+
+
 # ── el nombre de R no està codificat ───────────────────────────────────────────────────────────────────
 @real
 def test_el_lector_no_dón_per_fet_un_nomb_fix_de_r(tot):
@@ -119,31 +125,131 @@ def test_cap_identificador_de_campanya_no_està_codificat_al_lector():
 # ── test bessó: cada vista pinta sense recalcular ──────────────────────────────────────────────────────
 @real
 @node
-def test_cada_pas_pinta_des_de_dades_reals(tmp_path, tot):
-    for nom, _ in CF.VISTES_GREUS:
-        payload = {"tot": tot, "vistes": {nom: CF.__dict__[nom]()}, "selecció": []}
+def test_cada_pas_pinta_des_de_dades_reals(tmp_path, tot, vistes):
+    for nom in vistes:
+        payload = {"tot": tot, "vistes": {nom: vistes[nom]}, "selecció": []}
         html = _js("cfVista(%r) !== null" % nom, payload, tmp_path)   # la payload entra a CF_V sense xocar
         assert html is True
-    # I cada pas pinta: els noms dels passos, no els de les vistes.
-    for pas, vistes in (("banc", ["comptadors"]), ("geo", ["galeria"]),
-                        ("comptatge", ["comptatge", "suma_ponderacio"]),
-                        ("validacio", ["pareto", "transferencia", "l2b"]),
-                        ("energia", ["energia", "soroll"]),
-                        ("finestres", []), ("i0", [])):
-        payload = {"tot": tot, "vistes": {v: CF.__dict__[v]() for v in vistes}, "selecció": []}
+    # El repartiment pas → vistes el llegeix de la pàgina, no es torna a escriure aquí: si el laboratori
+    # guanya una vista i el mapa no la recull, aquest test ho nota en comptes de continuar verdegant de més.
+    mapa = _js("CF_PAS_VISTES", {"tot": tot, "vistes": {}, "selecció": []}, tmp_path)
+    passos = [p for p, _ in _js("CF_PASSOS", {"tot": tot, "vistes": {}, "selecció": []}, tmp_path)]
+    assert sorted(mapa) == sorted(passos), "hi ha un pas sense vistes declarades (o viceversa)"
+    for nom in sum(mapa.values(), []):
+        assert nom in vistes, f"`{nom}` al mapa de la pàgina no és una vista del lector"
+    # I cada pas pinta amb les seves vistes reals.
+    for pas in passos:
+        payload = {"tot": tot, "vistes": {v: vistes[v] for v in mapa[pas]}, "selecció": []}
         html = _js("(CF_PAS = %r, CF_PINTA[CF_PAS]())" % pas, payload, tmp_path)
         assert isinstance(html, str) and len(html) > 200, f"el pas {pas} no pinta res"
 
 
 @real
 @node
-def test_el_pas_finestres_diu_el_què_falta_i_deixa_b2_pendent(tmp_path, tot):
-    html = _js("CF_PINTA['finestres']()", {"tot": tot, "vistes": {}, "selecció": []}, tmp_path)
+def test_el_pas_finestres_diu_el_què_falta_i_deixa_b2_pendent(tmp_path, tot, vistes):
+    html = _js("CF_PINTA['finestres']()", {"tot": tot, "vistes": {"cf4a": vistes["cf4a"]}, "selecció": []},
+               tmp_path)
     for pendent in ("B2", "cf4c", "cf4a"):
         assert pendent in html, pendent
     assert "cfast_galeria_v1" in html
     # La llista curta de camps que falten ha de ser visible: és el que se li retorna a neidet.
     assert "diàmetre" in html
+    # B2 segueix sent l'únic pendent de debò: cf4a i cf4c ja hi són i la vista els llegeix.
+    pe = {p["pendent"]: p["hi_ha"] for p in tot["vistes"]["pendents"]["pendents"]}
+    assert pe["B2"] is False and pe["cf4a"] is True and pe["cf4c"] is True, pe
+    assert "ja hi són" in html, "el pas encara presenta cf4a/cf4c com a future"
+
+
+# ── CF.4a i CF.4c: lectura additiva, sense recalcular ──────────────────────────────────────────────────
+@real
+def test_cf4a_i_cf4c_són_vistes_del_laboratori():
+    noms = [nom for nom, _ in CF.VISTES_GREUS]
+    assert "cf4a" in noms and "cf4c" in noms
+    # I la ruta de l'API les admet sense una segona llista escrita a `api.py`.
+    assert set(api._cfast_greus()) == set(noms)
+
+
+@real
+def test_cf4a_compta_sense_carregar_la_taula_sencerada():
+    """156.780 files no van a la payload: el que surt és el recompte i una mostra, i les tres xifres es diuen."""
+    v = CF.cf4a()
+    assert v["n"] == v["n_files"]["finestres"] == v["diagnostics"]["n"]
+    assert v["n_tria"] == v["n"]                       # sense filtre passa tota la taula
+    assert v["n_seleccionades"] == 200 < v["n"]       # la mostra
+    assert v["finestres"]["truncat"] is True
+    assert len(v["finestres"]["files"]) == 200
+    assert v["falten"] == [], v["falten"]
+    # El recompte per vorà cobreix totes les voras que neidet escriu al seu `meta.json`.
+    assert sorted(map(float, v["finestres"]["per_vora_MeV"])) == sorted(map(float, v["voras_MeV"]))
+
+
+@real
+def test_el_filtre_de_cf4a_tria_files_i_no_n_esborra():
+    """Mateix judici que `_triar`: el filtre tria què es mostra, mai no n'hi afegeix ni n'hi treu del recompte."""
+    tot = CF.cf4a()
+    sub = CF.cf4a(index_R=[17, 21])
+    assert sub["finestres"]["n_tria"] == 2 * tot["finestres"]["per_index_R"]["17"]
+    assert {r["index_R"] for r in sub["finestres"]["files"]} <= {"17", "21"}
+    # Els recomptes del banc sencer no canvien amb el filtre: són llegir, no filtrar.
+    assert sub["finestres"]["n"] == tot["finestres"]["n"]
+    assert sub["finestres"]["per_index_R"] == tot["finestres"]["per_index_R"]
+    # El `forma` d'aquesta taula és la **font** del banc (`C_AmBe`, `S_U235_Al27`, …), no la forma del
+    # detector: el filtre tria exactament el que diu el recompte, i una forma de detector no hi consta.
+    fonts = sorted(tot["finestres"]["per_forma"])
+    assert {"C_AmBe", "cf_iso", "ambe_iso"} <= set(fonts), fonts
+    una = CF.cf4a(forma=[fonts[0]])
+    assert una["finestres"]["n_tria"] == tot["finestres"]["per_forma"][fonts[0]]
+    assert una["falten"] == [], una["falten"]
+    assert CF.cf4a(forma=["B_F"])["finestres"]["n_tria"] == 0
+
+
+@real
+def test_la_forma_del_detector_no_se_manda_a_cf4a_ni_cf4c():
+    """Divergència fixada: `forma` diu coses diferents segons la vista.
+
+    A `comptatge` i `suma_ponderacio` és la forma del **detector**; a `cf4a` i `cf4c` la columna `forma` de
+    neidet és la forma de la **font** (`C_AmBe`, `S_U235_Al27`, …). Mandar-li a un la de l'altre buidaria la
+    taula sense dir res —`cf4a(forma=["B_F"])` en surt 0— i una taula buida es llegeix com a «això no hi és».
+    """
+    import inspect
+
+    src = inspect.getsource(api.cfast_vista)
+    assert 'nom in ("comptatge", "suma_ponderacio")' in src, src
+    linia = next(l for l in src.splitlines() if 'kwargs["forma"]' in l)
+    assert "cf4a" not in linia and "cf4c" not in linia, linia
+    # El mateix judici al costat de la pàgina, amb la mateixa llista.
+    assert "['comptatge', 'suma_ponderacio'].includes(nom)" in INDEX, "la pàgina encara manda la forma"
+    assert "'cf4a', 'cf4c'].includes(nom)" not in INDEX
+
+
+@real
+def test_cf4c_porta_la_llavor_i_el_generador_que_nesveuen_els_comptes():
+    """D'on vénen els comptes aleatoris és una dada de neidet: es llegeix del seu `meta.json`, no s'inventa."""
+    v = CF.cf4c()
+    assert v["llavor"] is not None and v["generador"], v
+    assert v["n"] == v["comptes"]["n"] and v["n_seleccionades"] == 200
+    assert v["falten"] == [], v["falten"]
+    # Els percentils de la UI són els de neidet, literals: cap mediana se'n recalcula aquí.
+    m = v["comptes_resum"][0]
+    assert set(m) >= {"metode", "N_font", "biaix", "sigma", "rmse"}
+    assert isinstance(m["biaix"], dict) and "mediana" in m["biaix"] and "p90" in m["biaix"]
+    # La taula d'interpolació es retalla i ho diu: `n` segueix sendo el del fitxer sencer.
+    assert v["interpolacio"]["n"] > CF.INTERP_MOSTRA
+    assert len(v["interpolacio"]["files"]) == CF.INTERP_MOSTRA
+    assert v["interpolacio"]["truncat"] is True
+
+
+@real
+@node
+def test_el_coeficient_de_cf4c_tampoc_es_presenta_com_una_sigma(tmp_path, tot, vistes):
+    """La regla de l'encàrrec val per a les dues taules de comptes: coeficient ≠ σ d'una exposició."""
+    html = _js("CF_PINTA['comptatge']()", {"tot": tot,
+                                           "vistes": {"comptatge": vistes["comptatge"],
+                                                      "suma_ponderacio": vistes["suma_ponderacio"],
+                                                      "cf4c": vistes["cf4c"]}, "selecció": []}, tmp_path)
+    assert "no</b> és una σ d'una exposició concreta" in html
+    assert "Comptes aleatoris · CF.4c" in html
+    assert str(vistes["cf4c"]["llavor"]) in html      # la llavor viatja literal
 
 
 @real

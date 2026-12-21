@@ -22,7 +22,7 @@ import json
 import tempfile
 import warnings
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from simphy import mcgen as _mcgen
 from simphy.mcgen import core, factory
@@ -641,8 +641,14 @@ def esp3_campanya(id_: str) -> Dict[str, Any]:
 
 
 #: les vistes grosses del Laboratori C-FAST, que es demanen soles (una per crida, amb la selecció de la UI)
-_CFAST_GREUS = ("comptadors", "galeria", "comptatge", "suma_ponderacio", "pareto",
-                "transferencia", "l2b", "energia", "soroll")
+def _cfast_greus() -> Tuple[str, ...]:
+    """Els noms que `/api/cfast/vista` admet: **els de `cfast.VISTES_GREUS`**, sense llista duplicada aquí.
+
+    Una còpia d'aquesta llista s'obliga a tocar-la cada vegada que el laboratori guanya una vista, i entre
+    mentides la resposta diu «no és una vista del laboratori» d'una que sí que hi és.
+    """
+    from . import cfast as CFA
+    return tuple(nom for nom, _ in CFA.VISTES_GREUS)
 
 
 def cfast(index_R: str = "") -> Dict[str, Any]:
@@ -658,9 +664,12 @@ def cfast_vista(nom: str, index_R: str = "", forma: str = "", id_espectre: str =
     admissibles són els de `cfast.VISTES_GREUS` i cap identificador de campanya no hi és codificat."""
     from . import cfast as CFA
     from .esp3_ui import Esp3Error
-    if nom not in _CFAST_GREUS:
-        raise Esp3Error(f"cfast: {nom!r} no és una vista del laboratori; en surten {list(_CFAST_GREUS)}.")
+    if nom not in _cfast_greus():
+        raise Esp3Error(f"cfast: {nom!r} no és una vista del laboratori; en surten {list(_cfast_greus())}.")
     kwargs: Dict[str, Any] = {"index_R": CFA.sel_de(index_R)}
+    # `forma` només arriba a comptatge i suma_ponderacio. A cf4a i cf4c la columna `forma` de neidet és la
+    # **font** (C_AmBe, S_U235_Al27, …), no la forma del detector que tria la pàgina: mandar-li-la buidaria
+    # les dues taules en silenci. El filtre que les vistes de la font accepten és `index_R`.
     if nom in ("comptatge", "suma_ponderacio"):
         kwargs["forma"] = forma or None
     if nom == "l2b":

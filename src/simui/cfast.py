@@ -43,6 +43,9 @@ GALERIA_REL = "disseny/cfast/simui/"
 GALERIA_ESQUEMA = "cfast_galeria_v1"
 INDEX_REL = "index.json"
 CORBES_REL = "corbes.json.gz"
+#: quantes files de `cf4c/interpolacio.csv` van a la payload. La taula no és gran però sí que és densa, i la
+#: vista ja ensuma amb els percentils de neidet; `truncat` diu quan s'ha retallat.
+INTERP_MOSTRA = 400
 
 #: Camps que `cf3_comptadors.json` escriu i `ESP3_CFAST_SIGINT.md:9-10` retira: «les dades són bones; el
 #: criteri, no». Es lleixen fora de `comptadors()` perquè la UI no els Citï per error.
@@ -61,11 +64,13 @@ FALTS: Tuple[Dict[str, str], ...] = (
      "on_buscar": "cap artefacte de C-FAST no en porta cap",
      "per_què": "la §9.2 la demana i avui no hi ha cap clau que la faci servir."},
     {"camp": "`generador` i `mètode` del dissenyador",
-     "on_buscar": "`M1R/pareto.json` té `ajust`/`validacio`, però no diu quin generador invers (I.2–I.4) ho va fer",
+     "on_buscar": "`cf4c/meta.json#extra.generador` = `\"PCG64\"` és el generador d'**aleatoris**, no el del "
+                  "disseny; `M1R/pareto.json` té `ajust`/`validacio` però no diu quin generador invers (I.2–I.4) ho va fer",
      "per_què": "sense això no es pot dir, per un candidat, si ve del generador directe o del invers."},
     {"camp": "`llavor` (el valor, no un booleà)",
-     "on_buscar": "`M1R/replica.json#fonts[k].seed_hash_E` i `parells[].seed_comuna` són booleans",
-     "per_què": "diuen si la llavor era comuna, no quina era; no reprodueixen res."},
+     "on_buscar": "`cf4c/meta.json#extra.llavor` = `20261221` ja hi és, però només per als comptes aleatoris; "
+                  "a `M1R/replica.json`, `fonts[k].seed_hash_E` i `parells[].seed_comuna` segueixen sent booleans",
+     "per_què": "els booleans diuen si la llavor era comuna, no quina era; no reprodueixen res."},
     {"camp": "`pressupost` consumit (segons de GPU)",
      "on_buscar": "el sidecar `meta.json` porta `runtime` = `{created_utc, host, python, argv, device, env}`; `device` és `\"cpu\"` però no hi ha durada",
      "per_què": "la §9.2 fixa el pressupost en temps de GPU, i avui no hi ha cap segons escrits enlloc."},
@@ -78,12 +83,15 @@ FALTS: Tuple[Dict[str, str], ...] = (
     {"camp": "l'esquelet sencer del mapa I0",
      "on_buscar": "cap artefacte sota `disseny/cfast/` s'hi acosta",
      "per_què": "la §9.2 demana eixos, energies, capes, normalització i hash del motor; avui no existeixen."},
-    {"camp": "`disseny/cfast/simui/{index.json,corbes.json.gz}` (`cfast_galeria_v1`)",
-     "on_buscar": "el nom surt una sola vegada a neudet: `ESP3_DISSENY_INVERS.md:379`, dins de la porta de la fase 0",
-     "per_què": "no és un esquema, és un nom pendent: tot el banc corre pel camí de reserva fins que neudet l'escrigui."},
-    {"camp": "comptes aleatoris (`cf4c/`) i les dues finestres (`cf4a/`)",
-     "on_buscar": "`disseny/cfast/cf4c/` i `disseny/cfast/cf4a/`",
-     "per_què": "els directoris encara no existeixen; `pendents()` els deixa reservats i diu quins hi ha."},
+    {"camp": "el pressupost i la demanda de CF.4a i CF.4c",
+     "on_buscar": "sí que hi ha `meta.json` amb `git`, `inputs`, `runtime` i `warnings`; el que no hi és és cap "
+                  "segons consumits i cap `id_demanda`",
+     "per_què": "es poden datar i citar, però no dir quant van costar ni de quina demanda surten."},
+    {"camp": "CF.4a dins de l'índex vivent `cfast_galeria_v1`",
+     "on_buscar": "`disseny/cfast/cf4a/` hi és i és citable (commit neudet `7a937a89ce22`), però **no** és a "
+                  "`disseny/cfast/simui/index.json`",
+     "per_què": "la UI el llegeix pel seu camí (`cf4a()`), però un candidat nou del dissenyador que només surti "
+                "a CF.4a no hi serà; entrar-hi és un canvi de format i ho decideix el coordinador."},
 )
 
 #: On el contracte de neidet es diu una cosa i l'altra diu una altra. No es trien: es mostren les dues i es
@@ -108,8 +116,10 @@ DIVERGENCIES: Tuple[Dict[str, str], ...] = (
 PENDENTS: Tuple[Tuple[str, str, str], ...] = (
     ("B2", "disseny/cfast/B2/", "el material de B2: `ESP3_CFAST_B2_MATERIALS.md` i `ESP3_CFAST_B2_REVISIO.md` "
                                 "ja ho descriuen; les dades de `B2/` encara no hi són."),
-    ("cf4c", "disseny/cfast/cf4c/", "comptes aleatoris (lectura additiva quan neidet tanqui CF.4c)."),
-    ("cf4a", "disseny/cfast/cf4a/", "les dues finestres (lectura additiva quan neidet tanqui CF.4a)."),
+    ("cf4c", "disseny/cfast/cf4c/", "comptes aleatoris: **ja hi són** i `cf4c()` els llegeix "
+                                    "(percentils de `resum.json`, `comptes.csv.gz` i `interpolacio.csv`)."),
+    ("cf4a", "disseny/cfast/cf4a/", "les dues finestres: **ja hi són** i `cf4a()` les llegeix "
+                                    "(definicions i família de `resum.json`, i les dues taules de 156.780 files)."),
     ("i0_talls", "disseny/cfast/simui/", "els talls espacials XY, XZ i **YZ** del mapa invers I0 "
                                          "(`ESP3_DISSENY_INVERS.md:133`): la pestanya ja hi és a la UI, buida, "
                                          "i s'omplirà quan l'esquema tanqui. Amb posició del tall, selector "
@@ -136,6 +146,7 @@ ESQUEMES_BANC: Tuple[str, ...] = (
     "neudet_cfast_l1_v1", "neudet_cfast_sigint_v1", "neudet_cfast_banc_v1", "neudet_cfast_b1_v1",
     "neudet_cfast_l2b_v1", "neudet_cfast_m1r_resum_v1", "neudet_cfast_m1r_pareto_v1",
     "neudet_cfast_m1r_replica_v1", "cfast_transfer_v1", "cfast_pre_b2_v1",
+    "cfast_cf4a_v1", "cfast_cf4c_v1", "cfast_galeria_v1",
 )
 
 
@@ -784,6 +795,164 @@ def soroll(index_R: Optional[Any] = None) -> Dict[str, Any]:
             "meta": _peça("pre_b2/soroll/meta.json", ("schema",), "el soroll de pre_b2")["meta"]}
 
 
+def _escombra(rel: str, index_R: Optional[Any] = None, hash_: Optional[Any] = None,
+              forma: Optional[Any] = None, mostra: int = 200,
+              falten: Optional[List[str]] = None) -> Dict[str, Any]:
+    """Un CSV gran del banc es recorre **sense carregar-lo tot**: `cf4a/finestres.csv.gz` en té 156.780.
+
+    Torna quantes files hi ha en total, el recompte per `index_R`, `forma` i `vora_MeV` (recomptes, que són
+    llegir) i les primeres `mostra` files de la selecció. Les agregacions que sí que són càlcul —percentils,
+    medians, el que sigui— les escriu neidet al seu `resum.json` i aquí es llegeixen, no se'n recalcula cap.
+
+    El filtre és el de `_triar`: una columna que la taula no porta **no s'aplica** i s'anota a `falten`,
+    perquè una taula esborrada per un filtre que no li correspon es llegeix com a «aquesta R no hi és».
+    """
+    ruta = _ruta(rel)
+    if not ruta.is_file():
+        raise Esp3Error(f"cfast: no hi ha {ruta}. {_on_buscar()}")
+    abre = gzip.open if ruta.suffix == ".gz" else open
+    n = 0
+    per_r: Dict[str, int] = {}
+    per_forma: Dict[str, int] = {}
+    per_vora: Dict[str, int] = {}
+    triades: List[Dict[str, str]] = []
+    n_tria = 0
+    with abre(ruta, "rt", encoding="utf-8", newline="") as f:  # type: ignore[arg-type]
+        llegidor = csv.DictReader(f)
+        columnes = list(llegidor.fieldnames or [])
+        if not columnes:
+            raise Esp3Error(f"cfast: {ruta} no té capçalera: no es pot presentar com a taula. {_on_buscar()}")
+        for r in llegidor:
+            n += 1
+            ir, fm, vo = r.get("index_R"), r.get("forma"), r.get("vora_MeV")
+            if ir is not None:
+                per_r[ir] = per_r.get(ir, 0) + 1
+            if fm is not None:
+                per_forma[fm] = per_forma.get(fm, 0) + 1
+            if vo is not None:
+                per_vora[vo] = per_vora.get(vo, 0) + 1
+            if _fila_toca(r, index_R, hash_, forma, columnes, falten, rel):
+                n_tria += 1
+                if len(triades) < mostra:
+                    triades.append(dict(r))
+    # `n` és tota la taula, `n_tria` les que passa la selecció i `n_seleccionades` les que **es mostren**:
+    # les tres xifres són diferents i confondre-les diria mentides sobre quant hi ha.
+    return {"rel": CFAST_REL + rel, "columnes": columnes, "n": n, "n_tria": n_tria,
+            "n_seleccionades": len(triades),
+            "files": triades, "truncat": n_tria > len(triades),
+            "per_index_R": {k: per_r[k] for k in sorted(per_r, key=lambda x: int(x))},
+            "per_forma": dict(sorted(per_forma.items())),
+            "per_vora_MeV": {k: per_vora[k] for k in sorted(per_vora, key=float)},
+            "meta": meta_de(ruta)}
+
+
+def _fila_toca(r: Dict[str, str], index_R: Optional[Any], hash_: Optional[Any], forma: Optional[Any],
+               columnes: Sequence[str], falten: Optional[List[str]], taula: str) -> bool:
+    """Una fila passa el filtre? Sense filtre en passa qualsevol; un filtre sobre una columna absent no filtra.
+
+    El mateix judici que `_triar`, fila a fila: aquí les files no caben a la memòria i el filtre s'aplica de
+    pas, però la regla no canvia —el filtre tria què es mostra, mai no n'hi afegeix ni n'hi treu.
+    """
+    for clau, valor, clau_fila, volta in (("index_R", index_R, "index_R", _num),
+                                          ("hash", hash_, None, _hash_de),
+                                          ("forma", forma, "forma", lambda v: str(v))):
+        if valor is None:
+            continue
+        if clau != "hash" and clau not in columnes:
+            note = (f"{taula} no porta la columna `{clau}`: el filtre per `{clau}` no s'hi pot aplicar i "
+                    f"en surten totes les files (no s'han esborrat en silenci).")
+            if falten is not None and note not in falten:
+                falten.append(note)
+            continue
+        volts = {float(v) for v in _volts(valor)} if clau == "index_R" else {str(v) for v in _volts(valor)}
+        got = _hash_de(r) if clau_fila is None else volta(r.get(clau_fila))
+        if got not in volts:
+            return False
+    return True
+
+
+def cf4a(index_R: Optional[Any] = None, hash_: Optional[Any] = None,
+         forma: Optional[Any] = None) -> Dict[str, Any]:
+    """CF.4a · les **dues finestres** `[0,0001,b)` i `[b,8]` MeV: `cf4a/{finestres,diagnostics}.csv.gz`.
+
+    Les agregacions per família (previst, avaluable, percentils de `G_sostre` del conjunt) i les **definicions**
+    de cada columna les escriu neidet a `cf4a/resum.json`; aquí es llegeixen, no se'n recalcula cap. El que sí
+    es fa és **escombrar** les dues taules per dir quantes files hi ha i quines toquen la selecció: 156.780
+    files no van a la payload, i una «mostra de files» no és el mateix que «totes les files».
+
+    Compte amb `forma`: aquí la columna `forma` de neidet és la **font** (`C_AmBe`, `S_U235_Al27`, …), no la
+    forma del detector de `comptatge`. Es diuen igual i no són el mateix; per això `api.cfast_vista` només
+    manda la selecció de la pàgina a les vistes del detector.
+    """
+    falten: List[str] = []
+    res = _peça("cf4a/resum.json", ("schema", "definitions", "familia", "n_files"), "el resum de CF.4a")
+    # La provenance d'aquesta fase no és un `resum.meta.json` sinó un `meta.json` de carpeta, i és ell qui
+    # porta les voras i les lectures. Sense ell la xifra no és citable, i aquí no s'inventa: es diu.
+    met = _tenta(_peça, "cf4a/meta.json", ("schema", "extra", "git"), "el meta de CF.4a")
+    if met[1]:
+        falten.append(met[1])
+    extra = (met[0] or {}).get("doc", {}).get("extra") or {}
+    fin = _tenta(_escombra, "cf4a/finestres.csv.gz", index_R, hash_, forma, 200, falten)
+    dia = _tenta(_escombra, "cf4a/diagnostics.csv.gz", index_R, hash_, forma, 200, falten)
+    for v, e in (fin, dia):
+        if e:
+            falten.append(e)
+    return {"schema": res["doc"]["schema"], "definicions": res["doc"]["definitions"],
+            "familia": res["doc"]["familia"], "control_ordre8": res["doc"].get("control_ordre8"),
+            "n_files": res["doc"].get("n_files"), "masses_excloses": {"B0": res["doc"].get("masses_excloses_B0"),
+                                                                      "B1": res["doc"].get("masses_excloses_B1")},
+            "voras_MeV": extra.get("voras"), "lectures": extra.get("lectures"),
+            "comunes_15_vores": res["doc"].get("comunes_15_vores"),
+            "no_comunes_15_vores": res["doc"].get("no_comunes_15_vores"),
+            "ideal_per_forma_vora": res["doc"].get("ideal_per_forma_vora"),
+            "finestres": fin[0], "diagnostics": dia[0], "falten": falten,
+            "n": (fin[0] or {}).get("n"), "n_tria": (fin[0] or {}).get("n_tria"),
+            "n_seleccionades": (fin[0] or {}).get("n_seleccionades"),
+            # Aquí el propi `meta.json` **és** el registre de provenance (porta `git`), no un `meta` dins su.
+            "meta": met[0]["doc"] if met[0] else None,
+            "citables": citable(res["doc"], met[0]["doc"] if met[0] else None)}
+
+
+def cf4c(index_R: Optional[Any] = None, hash_: Optional[Any] = None,
+         forma: Optional[Any] = None) -> Dict[str, Any]:
+    """CF.4c · **comptes aleatoris**: `cf4c/comptes.csv.gz` i `cf4c/interpolacio.csv`.
+
+    Els percentils (`mediana`, `p90`, `max`) de `biaix`, `sigma`, `rmse`… els escriu neidet a `cf4c/resum.json`
+    per metode i `N_font`; aquí no es torna a calcular res. El `meta.json` porta la **llavor** i el generador
+    d'aleatoris, que és el que faltava per dir d'on venien aquests comptes.
+
+    El mateix avís que a `cf4a`: el `forma` d'aquestes files és la **font**, no la forma del detector.
+    """
+    falten: List[str] = []
+    res = _peça("cf4c/resum.json", ("schema", "comptes", "interpolacio"), "el resum de CF.4c")
+    com = _tenta(_escombra, "cf4c/comptes.csv.gz", index_R, hash_, forma, 200, falten)
+    if com[1]:
+        falten.append(com[1])
+    interp = _tenta(_files, "cf4c/interpolacio.csv")
+    if interp[1]:
+        falten.append(interp[1])
+    # La taula d'interpolació en té 9.720 i, sencera, seria mig megabyte de payload per a una taula que la
+    # vista ensuma amb els percentils de neidet. Es retalla i **es diu**: `n` segueix sendo el del fitxer sencer.
+    if interp[0]:
+        interp = ({**interp[0], "files": interp[0]["files"][:INTERP_MOSTRA],
+                   "truncat": interp[0]["n"] > INTERP_MOSTRA}, interp[1])
+    met = _tenta(_peça, "cf4c/meta.json", ("schema", "extra"), "el meta de CF.4c")
+    if met[1]:
+        falten.append(met[1])
+    extra = (met[0] or {}).get("doc", {}).get("extra") or {}
+    return {"schema": res["doc"]["schema"], "comptes_resum": res["doc"]["comptes"],
+            "interpolacio_resum": res["doc"]["interpolacio"],
+            "interpolacio": interp[0], "comptes": com[0],
+            "N_font": extra.get("N_font"), "repliques": extra.get("repliques"),
+            "llavor": extra.get("llavor"), "generador": extra.get("generador"),
+            "warnings": (met[0] or {}).get("doc", {}).get("warnings"),
+            "falten": falten,
+            "n": (com[0] or {}).get("n"), "n_tria": (com[0] or {}).get("n_tria"),
+            "n_seleccionades": (com[0] or {}).get("n_seleccionades"),
+            "meta": met[0]["doc"] if met[0] else None,
+            "citables": citable(res["doc"], met[0]["doc"] if met[0] else None)}
+
+
 def pendents() -> Dict[str, Any]:
     """B2 marcat com a pendent, els ganxos de `cf4a/` i `cf4c/` preparats per a la lectura additiva, els
     talls espacials XY/XZ del mapa I0 reservats, i la llista curta del que falten perquè neudet ho exporti.
@@ -791,11 +960,17 @@ def pendents() -> Dict[str, Any]:
     Els fitxers esperats es busquen per patró: si ja hi són, surten; si no, la vista diu que encara no hi
     són. Cap valor se'n dedueix ni s'inventa.
     """
+    arrel = _arrel()
     trobats = []
     for nom, patró, què in PENDENTS:
-        fitsxers = sorted(str(p.relative_to(_arrel())) for p in _arrel().glob(patró + "**/*") if p.is_file())
+        # El patró de `PENDENTS` s'escriu des de l'arrel del repo de neidet, i `_arrel()` ja hi és: si no se
+        # li treu el prefix, el glob busca `disseny/cfast/disseny/cfast/…` i sempre dóna buit — que és just
+        # el «no hi ha res» que la vista ha de poder dir quan de fet sí que hi és.
+        rel = patró[len(CFAST_REL):].strip("/")
+        base = arrel / rel if rel else arrel
+        fitsxers = sorted(str(p.relative_to(arrel)) for p in base.glob("**/*") if p.is_file())
         trobats.append({"pendent": nom, "patró": patró, "què": què, "fitsxers": fitsxers,
-                        "hi_ha": bool(fitsxers)})
+                        "hi_ha": base.is_dir() and bool(fitsxers)})
     return {"pendents": trobats, "falts": list(FALTS), "divergencies": list(DIVERGENCIES),
             "contracte_92": {"candidat": list(CONTRACTE_92_CANDIDAT), "mapa": list(CONTRACTE_92_MAPA),
                              "capes": list(CONTRACTE_92_CAPES), "esquemes_banc": list(ESQUEMES_BANC),
@@ -820,7 +995,8 @@ VISTES_LEVES = (("docs", docs), ("graella", graella), ("pendents", pendents), ("
                 ("catalog", catalog))
 VISTES_GREUS = (("comptadors", comptadors), ("galeria", galeria), ("comptatge", comptatge),
                 ("suma_ponderacio", suma_ponderacio), ("pareto", pareto), ("transferencia", transferencia),
-                ("l2b", l2b), ("energia", energia), ("soroll", soroll))
+                ("l2b", l2b), ("energia", energia), ("soroll", soroll),
+                ("cf4a", cf4a), ("cf4c", cf4c))
 
 
 def tota(index_R: Optional[Any] = None) -> Dict[str, Any]:

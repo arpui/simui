@@ -2352,8 +2352,9 @@ const CF_PASSOS = [['banc', 'Banc'], ['geo', 'Geometria i resposta'], ['comptatg
   ['i0', 'Talls I0 · reservat']];
 // Les vistes grans de cada pas; les lleugeres (docs, graella, pendents, repliques, catalog) ja vénen dins de
 // `/api/cfast`, així que aquí només hi ha el que cal demanar amb la selecció.
-const CF_PAS_VISTES = {banc: ['comptadors'], geo: ['galeria'], comptatge: ['comptatge', 'suma_ponderacio'],
-  validacio: ['pareto', 'transferencia', 'l2b'], energia: ['energia', 'soroll'], finestres: [], i0: []};
+const CF_PAS_VISTES = {banc: ['comptadors'], geo: ['galeria'], comptatge: ['comptatge', 'suma_ponderacio', 'cf4c'],
+  validacio: ['pareto', 'transferencia', 'l2b'], energia: ['energia', 'soroll'],
+  finestres: ['cf4a'], i0: []};
 
 function cfVista(nom){ return CF_V[nom] || null; }
 function cfErrDe(nom){ return CF_VERR[nom] || null; }
@@ -2369,7 +2370,11 @@ async function cfCarregaVista(){
     if(CF_V[nom] || CF_VERR[nom]) continue;
     const q = new URLSearchParams({nom});
     if(nom !== 'comptadors' && CF_SEL.R.length) q.set('index_R', CF_SEL.R.join(','));
-    if(CF_SEL.forma && (nom === 'comptatge' || nom === 'suma_ponderacio')) q.set('forma', CF_SEL.forma);
+    // `forma` només es manda a les vistes on la columna `forma` és la forma del detector. A cf4a i cf4c la
+    // columna `forma` de neidet és la font (C_AmBe, S_U235_Al27, …): mandar-li-hi la del detector buidaria
+    // les dues taules sense dir res, i les vistes de la font es filtren per `index_R`.
+    if(CF_SEL.forma && ['comptatge', 'suma_ponderacio'].includes(nom))
+      q.set('forma', CF_SEL.forma);
     if(CF_SEL.espectre && nom === 'l2b') q.set('id_espectre', CF_SEL.espectre);
     // La ε(E) per tub pesa ~17 kB per R: només s'adereça quan hi ha una selecció que la mira.
     if(nom === 'galeria' && CF_SEL.R.length) q.set('corbes', '1');
@@ -2640,6 +2645,45 @@ function cfComptatge(){
       ((s.files || []).length > 400 ? `<div class="hint">400 de ${e3K(s.n)} files pintades.</div>` : ''));
   }
   if(c) out.push(cfMeta(c.meta));
+  out.push(cfCf4c());
+  return out.join('');
+}
+// ── CF.4c · comptes aleatoris (lectura additiva) ───────────────────────────────────────────────────────
+// Els percentils, les medians i tot valor agregat els escriu neidet a `cf4c/resum.json`; aquí es representen
+// sense recalcular-ne cap. El que sí es mostra és d'on vénen: la llavor i el generador del `meta.json`.
+function cfCf4c(){
+  const v = cfVista('cf4c'), out = [];
+  out.push('<h3>Comptes aleatoris · CF.4c</h3>');
+  if(!v) return out.join('') + cfError('cf4c');
+  out.push(`<div class="hint">${e3K(v.n)} comptes de <code>${escD(v.comptes.rel)}</code> · ` +
+    `${e3K(v.repliques)} rèpliques per N_font = ${escD((v.N_font || []).join(', '))} · ` +
+    `llavor <code>${escD(v.llavor)}</code> · generador <code>${escD(v.generador || '?')}</code>. ` +
+    `La llavor i el generador són d'on vénen els comptes, no del dissenyador.</div>` +
+    cfDet(v.n, v.n_tria));
+  // Ajust i validació separat: el resum els porta per metode i N_font, i cap dels dos es barreja amb l'altre.
+  out.push('<h4>Ajust i validació, per metode i N_font <span class="hint">(percentils de neidet)</span></h4>' +
+    cfTaula(['metode', 'N_font', 'p0', 'biaix_ratio', 'biaix', 'sigma', 'sigma_delta', 'rmse'],
+      (v.comptes_resum || []).map(r => ({metode: r.metode, N_font: r.N_font,
+        p0: e3K((r.p0 || {}).mediana), biaix_ratio: e3K((r.biaix_ratio || {}).mediana),
+        biaix: e3K((r.biaix || {}).mediana), sigma: e3K((r.sigma || {}).mediana),
+        sigma_delta: e3K((r.sigma_delta || {}).mediana), rmse: e3K((r.rmse || {}).mediana)}))));
+  out.push('<div class="hint">Són les <b>medians</b>. El `p90` i el `max` de cada columna els escriu neidet al ' +
+    'seu `resum.json` i aquí es llegeixen, no es tornen a calcular. Un coeficient d\'aquesta taula ' +
+    '<b>no</b> és una σ d\'una exposició concreta.</div>');
+  out.push('<h4>Interpolació, per metode i model <span class="hint">(percentils de neidet)</span></h4>' +
+    cfTaula(['metode', 'model', 'n_R', 'mediana', 'p90', 'max'],
+      (v.interpolacio_resum || []).map(r => ({metode: r.metode, model: r.model, n_R: r.n_R,
+        mediana: e3K((r.canvi_max || {}).mediana), p90: e3K((r.canvi_max || {}).p90),
+        max: e3K((r.canvi_max || {}).max)}))));
+  const it = v.interpolacio || {};
+  out.push('<h4>Interpolació, fila a fila <span class="hint">(<code>' + escD(it.rel || '?') + '</code>)</span>' +
+    '</h4>' + cfTaula(it.columnes || [], (it.files || []).slice(0, 200)));
+  const co = v.comptes || {};
+  out.push('<h4>Comptes, fila a fila</h4>' + cfTaula(co.columnes || [], (co.files || []).slice(0, 200)) +
+    (co.truncat ? `<div class="hint">Es mostren 200 de ${e3K(co.n_tria)} files que passa la selecció ` +
+      `(de ${e3K(co.n)} al banc sencer). Filtra per R o per forma per veure'n la resta.</div>` : ''));
+  out.push(cfPanes(v.falten));
+  out.push(cfMeta(v.meta));
   return out.join('');
 }
 // ── pas «Validació» ───────────────────────────────────────────────────────────────────────────────────
@@ -2799,6 +2843,44 @@ function cfEnergia(){
   } else out.push(cfError('soroll'));
   return out.join('');
 }
+// ── CF.4a · les dues finestres (lectura additiva) ──────────────────────────────────────────────────────
+// `cf4a/finestres.csv.gz` en té 156.780: la payload només porta recomptes i una mostra. Els percentils i les
+// aggregates per família els escriu neidet a `cf4a/resum.json`; aquí es llegeixen, no se'n recalcula cap.
+function cfCf4a(){
+  const v = cfVista('cf4a'), out = [];
+  out.push('<h3>CF.4a · les dues finestres <span class="hint">([0,0001,b) i [b,8] MeV)</span></h3>');
+  if(!v) return out.join('') + cfError('cf4a');
+  out.push(`<div class="hint">${e3K(v.n_files && v.n_files.finestres)} files a ` +
+    `<code>${escD((v.finestres || {}).rel || '?')}</code> · ` +
+    `${e3K(((v.finestres || {}).columnes || []).length)} columnes · voras b = ${escD((v.voras_MeV || []).join(', '))} MeV ` +
+    `· lectures: ${escD((v.lectures || []).join(', '))}. ` +
+    `Les xifres per família i els percentils són de <code>cf4a/resum.json</code>.</div>` +
+    cfDet(v.n, v.n_tria) + cfPanes(v.falten) + cfMeta(v.meta));
+  out.push('<h4>Definicions de cada columna <span class="hint">(les escriu neidet)</span></h4>' +
+    cfTaula(['columna', 'definició'],
+      Object.keys(v.definicions || {}).map(k => ({columna: k, 'definició': v.definicions[k]}))) +
+    '<h4>Per família i lectura</h4>' + cfTaula(
+      ['familia | lectura', 'previst', 'avaluable', 'pitjor G_sostre', 'mediana', 'max'],
+      Object.keys(v.familia || {}).map(k => Object.assign({familia: k}, v.familia[k])),
+      r => `<tr><td><b>${escD(r.familia)}</b></td><td>${e3K(r.previst)}</td><td>${e3K(r.avaluable)}</td>` +
+        `<td>${e3K(r.pitjor_G_sostre_conj)}</td>` +
+        `<td>${e3K((r.percentils_G_sostre_conj || {}).mediana)}</td>` +
+        `<td>${e3K((r.percentils_G_sostre_conj || {}).max)}</td></tr>`) +
+    '<div class="hint">«previst» no és «avaluable»: una família pot tindre previstes N i cap configuració que ' +
+    `arribi al sostre. Les formes no comunes a les 15 voras (${e3K((v.no_comunes_15_vores || []).length)}) ` +
+    `es llisten, no s'amaguen.</div>`);
+  out.push('<h4>Masses excloses</h4>' + cfTaula(['lot', 'font', 'sota 10⁴ (MeV)', 'entre 8 i 10', 'sobre 10'],
+    Object.keys(v.masses_excloses || {}).flatMap(lot =>
+      Object.keys(v.masses_excloses[lot] || {}).map(f => Object.assign({lot, font: f}, v.masses_excloses[lot][f])))));
+  const f = v.finestres || {};
+  out.push('<h4>Finestres, fila a fila</h4>' + cfTaula(f.columnes || [], (f.files || []).slice(0, 200)) +
+    (f.truncat ? `<div class="hint">Es mostren 200 de ${e3K(f.n_tria)} files que passa la selecció. Les xifres ` +
+      `de dalt són de tota la taula, no de la mostra.</div>` : ''));
+  const d = v.diagnostics || {};
+  out.push('<h4>Diagnòstics, fila a fila</h4>' + cfTaula(d.columnes || [], (d.files || []).slice(0, 200)));
+  out.push(cfCitacions(v, 'finestres'));
+  return out.join('');
+}
 // ── pas «Finestres» ───────────────────────────────────────────────────────────────────────────────────
 function cfFinestres(){
   const g = (CF_TOT.vistes || {}).graella || null, p = (CF_TOT.vistes || {}).pendents || null, out = [];
@@ -2836,8 +2918,9 @@ function cfFinestres(){
       r => `<tr><td><b>${escD(r.pendent)}</b></td><td><code>${escD(r.patró)}</code></td>` +
         `<td>${escD(r.què)}</td><td>${escD((r.fitsxers || []).join(', ') || '—')}</td>` +
         `<td>${e3Bool(r.hi_ha)}</td></tr>`));
-    out.push('<div class="hint">Quan neidet tanqui CF.4c i CF.4a, els fitxers hi seran i aquesta vista els ' +
-      'llegeix tal quals: no hi ha cap codi aquí que calgui tocar, només el patró de lectura.</div>');
+    out.push('<div class="hint">CF.4a i CF.4c <b>ja hi són</b> i la vista els llegeix: les dues finestres a ' +
+      'aquest mateix pas i els comptes aleatoris al pas «Fonts i comptatge». El que queda pendent és B2.</div>');
+    out.push(cfCf4a());
     const gv = p.galeria_v1 || {};
     out.push(`<div class="panel"><b>L'índex <code>cfast_galeria_v1</code></b>: ${e3Bool(gv.hi_ha)} ` +
       `(<code>${escD(gv.rel || '?')}</code>). Sense ell, la Galeria va de reserva als fitxers de ` +
