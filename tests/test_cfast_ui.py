@@ -324,3 +324,23 @@ def test_els_documents_no_es_copien_a_la_ui():
     for a in CF.tota()["vistes"]["docs"]["ancores"]:
         mostra = a["text"][:60]
         assert mostra not in html or "cfAnc" in html
+
+
+# ── regressions vistes al navegador el 21-12 ───────────────────────────────────────────────────────────
+def test_el_desplegador_de_r_es_carrega_a_tot_els_passos():
+    """El primer `cfPinta` d'un pas va **abans** que les seves vistes hagin arribat, i el desplegador de R surt
+    de `comptadors`. Si `comptadors` només es carregués al pas «Banc», arribaríem a la resta de passos amb el
+    desplegador buit i la selecció impossible de fer. Es fixa sobre el font: és una decisió d'ordre de càrrega,
+    no una payload."""
+    assert "['comptadors', ...(CF_PAS_VISTES[CF_PAS] || [])]" in INDEX
+
+
+@real
+@node
+def test_cap_pintador_petamb_quando_li_falta_la_seva_vista(tmp_path, tot):
+    """Cap vista carregada no pot fer petar el pintat: el `comptatge` duia un `c.falten` sense guarda i, amb la
+    vista buida, aturava el canvi de pas sencer (vist al navegador)."""
+    for pas in ("banc", "geo", "comptatge", "validacio", "energia", "finestres", "i0"):
+        html = _js("(CF_PAS = %r, CF_PINTA[CF_PAS]())" % pas, {"tot": tot, "vistes": {}, "selecció": []},
+                   tmp_path)
+        assert isinstance(html, str)

@@ -1017,7 +1017,7 @@ function e3SubObre(s){
   // La galeria és una vista pròpia del banc de geometries: no passa per la campanya seleccionada.
   if(s === 'galeria') return E3_GAL || E3_GAL_ERR ? e3GaleriaPinta() : e3GalCarrega();
   // El banc C-FAST: primer el resum (una sola lectura), després les vistes del pas obert.
-  if(s === 'cfast') return cfCarrega().then(() => { cfOmpleSel(); return cfCarregaVista(); }).then(cfPinta);
+  if(s === 'cfast') return cfCarrega().then(cfCarregaVista).then(cfOmpleSel).then(cfPinta);
   if(E3_CREF) return e3CrefPinta();
   if(s === 'recerca') return e3RecCarrega();
   if(s === 'lab') return e3LabCarrega();
@@ -2366,7 +2366,10 @@ async function cfCarrega(){
 // Carrega les vistes del pas amb la selecció viva. El `comptadors` **sempre** es carrega sense filtre: és
 // ell qui omple el desplegador de R, i filtrar-lo buidaria la llista que tria la selecció.
 async function cfCarregaVista(){
-  for(const nom of (CF_PAS_VISTES[CF_PAS] || [])){
+  // `comptadors` hi entra sempre i primer: d'ell surt el desplegador de R, i si només es carregués al pas
+  // «Banc» la selecció arribaria buida a la resta de passos.
+  const noms = ['comptadors', ...(CF_PAS_VISTES[CF_PAS] || [])].filter((v, i, a) => a.indexOf(v) === i);
+  for(const nom of noms){
     if(CF_V[nom] || CF_VERR[nom]) continue;
     const q = new URLSearchParams({nom});
     if(nom !== 'comptadors' && CF_SEL.R.length) q.set('index_R', CF_SEL.R.join(','));
@@ -2595,7 +2598,8 @@ function cfComptatge(){
   out.push('<div class="hint">El comptatge és la mesura del banc: C/R, biaix i ε\\* per a cada (R, forma). ' +
     'Els pesos els escriu neidet (`esp3_cfast_b1.py`); aquí només es llegeixen i es compara com varien C/R, ' +
     'el biaix i ε\\* entre la suma directa (M0) i la ponderada (M1).</div>');
-  if(c) out.push(`<div class="hint">Comptatge ${escD(c.versio || '?')} · estat <b>${escD(c.estat || '?')}</b> · ` +
+  if(!c) out.push(cfError('comptatge'));
+  else out.push(`<div class="hint">Comptatge ${escD(c.versio || '?')} · estat <b>${escD(c.estat || '?')}</b> · ` +
     `L3 <b>${escD(c.l3 || '?')}</b> · ${e3K(c.n_formes)} formes · preregistre ` +
     `<code>${escD(c.preregistre || '?')}</code> · mesclables: ${escD(c.mescles || '?')}</div>`);
   const fam = ((c || {}).per_familia) || {};
@@ -2634,7 +2638,7 @@ function cfComptatge(){
       'feble_majoria', 'domina_L1'], v.slice(0, 400),
       r => `<tr>${['id', 'familia', 'index_R', 'metode', 'part_sigint_var', 'part_feble_var', 'int_ge_mc',
         'feble_majoria', 'domina_L1'].map(x => `<td>${e3K(r[x])}</td>`).join('')}</tr>`));
-  out.push(cfPanes(c.falten));
+  out.push(cfPanes((c || {}).falten));
   if(!s) out.push(cfError('suma_ponderacio'));
   else{
     out.push('<h3>Suma vs ponderació <span class="hint">(<code>' + escD(s.rel) + '</code>)</span></h3>' +
@@ -2986,7 +2990,12 @@ function cfPinta(){
   const d = Q('#e-cfast');
   if(!d) return;
   if(CF_ERR){ d.innerHTML = `<div class="panel bad pre">${escD(CF_ERR)}</div>`; return; }
-  d.innerHTML = cfNav() + (CF_PINTA[CF_PAS] || (() => ''))() + cfAnnex();
+  // El primer `cfPinta` d'un pas és immediat i va abans que les seves vistes hagin arribat: cridar el pintor
+  // amb una vista buida petaria. En lloc d'això es diu que s'està carregant; el segon `cfPinta` ja pinta.
+  const falta = (CF_PAS_VISTES[CF_PAS] || []).some(n => !CF_V[n] && !CF_VERR[n]);
+  d.innerHTML = cfNav() +
+    (falta ? '<div class="hint">carregant les vistes del pas…</div>' : (CF_PINTA[CF_PAS] || (() => ''))()) +
+    cfAnnex();
   QA('#e-cfast .tabs [data-cf]').forEach(b => b.onclick = () => cfCanviaPas(b.dataset.cf));
   const c = Q('#e-cf-comte');
   if(c) c.textContent = `només lectura de NEUDET_ROOT/disseny/cfast/ · pas «${
@@ -2996,6 +3005,7 @@ async function cfCanviaPas(k){
   CF_PAS = k;
   cfPinta();
   await cfCarregaVista();
+  cfOmpleSel();   // el pas «Comptatge» és qui porta les formes: sense això el desplegador arribaria buit
   cfPinta();
 }
 // Els tres selectius de la barra de selecció es pinten quan el banc és carregat. La selecció **es manté en
