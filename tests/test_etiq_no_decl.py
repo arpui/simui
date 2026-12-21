@@ -245,7 +245,7 @@ def test_besso_a_totes_les_campanyes_amb_manifest_repartim_igual():
         assert all(c["anterior"] is None for c in prov[CENS]), d
         if man.get(CENS):
             amb_cens.append(man["id"])
-    # Mesurat el 20-12 a neidet `d8b71e43`: les 13 d'abans (24-11) totes hi són, més 13 campanyes `mbg_*`
+    # Mesurat el 20-12 a neudet `d8b71e43`: les 13 d'abans (24-11) totes hi són, més 13 campanyes `mbg_*`
     # del 6 al 15-12. Les 5 que llista la UI n'han passat a 18: `dir_de` mira `disseny/campanyes` i totes
     # les `mbg_*` hi viuen.
     assert sorted(amb_cens) == [
@@ -293,7 +293,7 @@ CLAUS_ETAPA = {"nom", "motor", "etapa_pla", "pla", "resposta", "candidats_csv", 
 
 def test_el_cens_porta_el_mateix_joc_de_claus_que_el_flux():
     """Divergència tancada: el cens ja no és minimal. Sobre els 163 manifests reals (els 162 mesurats el 20-12 a
-    neidet `d8b71e43` i `c_d3c` afegit el 21-12 amb `1b8bc52e`: els 30 de `06de072` —entre ells `mb10a_01` i
+    neudet `d8b71e43` i `c_d3c` afegit el 21-12 amb `1b8bc52e`: els 30 de `06de072` —entre ells `mb10a_01` i
     `mb_01_10`, que abans es comptaven a part—, els 31 posteriors de `DESPRES_DE_06DE072` i els 102 del 3-12 al
     21-12 de `DESPRES_DE_MB10A_D01`), cada entrada de cens porta
     el joc de 23 claus d'una entrada de flux (16 + les 4 additives de MAN-FORAT `6d06c41b` + les 3 de N5 `ab1e47cf`)
@@ -319,7 +319,7 @@ def test_el_cens_porta_el_mateix_joc_de_claus_que_el_flux():
         "mb10a_C03": "3e324866 (3-12, C03/C03d)", "mb10a_C03d": "3e324866",
         "mb10a_D01": "7ac21736 (D01, 3-12)",
     }
-    # Els 102 manifests que neidet ha afegit entre el 3-12 i el 21-12 (101 mesurats el 20-12 a `d8b71e43`
+    # Els 102 manifests que neudet ha afegit entre el 3-12 i el 21-12 (101 mesurats el 20-12 a `d8b71e43`
     # i `c_d3c` afegit el 21-12, amb `git log --diff-filter=A -- disseny/**/campanya_ui.json`): mateixa
     # regla, cada un amb la seva comissió.
     DESPRES_DE_MB10A_D01 = {

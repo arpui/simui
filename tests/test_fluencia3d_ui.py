@@ -182,7 +182,7 @@ def test_amb_npz_l_endpoint_porta_el_veredicte_i_els_bytes(malla):
         j = json.loads(cos)
         assert j["dades"] is True and j["motor"] == "openmc"
         assert j["mida"] == (malla / "fluencia_3d.npz").stat().st_size
-        # §37f v1.48 (neidet d8b71e43, ordre del coordinador 10-12): la netedat la jutja QUI ESCRIU
+        # §37f v1.48 (neudet d8b71e43, ordre del coordinador 10-12): la netedat la jutja QUI ESCRIU
         # l'artefacte, i la malla la escriu el backend OpenMC de simphy, així que la jutja `avalua`
         # (simphy 5bd61fb, `results_tub.REGLA_MALLA`). Abans del v1.48 era `neudet.provenance.is_clean`.
         # La UI no en té cap còpia: compara amb la constant de simphy perquè el passadís sigui literal.

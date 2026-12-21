@@ -3,7 +3,7 @@
 Font: `NEUDET_ROOT/disseny/campanyes/<id>/` amb `geometries.json`, `resultats/R_*/R.npz` i els agregats de
 `resultats/<subdir>/*.json`. La campanya pilot real que llista geometries és
 `disseny/campanyes/c_d3c/` (20 geometries × 2 realitzacions independents); l'esquema del banc
-(`esp3_d3c_geometries_v1`) el escriu neidet.
+(`esp3_d3c_geometries_v1`) el escriu neudet.
 
 Què es fixa
 -----------
@@ -17,7 +17,7 @@ Què es fixa
 - **Divergència fixada:** dins d'una mateixa exportació, `R.json` diu «xarxa B1» i `R.meta.json` diu
   «B1g». Les dues coses es mostren; no s'unifiquen aquí (regla de CLAUDE.md: la divergència queda escrita).
 - **Test bessó:** el tros pur de la pàgina s'executa amb node sobre la payload real i la galeria pinta les
-  20 geometries amb els 24 tubs de cadascuna, agafa la selecció de neidet (no una llista fixa), mostra
+  20 geometries amb els 24 tubs de cadascuna, agafa la selecció de neudet (no una llista fixa), mostra
   `G_fiable` tal qual i diu on seria el diàmetre dels tubs i la posició al rànquing en lloc de calcular-los.
 """
 from __future__ import annotations
@@ -44,12 +44,12 @@ _SERVER = (ROOT / "src" / "simui" / "server.py").read_text(encoding="utf-8")
 _NEU = Path(os.environ.get("NEUDET_ROOT", Path.home() / "projects" / "neudet"))
 _D3C = _NEU / EC.CAMP_REL / "c_d3c"
 real = pytest.mark.skipif(not (_D3C / EC.GEOMETRIES_FITXER).is_file(),
-                          reason="no hi ha neidet amb la campanya que llista geometries")
+                          reason="no hi ha neudet amb la campanya que llista geometries")
 node = pytest.mark.skipif(shutil.which("node") is None, reason="cal node")
 
 
 def _faux_banc(tmp_path: Path) -> Path:
-    """Un arbre mínim de neidet amb una campanya que llista geometries, sense dependre del que hi hagi a
+    """Un arbre mínim de neudet amb una campanya que llista geometries, sense dependre del que hi hagi a
     la màquina: una geometria, dos tubs, dues realitzacions i un agregat."""
     neu = tmp_path / "neudet"
     (neu / "src" / "neudet" / "disseny").mkdir(parents=True)   # el que exigeix `simphy.mcgen.design.neudet_root`
@@ -204,7 +204,7 @@ def test_el_banc_unioni_les_exportacions_amb_la_seva_geometria(monkeypatch):
 
 @real
 def test_la_matriu_real_es_llegeix_de_l_npz(monkeypatch):
-    """`E`, `R` i `sig` surten de l'`npz` tal com els va escriure neidet: cap valor recalculat aquí."""
+    """`E`, `R` i `sig` surten de l'`npz` tal com els va escriure neudet: cap valor recalculat aquí."""
     import numpy as np
     monkeypatch.setenv("NEUDET_ROOT", str(_NEU))
     g = api_galeria("c_d3c")
@@ -294,7 +294,7 @@ def test_besso_la_galeria_pinta_els_24_tubs_de_cada_geometria(tmp_path, monkeypa
 @real
 @node
 def test_besso_la_selecció_inicial_es_la_de_neudet(tmp_path, monkeypatch):
-    """Les geometries assenyalades les tria neidet (`variabilitat.assenyalades`), no una llista de la UI."""
+    """Les geometries assenyalades les tria neudet (`variabilitat.assenyalades`), no una llista de la UI."""
     monkeypatch.setenv("NEUDET_ROOT", str(_NEU))
     g = api_galeria("c_d3c")
     ass = _js_gal("e3GalAssenyalades()", g, tmp_path)
@@ -324,7 +324,7 @@ def test_besso_la_taula_r1_r2_porta_els_valors_de_neudet(tmp_path, monkeypatch):
     d3b = next(a for a in g["agregats"] if a["fitxer"] == "d3b.json")["doc"]
     for fila in d3b["taula"]:
         assert fila["id"] in html, fila["id"]
-    # el que neidet escriu com a «inassolible» i el `N_req` nul viatgen literals: cap 0 al seu lloc
+    # el que neudet escriu com a «inassolible» i el `N_req` nul viatgen literals: cap 0 al seu lloc
     assert "inassolible" in html and "no disponible" in html
     assert "limitacio_sistematica" in html
     # les finestres surten numerades com les numera neudet: no s'hi infereix cap vora en MeV
@@ -335,7 +335,7 @@ def test_la_galeria_diu_on_són_el_diàmetre_i_el_rànquing():
     """El que no és al contracte es diu on seria, no es calcula: MAI INVENTIS.
 
     El panell dels forats es pinta des del DOM, però els dos forats del banc de geometries han de quedar
-    escrits a la pàgina amb el camí on neidet els escriuria.
+    escrits a la pàgina amb el camí on neudet els escriuria.
     """
     assert "Diàmetre dels tubs" in INDEX and EC.GEOMETRIES_FITXER in INDEX
     assert "Posició al rànquing" in INDEX and "top_a" in INDEX

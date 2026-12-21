@@ -313,7 +313,7 @@ def test_schema_porta_la_graella_del_paper_de_neudet():
     from neudet.disseny import objectius as O
     p = CF.schema()["objectius"]["paper"]
     assert p["graella_MeV"] == [float(x) for x in O.GRAELLA_PAPER_MEV] and len(p["graella_MeV"]) == 24
-    # neidet `cceb0837` (mbg_A02) hi afegeix `eps5_eps1` (familia «q», no «av» ni «F»): la graella del paper
+    # neudet `cceb0837` (mbg_A02) hi afegeix `eps5_eps1` (familia «q», no «av» ni «F»): la graella del paper
     # creix, i la taula de la UI es llegeix de `O.PAPER` en viu.
     assert set(p["metriques"]) == set(O.PAPER) == {"eps_av_10", "eps_av_5", "F_5", "F_8", "F_10", "eps5_eps1"}
     assert set(p["mai_auto"]) == set(O.MAI_AUTO)
