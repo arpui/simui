@@ -258,7 +258,7 @@ def test_les_provenancies_es_moisten_tals_i_no_s_unifiqueixen(monkeypatch):
 
 
 # ── Provenance bruta del banc (el que demana el coordinador: que es vegi) ─────────────────────────────────
-def _exportacio(neu: Path, tag: str, dirty: bool):
+def _exportacio(neu: Path, tag: str, dirty: bool, commit: str = "494d359263eb" * 4):
     """Escriu una fitxa `R_*` mínima amb el seu `.meta.json`: `dirty` marca si l'arbre de neudet tenia
     canvis sense commatar en generar-la (el cas de les 40 R de la campanya pilot)."""
     d = neu / EC.CAMP_REL / "fauna" / "resultats" / f"R_G01_{tag}"
@@ -268,7 +268,7 @@ def _exportacio(neu: Path, tag: str, dirty: bool):
         "noms_tubs": ["x-12.00_y-12.00", "x+12.00_y+12.00"], "n_tubs": 2, "nE": 3,
         "normalitzacio": {"motor": "xarxa B1"}}), encoding="utf-8")
     (d / "R.meta.json").write_text(json.dumps({
-        "schema": "meta_v1", "git": {"neudet": {"commit": "494d359263eb" * 4, "dirty": dirty,
+        "schema": "meta_v1", "git": {"neudet": {"commit": commit, "dirty": dirty,
                                                 "dirty_files": ["disseny/campanyes/fauna/campanya.yaml"]
                                                 if dirty else []}}}), encoding="utf-8")
 
@@ -304,6 +304,23 @@ def test_una_exportacio_neta_no_es_com_bruta(tmp_path, monkeypatch):
     assert per_dir["R_G01_r1"]["citables"] is False and per_dir["R_G01_r2"]["citables"] is True
 
 
+def test_l_acceptacio_nomes_cobreix_el_commit_quadant(tmp_path, monkeypatch):
+    """Albert va acceptar unes exportacions **concretes** (les generades al commit `494d359263eb`). La nota
+    s'adjunta només si tot el banc és d'aquell commit: una campanya futura amb provenance bruta diferent no
+    s'ha d'endur una acceptació que no li va dirigida."""
+    neu = _faux_banc(tmp_path)
+    _exportacio(neu, "r1", dirty=True, commit="494d359263eb")
+    _exportacio(neu, "r2", dirty=True, commit="494d359263eb")
+    monkeypatch.setenv("NEUDET_ROOT", str(neu))
+    b = EG.galeria("fauna")["banc"]["bruts"]
+    assert b["acceptacio"] == EG.ACCEPTACIO_PROVENANCE
+    assert b["acceptacio"]["annex"] is None, "l'annex encara no és publicat: no s'inventa cap enllaç"
+
+    _exportacio(neu, "r3", dirty=True, commit="000000000000")
+    b = EG.galeria("fauna")["banc"]["bruts"]
+    assert b["n_brutes"] == 3 and b["acceptacio"] is None, "una sola exportació d'altre commit ho trenca tot"
+
+
 @real
 def test_totes_les_exportacions_reals_porten_la_provenanca_bruta(monkeypatch):
     """Facte fixat: les R de la campanya pilot es van generar amb `campanya.yaml` sense commatar. La UI ho
@@ -318,6 +335,9 @@ def test_totes_les_exportacions_reals_porten_la_provenanca_bruta(monkeypatch):
     r = b["repos"][0]
     assert r["repo"] == "neudet" and r["fitxers"], r
     assert any("campanya.yaml" in f for f in r["fitxers"]), r
+    # Albert les ha acceptades com a citables el 21-12 (tauler de neudet `bf76ca62`): el banc és exactament
+    # el que ell va acceptar, així que la nota hi va. L'annex encara no és publicat i no s'inventa l'enllaç.
+    assert b["acceptacio"] == EG.ACCEPTACIO_PROVENANCE and b["acceptacio"]["annex"] is None
     for exps in g["banc"]["per_geometria"].values():
         for e in exps:
             assert e["citables"] is False and e["bruts"], e["dir"]
@@ -425,22 +445,47 @@ def test_besso_les_corbes_porten_un_punt_per_tub_i_per_energia(tmp_path, monkeyp
 @real
 @node
 def test_besso_el_panell_de_provenanca_bruta_es_veu(tmp_path, monkeypatch):
-    """El coordinador demana que es vegi: les R brutes no són citables. El panell surt amb el recompte real
-    del banc, el repo, el commit i el fitxer sense commatar — tot llegit del `.meta.json`, res inventat."""
+    """El coordinador demana que es vegi: les R brutes, i ara també l'acceptació d'Albert. El panell surt
+    amb el recompte real del banc, el repo, el commit i el fitxer sense commatar — tot llegit del
+    `.meta.json`, res inventat."""
     monkeypatch.setenv("NEUDET_ROOT", str(_NEU))
     g = api_galeria("c_d3c")
     html = _js_gal("e3GalBruts()", g, tmp_path)
     b = g["banc"]["bruts"]
-    assert "PROVENIÈNCIA BRUTA" in html and "no són citables" in html
+    assert "PROVENIÈNCIA BRUTA" in html
     assert f"{b['n_brutes']} de {b['n_exportacions']} exportacions" in html
     r = b["repos"][0]
     assert r["repo"] in html and r["commit"][:12] in html
     for f in r["fitxers"]:
         assert f in html, f
-    assert "l'Albert" in html                      # la decisió és seva, no la de la UI
+    assert "sense commatar" in html                # el «dirty» es continua mostrant tal com és
     # i no es diu quan no n'hi ha: sense brut, cap panell
     net = {**g, "banc": {**g["banc"], "bruts": {"n_brutes": 0}}}
     assert _js_gal("e3GalBruts()", net, tmp_path) == ""
+
+
+@real
+@node
+def test_besso_la_nota_de_l_acceptacio_d_albert(tmp_path, monkeypatch):
+    """Albert ha acceptat les 40 R el 21-12 (tauler de neudet `bf76ca62`): el panell ho diu amb les seves
+    paraules i cita la font. L'annex de procedència encara no és publicat, així que **no** hi ha enllaç —
+    quan neudet el publiqui, `annex` portarà el camí i la vista en farà un."""
+    monkeypatch.setenv("NEUDET_ROOT", str(_NEU))
+    g = api_galeria("c_d3c")
+    a = g["banc"]["bruts"]["acceptacio"]
+    html = _js_gal("e3GalBruts()", g, tmp_path)
+    assert "Acceptat per Albert el 21-12-2026" in html
+    assert "annex de procedència" in html
+    assert "neudet encara no el publica" in html
+    assert "bf76ca62" in html, "la font de la decisió es cita, no es deixa com a fait divers"
+    assert "no són citables" not in html, "ja no és el veredicte: l'acceptació ha canviat el títol"
+    assert "<a href" not in html, "sense annex publicat no s'inventa cap enllaç"
+
+    # quan l'annex existeixi, l'enllaç surt amb el camí tal qual el llegeixi neudet
+    g2 = {**g, "banc": {**g["banc"], "bruts": {**g["banc"]["bruts"], "acceptacio": {**a,
+            "annex": "docs/site/espectrometria/ESP3_D3C_PROCEDENCIA.md"}}}}
+    html2 = _js_gal("e3GalBruts()", g2, tmp_path)
+    assert 'href="docs/site/espectrometria/ESP3_D3C_PROCEDENCIA.md"' in html2
 
 
 def test_el_panell_de_provenanca_es_pinta_abans_de_cap_xifra():

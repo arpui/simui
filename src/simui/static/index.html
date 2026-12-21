@@ -2045,12 +2045,22 @@ function e3GalBruts(){
       `<code>${escD(String(r.commit || '?').slice(0, 12))}</code>` +
       (f ? ` amb ${f} sense commatar` : ' amb canvis sense commatar (neudet no en llista cap)') + '</div>';
   }).join('');
-  return `<div class="panel bad" data-gal-bruts><b>PROVENIÈNCIA BRUTA · ${b.n_brutes} de ` +
-    `${b.n_exportacions} exportacions no són citables</b>` +
-    (b.avis || []).map(a => `<div>${escD(a.avis)} <span class="hint">(${(a.dirs || []).length})</span></div>`).join('') +
-    repos + `<div>directoris: ${escD(llista)}</div>` +
-    `<div class="hint">Les xifres es mostren tal com són, però no es poden citar fins que ho decideixi ` +
-    `l'Albert: qui ho descommata és neudet, no la UI.</div></div>`;
+  const a = b.acceptacio;
+  const nota = a ? `<div><b>Acceptat per Albert el ${escD(a.data)}</b>, vegeu l'annex de procedència` +
+    (a.annex ? ` — <a href="${escD(a.annex)}">${escD(a.annex)}</a>`
+             : ` <span class="hint">(neudet encara no el publica; l'enllaç hi serà quan ho faci)</span>`) +
+    `. Font: ${escD(a.font)}.</div>` : '';
+  const peu = a
+    ? `El «dirty» es continua mostrant tal com és: els <code>.meta.json</code> no es reescriuen, i l'acceptació ` +
+      `és una decisió d'Albert citada d'enfora, no una dada del banc.`
+    : `Les xifres es mostren tal com són, però no es poden citar fins que ho decideixi l'Albert: qui ho ` +
+      `descommata és neudet, no la UI.`;
+  return `<div class="panel ${a ? 'warn' : 'bad'}" data-gal-bruts><b>PROVENIÈNCIA BRUTA · ` +
+    `${b.n_brutes} de ${b.n_exportacions} exportacions ` +
+    `${a ? "acceptades com a citables per decisió d'Albert" : 'no són citables'}</b>` +
+    (b.avis || []).map(x => `<div>${escD(x.avis)} <span class="hint">(${(x.dirs || []).length})</span></div>`).join('') +
+    repos + nota + `<div>directoris: ${escD(llista)}</div>` +
+    `<div class="hint">${peu}</div></div>`;
 }
 function e3GaleriaPinta(){
   const comte = Q('#e-gal-comte'), div = Q('#e-galeria');

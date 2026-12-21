@@ -88,6 +88,24 @@ def galeria(id_: str) -> Dict[str, Any]:
             "domini": dom, "banc": bn, "agregats": agregats, "falten": falten}
 
 
+#: Decisió d'Albert (21-12) sobre unes exportacions **concretes**: les R generades amb l'arbre de neudet
+#: brut al commit `494d359263eb` s'accepten com a citables. Ho comunica el coordinador i ho escriu al seu
+#: tauler (`bf76ca62`); aquí només es **cita**, mai es deriva. El commit és la clau perquè la nota no se'n
+#: vagi a parar a una campanya futura amb provenance bruta diferent, i l'annex de procedència encara no és
+#: publicat (`annex: None`): quan neudet el publiqui, s'hi posarà el camí i la vista en farà un enllaç.
+ACCEPTACIO_PROVENANCE = {"commit": "494d359263eb", "data": "21-12-2026",
+                         "font": "tauler de neudet `bf76ca62`", "annex": None}
+
+
+def _acceptacio(brutes: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """L'acceptació només s'adjunta si **totes** les exportacions brutes són les que Albert va acceptar:
+    si n'hi ha una d'altra provenance, la nota no cobreix el banc i no es mostra."""
+    commits = {c for e in brutes for b in e["bruts"] if (c := b.get("commit"))}
+    if not commits or not commits <= {ACCEPTACIO_PROVENANCE["commit"]}:
+        return None
+    return dict(ACCEPTACIO_PROVENANCE)
+
+
 def _bruts(meta: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Els repos amb canvis sense commatar al `.meta.json`, tal com els escriu neudet (repo, commit i
     fitxers). La vista ho pinta perquè una exportació generada amb l'arbre brut no és citable, i aquí
@@ -137,7 +155,7 @@ def banc(id_: str, geo_ids: List[str], res: Optional[Dict[str, Any]]) -> Dict[st
             "bruts": {"n_exportacions": len(totes), "n_brutes": len(brutes),
                       "bruts": [e["dir"] for e in brutes],
                       "avis": [{"avis": a, "dirs": d} for a, d in per_avi.items()],
-                      "repos": list(repos.values())}}
+                      "repos": list(repos.values()), "acceptacio": _acceptacio(brutes)}}
 
 
 def matriu(id_: str, dir_: str) -> Dict[str, Any]:
