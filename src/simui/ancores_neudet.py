@@ -142,6 +142,15 @@ ANCORES_CFAST: Dict[str, Anc] = {
     "DISSENY_CONTRACTE": _e("ESP3_DISSENY_INVERS.md", r"Neudet calcula; SimUI llegeix"),
     "DISSENY_PREVIST": _e("ESP3_DISSENY_INVERS.md", r"el guany previst i el mesurat"),
     "PRE_B2_EXTREMS": _e("ESP3_CFAST_PRE_B2.md", r"arriba a \*\*315,12 MeV\*\*"),
+    # Les ordres que el propi document dona a SimUI per a la vista d'espectrometria: es citen literals perquè
+    # la UI no assoleli «el coeficient de soroll és una σ d'una exposició» ni retalli els extrems.
+    "PRE_B2_COEF": _e("ESP3_CFAST_PRE_B2.md", r"`coef_sigma` és el coeficient de soroll definit al protocol"),
+    "PRE_B2_LIMIT_SEPARAT": _e("ESP3_CFAST_PRE_B2.md", r"Mostrar `limit_ajust` separat del coeficient observat"),
+    # la frase va partida per el salt de línia del markdown: s'ancora a la meitat que no es parteix.
+    "PRE_B2_AGGREGACIO": _e("ESP3_CFAST_PRE_B2.md", r"sobre plecs abans del resum"),
+    "PRE_B2_LI_PENDENT": _e("ESP3_CFAST_PRE_B2.md", r"marcar Li pendent i la resta provisional"),
+    "PRE_B2_JUDICI": _e("ESP3_CFAST_PRE_B2.md",
+                        r"No es pot traslladar el judici del comptatge a l'espectrometria"),
 }
 
 

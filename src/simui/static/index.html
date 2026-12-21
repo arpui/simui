@@ -628,13 +628,18 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
     <button data-sub="recerca">Recerca</button>
     <button data-sub="lab">Resposta</button>
     <button data-sub="galeria" id="e-sub-galeria" hidden>Galeria</button>
+    <button data-sub="cfast" id="e-sub-cfast" hidden>C-FAST</button>
     <button data-sub="funcionals" aria-controls="e-funcionals">Funcionals</button>
   </div>
   <div class="panel" id="e-selbar" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:10px 0">
     <label>Origen <select id="e-sel-origen"></select></label>
     <label id="e-sel-cand-wrap" hidden>Candidat <select id="e-sel-candidat"></select></label>
     <label id="e-sel-demanda-wrap">Demanda <select id="e-sel-demanda"></select></label>
-    <label>Finestra <select id="e-sel-finestra"></select></label>
+    <label id="e-sel-finestra-wrap">Finestra <select id="e-sel-finestra"></select></label>
+    <!-- LAB-CFAST: la selecció del banc es manté en canviar de pas. Sense elecció, surt tot el banc. -->
+    <label id="e-cf-r-wrap" hidden>R <select id="e-cf-r" multiple size="4" style="min-width:190px"></select></label>
+    <label id="e-cf-forma-wrap" hidden>Forma <select id="e-cf-forma"></select></label>
+    <label id="e-cf-esp-wrap" hidden>Espectre <select id="e-cf-esp"></select></label>
     <span class="hint" id="e-sel-pista">candidat · motor · parella: pendents (export de neudet §2.3)</span>
   </div>
   <article class="card" data-e-sub="metode"><header><h3>Mètode</h3><span class="hint" id="e-met-comte"></span></header>
@@ -655,6 +660,10 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
     <div id="e-laboratori"></div></article>
   <article class="card" data-e-sub="galeria" hidden><header><h3>Galeria · banc de geometries</h3><span class="hint" id="e-gal-comte"></span></header>
     <div id="e-galeria"></div></article>
+  <article class="card" data-e-sub="cfast" hidden>
+    <header><h3>C-FAST · espectrometria de neutrons</h3><span class="hint" id="e-cf-comte"></span></header>
+    <div id="e-cfast" style="padding:4px 14px 14px"></div>
+  </article>
   <article class="card" data-e-sub="funcionals" hidden>
     <header><h3>Funcionals · ESP-3F</h3><span class="hint">Només lectura · esquema provisional i exploratori</span></header>
     <div id="e-funcionals" style="padding:4px 14px 14px"></div>
@@ -996,6 +1005,7 @@ async function e3Inicia(){
   e3DiaPinta();
   if(selD.value) e3DemandaCarrega(selD.value).catch(e => Q('#e-demanda').innerHTML = `<div class="panel bad pre">${escD(e.message)}</div>`);
   else Q('#e-demanda').innerHTML = `<div class="panel bad pre">No s'han pogut llistar les demandes: ${escD(llistat.error || 'cap fitxer')}</div>`;
+  cfBoto(true);
   await e3OriOmple();
   e3SubActiva(E3_SUB);
 }
@@ -1006,6 +1016,8 @@ function e3SubObre(s){
   if(s === 'funcionals') return e3FunCarrega();
   // La galeria és una vista pròpia del banc de geometries: no passa per la campanya seleccionada.
   if(s === 'galeria') return E3_GAL || E3_GAL_ERR ? e3GaleriaPinta() : e3GalCarrega();
+  // El banc C-FAST: primer el resum (una sola lectura), després les vistes del pas obert.
+  if(s === 'cfast') return cfCarrega().then(() => { cfOmpleSel(); return cfCarregaVista(); }).then(cfPinta);
   if(E3_CREF) return e3CrefPinta();
   if(s === 'recerca') return e3RecCarrega();
   if(s === 'lab') return e3LabCarrega();
@@ -1681,7 +1693,9 @@ async function e3OriOmple(){
   const l = await api('/api/esp3/campanyes').catch(e => ({campanyes: [], error: e.message}));
   E3_ORIS = l.campanyes || [];
   const s = Q('#e-sel-origen');
-  s.innerHTML = `<option value="exemple">exemple 64550e (sintètic)</option>` +
+  // C-FAST és un origen propi del banc: no depèn de cap campanya, i per això la sub-pestanya hi és sempre.
+  s.innerHTML = `<option value="cfast">banc C-FAST (espectrometria)</option>` +
+    `<option value="exemple">exemple 64550e (sintètic)</option>` +
     E3_ORIS.map(c => `<option value="camp:${escD(c.id)}">campanya ${escD(c.id)} · ${escD(c.estat || 'estat desconegut')}` +
       `${c.te_seleccio ? '' : ' · sense selecció'}</option>`).join('');
   s.value = E3_ORI;
@@ -1689,6 +1703,18 @@ async function e3OriOmple(){
   if(l.error) Q('#e-sel-pista').innerHTML = `<span class="hint">No s'han pogut llistar les campanyes: ${escD(l.error)}</span>`;
 }
 async function e3OriCanvia(val){
+  // El banc C-FAST: ni campanya ni demanda ni finestra. Els selectius d'aquestes coses s'amaguen i en surten
+  // els tres del banc (R, forma, espectre); la selecció es manté en canviar de pas DINS del banc.
+  if(val === 'cfast'){
+    E3_CREF = null; E3_CAND = null; E3_ORI = val;
+    e3GalBoto(false);
+    cfCampanyaBarra(false);
+    Q('#e-sel-pista').innerHTML = `<span class="hint">banc C-FAST: es llegeix de ` +
+      `<code>NEUDET_ROOT/disseny/cfast/</code>; no depèn de cap campanya ni de cap demanda.</span>`;
+    return e3SubObre('cfast');
+  }
+  cfBarra(false);
+  cfCampanyaBarra(true);
   if(val === 'exemple'){
     E3_CREF = null; E3_CAND = null; E3_ORI = 'exemple';
     E3_GAL = null; E3_GAL_ERR = null; E3_GAL_MAT = {}; E3_GAL_ERRMAT = {};
@@ -2309,6 +2335,637 @@ async function e3GalRetoca(){
   await e3GalMatrius(perMatriu ? e3GalOrdFiles().map(g => g.id) : E3_GAL_SEL);
   if(!perMatriu && E3_GAL_E === null && !Object.keys(E3_GAL_MAT).length) await e3GalMatrius(E3_GAL_SEL.slice(0, 1));
   e3GaleriaPinta();
+}
+// ── LAB-CFAST · el banc de l'espectrometria C-FAST ─────────────────────────────────────────────────────
+// Només lectura de `disseny/cfast/` (neudet): aquí **no** se suma cap ε(E), **no** es recalcula cap pes, **no**
+// s'ordena per cap criteri de benvolença i **no** es retalla cap extrem. Cada xifra surt del fitxer que diu
+// la vista i els veredictes viatgen literals, citats amb `fitxer:línia` resolt contra neidet (`docs()`).
+// El nombre de registres no està codificat enlloc: el que escrigui neidet (avui 134 R, demà els candidats
+// nous del dissenyador) surt tal qual.
+let CF_TOT = null, CF_ERR = null, CF_V = {}, CF_VERR = {}, CF_CAT = null;
+let CF_SEL = {R: [], forma: null, espectre: null}, CF_PAS = 'banc';
+// La cadena de navegació demanada (font i banc → geometria i resposta → comptatge → validació → energia
+// mitjana → finestres). L'últim pas és un ganxo: els talls espacials del mapa invers I0 **no** s'implementen
+// ara, només hi queda la pestanya preparada i diu què hi fa falta.
+const CF_PASSOS = [['banc', 'Banc'], ['geo', 'Geometria i resposta'], ['comptatge', 'Comptatge'],
+  ['validacio', 'Validació'], ['energia', 'Energia mitjana'], ['finestres', 'Finestres'],
+  ['i0', 'Talls I0 · reservat']];
+// Les vistes grans de cada pas; les lleugeres (docs, graella, pendents, repliques, catalog) ja vénen dins de
+// `/api/cfast`, així que aquí només hi ha el que cal demanar amb la selecció.
+const CF_PAS_VISTES = {banc: ['comptadors'], geo: ['galeria'], comptatge: ['comptatge', 'suma_ponderacio'],
+  validacio: ['pareto', 'transferencia', 'l2b'], energia: ['energia', 'soroll'], finestres: [], i0: []};
+
+function cfVista(nom){ return CF_V[nom] || null; }
+function cfErrDe(nom){ return CF_VERR[nom] || null; }
+async function cfCarrega(){
+  if(CF_TOT || CF_ERR) return;
+  try { CF_TOT = await api('/api/cfast'); } catch(e){ CF_ERR = e.message; return; }
+  CF_CAT = ((CF_TOT.vistes || {}).catalog) || null;
+}
+// Carrega les vistes del pas amb la selecció viva. El `comptadors` **sempre** es carrega sense filtre: és
+// ell qui omple el desplegador de R, i filtrar-lo buidaria la llista que tria la selecció.
+async function cfCarregaVista(){
+  for(const nom of (CF_PAS_VISTES[CF_PAS] || [])){
+    if(CF_V[nom] || CF_VERR[nom]) continue;
+    const q = new URLSearchParams({nom});
+    if(nom !== 'comptadors' && CF_SEL.R.length) q.set('index_R', CF_SEL.R.join(','));
+    if(CF_SEL.forma && (nom === 'comptatge' || nom === 'suma_ponderacio')) q.set('forma', CF_SEL.forma);
+    if(CF_SEL.espectre && nom === 'l2b') q.set('id_espectre', CF_SEL.espectre);
+    // La ε(E) per tub pesa ~17 kB per R: només s'adereça quan hi ha una selecció que la mira.
+    if(nom === 'galeria' && CF_SEL.R.length) q.set('corbes', '1');
+    try { CF_V[nom] = await api('/api/cfast/vista?' + q.toString()); }
+    catch(e){ CF_VERR[nom] = e.message; CF_V[nom] = null; }
+  }
+}
+function cfTria(){ return CF_SEL.R.map(v => String(v)); }
+function cfSelPosa(i){ return cfTria().includes(String(i)); }
+// El botó «C-FAST» és sempre visible: el banc es llegeix de `disseny/cfast/`, no depèn de cap campanya.
+function cfBoto(vis){
+  const b = Q('#e-sub-cfast');
+  if(!b) return;
+  b.hidden = !vis;
+  if(!vis && E3_SUB === 'cfast') e3SubActiva('metode');
+}
+// ── trossos comuns ────────────────────────────────────────────────────────────────────────────────────
+function cfPanes(falten){
+  const f = (falten || []).filter(Boolean);
+  if(!f.length) return '';
+  return `<div class="panel warn"><b>Peces que falten</b>${f.map(x => `<div>${escD(x)}</div>`).join('')}</div>`;
+}
+function cfError(nom){
+  const e = cfErrDe(nom);
+  return e ? `<div class="panel bad pre">${escD(nom)}: ${escD(e)}</div>` : '';
+}
+function cfMeta(m){
+  if(!m) return '<div class="hint">El fitxer no porta provenance: la xifra no és citable.</div>';
+  const g = ((m.git || {}).neudet) || {};
+  return `<div class="hint">Provenance: script <code>${escD(m.script || '?')}</code> · commit ` +
+    `<code>${escD(g.commit || '?')}</code> · bruta: ${g.dirty === undefined ? E3_ND : (g.dirty ? 'sí' : 'no')}` +
+    ` · esquema <code>${escD(m.schema || '?')}</code></div>`;
+}
+// Una citació: la frase literal i el `fitxer:línia` que neidet mateix ha resolt. Si el text ja no hi és, la
+// citació es declara impossible — mai se'n escriu una de nova.
+function cfAnc(id){
+  const a = ((((CF_TOT || {}).vistes || {}).docs || {}).ancores || []).find(x => x.id === id);
+  if(!a || a.linia === null || a.linia === undefined)
+    return `<div class="panel warn">La citació <code>${escD(id)}</code> ja no es pot fer: el text que l'ancorava ` +
+      `no és als documents de neidet (es busca a <code>docs/site/espectrometria/</code>).</div>`;
+  return `<div class="panel">«${escD(a.text)}»<div class="hint"><code>${escD(a.fitxer)}:${a.linia}</code> · ` +
+    `<code>${escD(id)}</code></div></div>`;
+}
+function cfCitacions(v, ...claus){
+  const c = (v || {}).citacions || {};
+  return (claus.length ? claus : Object.keys(c)).filter(k => c[k]).map(k => cfAnc(c[k])).join('');
+}
+function cfNav(){
+  return '<div class="tabs" style="margin:8px 0">' + CF_PASSOS.map(([k, t]) =>
+    `<button data-cf="${escD(k)}"${k === CF_PAS ? ' class="on"' : ''}>${escD(t)}</button>`).join('') + '</div>';
+}
+function cfTaula(claus, files, cel){ return e3Taula(claus, files, cel || (r =>
+  `<tr>${claus.map(c => `<td>${e3K(r[c])}</td>`).join('')}</tr>`)); }
+function cfDet(total, sel){
+  return sel === null || sel === undefined ? '' :
+    `<div class="hint">Banc sencer: <b>${e3K(total)}</b> · amb la selecció: <b>${e3K(sel)}</b> (les dues xifres ` +
+    `no són intercanviables: el filtre tria què es mostra, mai no treu res del banc).</div>`;
+}
+// ── pas «Banc» ────────────────────────────────────────────────────────────────────────────────────────
+function cfBanc(){
+  const c = cfVista('comptadors'), out = [];
+  out.push('<div class="hint">El banc de l\'espectrometria: les R de `L1/cf3_comptadors.json`, la seves formes ' +
+    'de `L1b`, la validació de `L2`/`L2b`, els pesos i l\'energia de `pre_b2`, i el transfer de `M1R`/`transfer`. ' +
+    'Qui ho escriu tot és neidet; aquí es representa. Els camps retirats per documentació (`sigint_domina`, ' +
+    '`B_domini_amb_sigint`) no surten: la vista els llista com a retirats, no els inventa.</div>');
+  const resum = ((CF_TOT || {}).resum) || {};
+  out.push('<h3>Què hi ha al banc</h3>' + cfTaula(['vista', 'files al banc', 'amb la selecció'],
+    Object.keys(resum).map(k => ({vista: k, n: resum[k].n, sel: resum[k].n_seleccionades})),
+    r => `<tr><td>${escD(r.vista)}</td><td>${e3K(r.n)}</td><td>${e3K(r.sel)}</td></tr>`));
+  if(!c) return out.join('') + cfError('comptadors');
+  out.push(`<h3>Fonts i origens</h3><div class="hint">${e3K(c.n_R)} respostes · ${e3K(c.n_hashes)} hashos ` +
+    `diferents · etapes: ${escD((c.etapes || []).join(', ') || 'sense dades')} · tipus de tub: ` +
+    `${escD((c.tipus_tubs || []).join(', ') || 'sense dades')}</div>`);
+  const perCamp = {};
+  for(const x of (c.campanyes || [])) (perCamp[x.campanya] = perCamp[x.campanya] || []).push(x.index_R);
+  out.push('<h4>Campanya d\'origen</h4>' + cfTaula(['campanya', 'R'],
+    Object.keys(perCamp).map(k => ({campanya: k, R: perCamp[k].join(', ')})),
+    r => `<tr><td>${escD(r.campanya)}</td><td class="pre">${escD(r.R)}</td></tr>`));
+  // Els hashos repetits són la procedència: dues R amb el mateix hash comparteixen candidat i rèplica.
+  const rep = Object.keys(c.hashos_repetits || {});
+  out.push(`<h4>Hashos compartits</h4><div class="hint">${rep.length} hashos apareixen en més d'una R ` +
+    `(són les parelles de rèplica que mira <b>Validació</b>).</div>`);
+  out.push('<h3>Les R</h3>' + cfDet(c.n_R, c.n_seleccionades) + cfTaula(
+    ['index_R', 'campanya', 'etapa', 'n_tubs', 'llindar_keV'], c.R,
+    r => `<tr><td>${e3K(r.index_R)}</td><td>${escD(r.campanya)}</td><td>${escD(r.etapa)}</td>` +
+      `<td>${e3K(r.n_tubs)}</td><td>${e3K(r.llindar_keV)}</td></tr>`));
+  out.push('<div class="hint">Els camps `M0`/`M1` de cada R (C/R, biaix, ε*) es miren a <b>Comptatge</b>; la ' +
+    'geometria i la resposta, a <b>Geometria i resposta</b>. Els 32 `llindar_keV` nuls surten nuls: neidet no ' +
+    'els ha mesurat i aquí no s\'omplen.</div>');
+  out.push(cfMeta(c.meta));
+  return out.join('');
+}
+// ── pas «Geometria i resposta» ────────────────────────────────────────────────────────────────────────
+// Un pla XY per R: els tubs a les seves posicions reals, interiors i exteriors separats pel color. Els
+// cercles són d'un raig fix i serveixen per llegir la disposició: el diàmetre del tub **no** és al banc i
+// no se'n inventa cap (es diu a la vista).
+function cfPla(t, opts){
+  const o = opts || {}, W = o.W || 320, H = o.H || 300, m = 26, tubs = (t || {}).tubs || [];
+  const xs = tubs.map(x => Number(x.x)).filter(v => isFinite(v));
+  const ys = tubs.map(x => Number(x.y)).filter(v => isFinite(v));
+  if(!xs.length || !ys.length) return '<div class="hint">Els tubs no porten x/y: no es pot dibuixar el pla.</div>';
+  const ex = Math.max.apply(null, xs.map(Math.abs)) * 1.2 || 1, ey = Math.max.apply(null, ys.map(Math.abs)) * 1.2 || 1;
+  const sx = v => m + (v + ex) / (2 * ex) * (W - 2 * m), sy = v => H - m - (v + ey) / (2 * ey) * (H - 2 * m);
+  const inter = ((t || {}).interior) || [], idt = ((t || {}).id_tubs) || [];
+  let h = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;border:1px solid var(--line);` +
+    `border-radius:6px;background:var(--panel)" role="img" aria-label="pla XY dels tubs">`;
+  h += `<line x1="${sx(-ex).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(ex).toFixed(1)}" ` +
+    `y2="${sy(0).toFixed(1)}" stroke="var(--line)" stroke-width="0.5"></line>`;
+  tubs.forEach((tb, i) => {
+    const x = Number(tb.x), y = Number(tb.y);
+    if(!isFinite(x) || !isFinite(y)) return;
+    // L'interior/exterior és una dada de `pre_b2/pesos.json` (`id_tubs` + `interior`), no una deducció del
+    // radi: si el tub no hi és a la llista, es marca com a «sense grup» en lloc d'endevinar-lo.
+    const k = idt.indexOf(tb.i), grup = k >= 0 ? inter[k] : null;
+    const col = grup === true || grup === 'interior' ? '#4e79a7'
+      : (grup === false || grup === 'exterior') ? '#f28e2b' : '#9c9c9c';
+    h += `<circle cx="${sx(x).toFixed(1)}" cy="${sy(y).toFixed(1)}" r="5" fill="${col}" stroke="var(--bg)" ` +
+      `stroke-width="1"><title>tub ${e3K(tb.i)} · ${escD(tb.tipus || '?')} · x=${e3K(x)} y=${e3K(y)} ` +
+      `z=${e3K(tb.z)} cm · grup: ${escD(grup === null ? 'no és a id_tubs' : String(grup))}</title></circle>`;
+  });
+  const f = (t || {}).font;
+  if(f && Array.isArray(f.pos_cm))
+    h += `<text x="3" y="12" font-size="9" fill="var(--muted)">font ${escD(f.tipus || '?')} a ` +
+      `[${escD(f.pos_cm.join(', '))}] cm</text>`;
+  h += `<text x="${m}" y="${H - 6}" font-size="9" fill="var(--muted)">blau interior · taronja exterior ` +
+    `(raigs fixos: el diàmetre del tub no és al banc)</text></svg>`;
+  return h;
+}
+// La ε(E) de cada tub al mateix pla: l'eix E és logarítmic (les energies van de 0,0001 a 100 MeV) i la
+// posició és només de dibuix. **No** se'n fa cap suma: cada línia és un tub, tal com l'escriu neidet.
+function cfEpsE(t){
+  const E = (t || {}).energies_MeV, tubs = ((t || {}).tubs) || [];
+  if(!E || !E.length) return '<div class="hint">Sense ε(E): la vista es demana amb la selecció de R ' +
+    '(<code>corbes</code>), perquè són uns 17 kB per R.</div>';
+  const amb = tubs.filter(x => Array.isArray(x.eps) && x.eps.length === E.length);
+  if(!amb.length) return '<div class="hint">Els tubs no porten <code>eps</code>: no es dibuixa cap corba.</div>';
+  const W = 700, H = 320, x0 = 52, x1 = W - 16, y0 = 14, y1 = H - 34;
+  const lE = [Math.log10(Math.min.apply(null, E)), Math.log10(Math.max.apply(null, E))];
+  const flat = amb.flatMap(x => x.eps).filter(v => typeof v === 'number' && isFinite(v) && v > 0);
+  if(!flat.length) return '<div class="hint">Totes les ε són zero o no numèriques: no hi ha corba.</div>';
+  const lY = [Math.log10(Math.min.apply(null, flat)), Math.log10(Math.max.apply(null, flat))];
+  const px = e => x0 + (Math.log10(e) - lE[0]) / ((lE[1] - lE[0]) || 1) * (x1 - x0);
+  const py = v => y1 - (Math.log10(Math.max(v, 1e-300)) - lY[0]) / ((lY[1] - lY[0]) || 1) * (y1 - y0);
+  let h = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px" role="img" ` +
+    `aria-label="eficiència per tub i energia">`;
+  for(let e = Math.ceil(lE[0]); e <= Math.floor(lE[1]); e++)
+    h += `<line x1="${px(Math.pow(10, e)).toFixed(1)}" y1="${y0}" x2="${px(Math.pow(10, e)).toFixed(1)}" ` +
+      `y2="${y1}" stroke="var(--line)" stroke-width="0.5"></line>` +
+      `<text x="${px(Math.pow(10, e)).toFixed(1)}" y="${y1 + 14}" font-size="9" text-anchor="middle" ` +
+      `fill="var(--muted)">${e3K(Math.pow(10, e))}</text>`;
+  amb.forEach((tb, j) => {
+    const col = E3_COL[j % E3_COL.length];
+    const d = tb.eps.map((v, i) => `${i ? 'L' : 'M'} ${px(E[i]).toFixed(1)} ${py(v).toFixed(1)}`).join(' ');
+    h += `<path d="${d}" fill="none" stroke="${col}" stroke-width="1.4"><title>${escD(tb.tipus || '?')} · ` +
+      `tub ${e3K(tb.i)}</title></path>`;
+  });
+  h += `<text x="${x0}" y="${y0 - 2}" font-size="10" fill="var(--muted)">ε(E) per tub (log-log) · ` +
+    `${amb.length} de ${tubs.length} tubs porten corba</text>` +
+    `<text x="${(x0 + x1) / 2}" y="${H - 4}" font-size="10" text-anchor="middle" fill="var(--muted)">E (MeV)</text>` +
+    '</svg>';
+  h += '<div class="hint">Cada línia és la ε d\'un tub. La UI **no** suma: l\'estimador `suma` el calcula ' +
+    'neidet i se\'n mostra el pes (`estimadors.suma.w`), no una corba inventada aquí.</div>';
+  return h;
+}
+function cfGeo(){
+  const g = cfVista('galeria'), out = [];
+  out.push('<div class="hint">La unió del banc amb la geometria d\'origen es fa per `index_R` **i** per hash, ' +
+    'i el hash es torna a comprovar dins del fitxer d\'origen: el número de fila pot canviar i, si el hash no ' +
+    'quadra, els tubs que hi hagin són d\'una altra geometria i no s\'adjunten.</div>');
+  if(!g) return out.join('') + cfError('galeria');
+  out.push(`<div class="hint">Esquema: <code>${escD(g.esquema)}</code> · ` +
+    (g.index ? `índex \`cfast_galeria_v1\` (${e3K(g.index.n_candidats)} candidats, ` +
+      `${escD((g.index.camps_no_proposats || []).join(', ') || 'cap camp nou')})` :
+      'l\'índex `cfast_galeria_v1` encara no hi és: es va de reserva als fitxers de `disseny/cfast/`') + '</div>');
+  out.push(cfDet(g.n, g.n_seleccionades));
+  if((g.fora || []).length)
+    out.push(`<div class="panel bad"><b>Files que no s'uneixen</b>${g.fora.map(f =>
+      `<div>index_R=${e3K(f.index_R)}: ${escD(f.motiu)} <span class="hint">cf3 <code>${escD(f.hash_cf3)}</code> ` +
+      `· pesos <code>${escD(f.hash_pesos)}</code></span></div>`).join('')}</div>`);
+  if(!(g.files || []).length)
+    out.push('<div class="hint">Cap fila amb la selecció actual. Triant cap R a la barra de dalt se\'n demanen ' +
+      'també les corbes.</div>');
+  for(const f of (g.files || [])){
+    const t = f.tubs || {}, tubs = t.tubs || [];
+    out.push(`<details class="fold"${(g.files || []).indexOf(f) === 0 ? ' open' : ''}>` +
+      `<summary>R ${e3K(f.index_R)} · ${escD(f.campanya || '?')} · ${escD(f.etapa || '?')} · ` +
+      `${e3K(f.n_tubs)} tubs · <code>${escD(String(f.hash).slice(0, 12))}</code></summary>` +
+      `<div class="hint">nom <code>${escD(f.nom || '?')}</code> · <code>${escD(f.cami || '?')}</code> · ` +
+      `llindar ${e3K(f.llindar_keV)} keV · tipus ${escD((f.tipus_tubs || []).join(', ') || 'sense dades')} · ` +
+      `origen <code>${escD(t.fitxer_origen || '?')}</code>` +
+      (t.origen ? ` · motor <code>${escD(t.origen.motor || '?')}</code> · ronda ${escD(t.origen.ronda || '?')}` : '') +
+      '</div><div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start">' +
+      `<div>${cfPla(t)}</div><div style="flex:1;min-width:320px">${t.disponible ? cfEpsE(t) :
+        '<div class="panel warn">Aquesta fila no té geometria d\'origen: la vista diu per què, no n\'inventa cap.</div>'}` +
+      '</div></div>');
+    if(t.disponible)
+      out.push('<h4>Pesos de l\'estimador <span class="hint">(els escriu neidet; aquí no es recalcula cap suma)</span></h4>' +
+        cfTaula(['estimador', 'pesos (16 tubs)'], Object.keys(t.estimadors || {}).map(k =>
+          ({estimador: k, w: (t.estimadors[k] || {}).w})),
+        r => `<tr><td>${escD(r.estimador)}</td><td class="pre">${escD(JSON.stringify(r.w))}</td></tr>`) +
+        `<div class="hint">Les tres llistes de pesos porten 16 valors i **cap clau** que les lligui al tub: per ` +
+        `això es mostren tal quals, sense unir-les a <code>id_tubs</code> (unir-les seria suposar l'ordre).</div>`);
+    out.push(cfTaula(['i', 'x', 'y', 'z', 'tipus', 'sentit', 'forat', 'he3_atm', 'eps[0]', 'sig[0]'], tubs,
+      r => `<tr>${['i', 'x', 'y', 'z', 'tipus', 'sentit', 'forat', 'he3_atm'].map(c =>
+        `<td>${e3K(r[c])}</td>`).join('')}<td>${r.eps ? e3K(r.eps[0]) : E3_ND}</td>` +
+        `<td>${r.sig ? e3K(r.sig[0]) : E3_ND}</td></tr>`));
+    out.push('<div class="hint">El diàmetre del tub i el volum no són al banc: no s\'inventen. Qui els escriuria ' +
+      'és neidet, al catàleg de tubs.</div>');
+  }
+  out.push(cfPanes(g.falten), cfMeta(g.meta));
+  return out.join('');
+}
+// ── pas «Comptatge» ───────────────────────────────────────────────────────────────────────────────────
+// Les 37 formes admissibles de B1 per família **i la reserva apart**: la reserva (`Z_Be_dades`) no es barreja
+// amb les formes condicions, es mostra en un bloc seu amb els seus pesos (0) tal quals els escriu neidet.
+function cfComptatge(){
+  const c = cfVista('comptatge'), s = cfVista('suma_ponderacio'), out = [];
+  out.push('<div class="hint">El comptatge és la mesura del banc: C/R, biaix i ε\\* per a cada (R, forma). ' +
+    'Els pesos els escriu neidet (`esp3_cfast_b1.py`); aquí només es llegeixen i es compara com varien C/R, ' +
+    'el biaix i ε\\* entre la suma directa (M0) i la ponderada (M1).</div>');
+  if(c) out.push(`<div class="hint">Comptatge ${escD(c.versio || '?')} · estat <b>${escD(c.estat || '?')}</b> · ` +
+    `L3 <b>${escD(c.l3 || '?')}</b> · ${e3K(c.n_formes)} formes · preregistre ` +
+    `<code>${escD(c.preregistre || '?')}</code> · mesclables: ${escD(c.mescles || '?')}</div>`);
+  const fam = ((c || {}).per_familia) || {};
+  const claus = ['forma', 'familia', 'estat', 'pes_familia_intern', 'pes_global'];
+  const admissibles = Object.keys(fam).filter(k => k !== 'reserva');
+  out.push('<h3>Les formes admissibles de B1, per família</h3>');
+  for(const k of admissibles)
+    out.push(`<h4>família ${escD(k)} <span class="hint">(${fam[k].length} formes)</span></h4>` +
+      cfTaula(claus, fam[k]));
+  const res = (c || {}).reserva || [];
+  out.push(`<h4>Reserva <span class="hint">(apart de les formes admissibles: no es pondera amb elles)</span></h4>` +
+    cfTaula(claus, res) +
+    '<div class="hint">La reserva existeix per si cal reintroduir una forma; els seus pesos són 0 tal com ' +
+    'els escriu neidet, i aquí no se li dona cap pes nou.</div>');
+  // Cues i buits: els trams on la forma no tapa res. Es mostren tal quals, sense retallar-los.
+  out.push('<h3>Cues i buits per forma i R</h3>');
+  const cues = ((c || {}).cues_i_buits) || [];
+  out.push(`<div class="hint">${e3K(cues.length)} files de <code>L1b/sigint_l1b.csv</code>. La UI no n'amaga cap: ` +
+    `un buit és una dada, no soroll.</div>` +
+    cfDet(null, cues.length) + cfTaula(
+      ['forma', 'familia', 'M', 'a_extrems', 'a_tram_feble', 'b_tram_feble', 'massa_tram_feble'],
+      cues.slice(0, 400),
+      r => `<tr>${['forma', 'familia', 'M', 'a_extrems', 'a_tram_feble', 'b_tram_feble', 'massa_tram_feble']
+        .map(x => `<td>${e3K(r[x])}</td>`).join('')}</tr>`));
+  if(cues.length > 400)
+    out.push(`<div class="hint">Es mostren 400 de ${e3K(cues.length)} files (el CSS del navegador, no un tall de ` +
+      `dades). Filtra per R o per forma per veure'n la resta.</div>`);
+  // La variància d'interpolació i les alertes per tolerància són coses diferents: es mostren en columnes
+  // separades i es diu que **no** són la mateixa cosa.
+  out.push('<h3>Variància d\'interpolació i alertes</h3>');
+  const v = ((c || {}).variances) || [];
+  out.push('<div class="hint">`part_sigint_var` és la part de variància que aporta la interpolació de sigint; ' +
+    'les alertes (`domina_L1`, `feble_majoria`) són judicis de tolerància. Són camps diferents del CSV i aquí ' +
+    'es llegeixen separats: confondre\'ls seria inventar-se\'l.</div>' +
+    cfTaula(['id', 'familia', 'index_R', 'metode', 'part_sigint_var', 'part_feble_var', 'int_ge_mc',
+      'feble_majoria', 'domina_L1'], v.slice(0, 400),
+      r => `<tr>${['id', 'familia', 'index_R', 'metode', 'part_sigint_var', 'part_feble_var', 'int_ge_mc',
+        'feble_majoria', 'domina_L1'].map(x => `<td>${e3K(r[x])}</td>`).join('')}</tr>`));
+  out.push(cfPanes(c.falten));
+  if(!s) out.push(cfError('suma_ponderacio'));
+  else{
+    out.push('<h3>Suma vs ponderació <span class="hint">(<code>' + escD(s.rel) + '</code>)</span></h3>' +
+      `<div class="hint">${e3K(s.n)} files · ${e3K(s.n_hashes)} hashos · M0 és la suma directa (w=1) i M1 la ` +
+      `ponderada; la columna no es deriva, es llegeix.</div>` + cfDet(s.n, s.n_seleccionades) +
+      cfTaula(s.columnes, (s.files || []).slice(0, 400),
+        r => `<tr>${s.columnes.map(x => `<td>${e3K(r[x])}</td>`).join('')}</tr>`) +
+      ((s.files || []).length > 400 ? `<div class="hint">400 de ${e3K(s.n)} files pintades.</div>` : ''));
+  }
+  if(c) out.push(cfMeta(c.meta));
+  return out.join('');
+}
+// ── pas «Validació» ───────────────────────────────────────────────────────────────────────────────────
+function cfValidacio(){
+  const rp = (CF_TOT.vistes || {}).repliques || null, p = cfVista('pareto'), t = cfVista('transferencia'),
+    l = cfVista('l2b'), out = [];
+  out.push('<div class="hint">La validació és una altra cosa que l\'ajust: aquí les dues columnes es miren per ' +
+    'separat, mai barrejades. On neidet només dona una xifra d\'ajust, aquí hi ha el seu valor de validació al ' +
+    'costat i, si no en té, es diu que no en té.</div>');
+  // 4. Procedència i rèpliques (R17/R21 i la resta de parelles de hash compartit).
+  if(rp){
+    out.push(`<h3>Procedència i rèpliques <span class="hint">(${escD(rp.schema)})</span></h3>` +
+      `<div class="hint">${e3K(rp.n_parells)} parells de rèplica; les fonts de Montecarlo es llegeixen de ` +
+      `<code>M1R/replica.json</code>, no es recalculen.</div>`);
+    const cl = ['hash', 'i', 'j', 'max_delta', 'seed_comuna', 'independent_acreditada'];
+    out.push('<h4>Parelles</h4>' + cfTaula(cl, rp.parells || [],
+      r => `<tr>${cl.map(x => `<td>${x === 'hash' ? escD(r[x]) : e3K(r[x])}</td>`).join('')}</tr>`));
+    out.push(`<h4>Diferències no nul·les</h4><div class="hint">${e3K((rp.delta_no_nul || []).length)} parells amb ` +
+      `<code>max_delta</code> ≠ 0. Cap d'ells està <b>acreditat com a independent</b> (` +
+      `${e3K((rp.acreditades || []).length)} acreditades): un delta petit amb llavor comuna no prova res.` +
+      '</div>' + cfTaula(cl, rp.delta_no_nul || [],
+        r => `<tr>${cl.map(x => `<td>${x === 'hash' ? escD(r[x]) : e3K(r[x])}</td>`).join('')}</tr>`));
+    const f = rp.fonts || {};
+    out.push('<h4>Les fonts de MC</h4>' + cfTaula(['font', 'motor', 'n', 'parts', 'commit', 'reutilitzat', 'seed_hash_E'],
+      Object.keys(f).map(k => Object.assign({font: k}, f[k])),
+      r => `<tr><td>${escD(r.font)}</td>${['motor', 'n', 'parts', 'commit', 'reutilitzat', 'seed_hash_E']
+        .map(x => `<td>${e3K(r[x])}</td>`).join('')}</tr>`));
+    out.push('<h4>Provenance dels fitxers</h4>' + cfTaula(['fitxer', 'hi ha', 'citables'],
+      rp.provenencia || [],
+      r => `<tr><td><code>${escD(r.rel)}</code></td><td>${e3Bool(r.hi_ha)}</td>` +
+        `<td>${r.citables && r.citables[0] ? 'sí' : escD(((r.citables || [])[1] || ['no'])[0])}</td></tr>`));
+    out.push('<div class="hint">Parell de referència per comprovar-ho a mà: <b>R 17 / R 21</b> (hash ' +
+      '<code>b3787000be41</code>, mateixa geometria, dues execucions). La parella es tria aquí, es busca a la ' +
+      'taula de <b>Banc</b> i es compara el <code>max_delta</code> d\'aquesta taula.</div>');
+  }
+  if(!p) out.push(cfError('pareto'));
+  else{
+    out.push(`<h3>Pareto d'M1R <span class="hint">(${escD(p.schema)})</span></h3>` +
+      `<div class="hint">${e3K(p.n)} detectors · variants: ${escD((p.variants || []).join(', '))} · ` +
+      `fonts: ${escD((p.fonts || []).join(', '))}. L'ajust i la validació són objectes separats del JSON ` +
+      `(<code>ajust</code>, <code>validacio</code>) i es pinten en columnes separades.</div>` +
+      cfDet(p.n, p.n_seleccionades));
+    const det = p.detectors || [];
+    for(const d of det){
+      out.push(`<details class="fold"${det.indexOf(d) === 0 ? ' open' : ''}><summary>R ${e3K(d.index_R)} · ` +
+        `${escD(d.campanya)} · ${escD(d.nom || '?')} · <code>${escD(d.hash)}</code></summary>` +
+        cfTaula(['variant', 'f', 'B ajust', 'B validació', 'ε abs. ajust', 'ε abs. validació', 'ε rel. validació'],
+          (d.punts || []).map(x => ({variant: x.variant, f: x.f,
+            Ba: (x.ajust || {}).B, Bv: (x.validacio || {}).B,
+            aa: ((x.ajust || {}).absoluta || []).join(' / '),
+            av: ((x.validacio || {}).absoluta || []).join(' / '),
+            rv: ((x.validacio || {}).relativa || []).join(' / ')})),
+          r => `<tr><td>${escD(r.variant)}</td><td>${e3K(r.f)}</td><td>${e3K(r.Ba)}</td><td>${e3K(r.Bv)}</td>` +
+            `<td>${escD(r.aa)}</td><td>${escD(r.av)}</td><td>${escD(r.rv)}</td></tr>`) +
+        '<div class="hint">Els pesos `w` de cada punt són els de l\'ajust; el de validació el dona neidet a ' +
+        '`M1d.validacio.per_familia`. Es mostren tots dos, sense transformar.</div></details>');
+    }
+    out.push(`<h4>Detectors inviables <span class="hint">(${e3K((p.inviables || []).length)})</span></h4>` +
+      cfTaula(['index_R', 'hash', 'nodes inviables'], p.inviables || [],
+        r => `<tr><td>${e3K(r.index_R)}</td><td><code>${escD(r.hash)}</code></td>` +
+          `<td>${escD((r.inviables || []).join(', '))}</td></tr>`));
+    out.push(cfMeta(p.meta));
+  }
+  if(!t) out.push(cfError('transferencia'));
+  else{
+    // Els retirats de família i els dels interpoladors no són el mateix fet: `familia_B` i `familia_eta` es
+    // miren per separat, i els creuaments es llegeixen tal quals els escriu neidet.
+    out.push(`<h3>Transferència <span class="hint">(${escD(t.rel)})</span></h3>` +
+      `<div class="hint">${e3K(t.n)} files · per model: ${escD(Object.keys(t.per_model || {})
+        .map(k => `${k}=${e3K(t.per_model[k])}`).join(', '))}.</div>` + cfDet(t.n, t.n_seleccionades));
+    out.push("<h4>Retirades: família de B vs família d'η</h4>" +
+      `<div class="hint"><code>familia_B</code> (quina família es retira del biaix) i <code>familia_eta</code> ` +
+      `(quina del rendiment) són columnes diferents del CSV i llistes diferents: aquí no se'n fa una unió.` +
+      `</div>` +
+      cfTaula(['familia_B', 'familia_eta'], [{familia_B: (t.familia_B || []).join(', '),
+        familia_eta: (t.familia_eta || []).join(', ')}]));
+    out.push('<h4>Creuaments família(R) × família(forma)</h4>' + cfTaula(['parella', 'files'],
+      Object.keys(t.creuaments_familia || {}).map(k => ({parella: k, n: t.creuaments_familia[k]})),
+      r => `<tr><td>${escD(r.parella)}</td><td>${e3K(r.n)}</td></tr>`));
+    const punts = (((t.resum || {}).doc) || {}).punts || [];
+    out.push('<h4>Resum del transfer</h4>' + cfTaula(['f', 'B_med', 'eta_med', 'eta_min', 'baixa_mescla',
+      'sota_f_formes', 'sota_f_mescles'], punts) + cfMeta(t.meta));
+  }
+  if(!l) out.push(cfError('l2b'));
+  else{
+    // El 0/134 de L1 es diu literalment: la correcció [L1b] retira una fila que no valida res.
+    out.push(`<h3>L2b · el buit 0,1–0,5 MeV i el diagnòstic <span class="hint">(${escD(l.schema)})</span></h3>` +
+      cfCitacions(l, 'retira_0_134', 'tautologic', 'no_informa', 'buit', 'tram_feble'));
+    out.push('<h4>La casella D entre 0,1 i 0,5 MeV</h4>' +
+      '<div class="hint">Es llegeix de la llista `D` de `L2b/resum.json`, no es dedueix de les energies: el ' +
+      'buit és una casella de la taula, i si la taula no en porta cap, no se\'n dibuixa.</div>' +
+      cfTaula(['E_i (MeV)', 'E_j (MeV)', 'D (min / max)'], l.buits || [],
+        r => `<tr><td>${e3K(r.E_i)}</td><td>${e3K(r.E_j)}</td><td>${escD((r.D || []).join(' / '))}</td></tr>`));
+    const tot = l.total || {};
+    out.push('<h4>Total del banc</h4>' + cfTaula(
+      ['n', 'int_ge_mc', 'alerta_L1b', 'alerta_D', 'alerta_D4', 'altes', 'baixes'], [tot]));
+    out.push('<h4>Per família i mètode</h4>' + cfTaula(
+      ['familia', 'metode', 'n', 'int_ge_mc', 'alerta_L1b', 'alerta_D', 'alerta_D4', 'altes', 'baixes'],
+      Object.keys(l.families || {}).flatMap(k => Object.keys(l.families[k] || {})
+        .map(m => Object.assign({familia: k, metode: m}, l.families[k][m])))));
+    const em = l.etiquetes_metode || {};
+    out.push(`<div class="panel"><b>Les dues etiquetes del mètode</b><div class="hint">${escD(em.nota || '')} ` +
+      `El CSV diu ${escD((em.al_csv || []).join(', '))}; el document diu ` +
+      `<b>${escD(em.al_document || '?')}</b>. La vista mostra les dues i no tria cap.</div></div>`);
+    out.push(`<h4>Diagnòstic per espectre</h4>` +
+      `<div class="hint">${e3K(l.n_diagnostic)} de ${e3K(l.n_diagnostic_total)} files ` +
+      `(amb la selecció aplicada).</div>` +
+      cfTaula(['id', 'familia', 'index_R', 'metode', 'part_original', 'part_revisada', 'mc_CR', 'int_CR',
+        'CR_lineal', 'CR_pchip', 'CR_E', 'alerta_L1b', 'alerta_D', 'alerta_D4'],
+      (l.diagnostic || []).slice(0, 400),
+      r => `<tr>${['id', 'familia', 'index_R', 'metode', 'part_original', 'part_revisada', 'mc_CR', 'int_CR',
+        'CR_lineal', 'CR_pchip', 'CR_E', 'alerta_L1b', 'alerta_D', 'alerta_D4']
+        .map(x => `<td>${e3K(r[x])}</td>`).join('')}</tr>`));
+    out.push('<div class="hint">R 71 i R 133 per a `Z_Li_Am2O3` són les dues R de referència d\'aquesta vista: ' +
+      'es comparen per columna, no es promedien.</div>');
+    out.push(cfPanes(l.falten), cfMeta(l.meta));
+  }
+  return out.join('');
+}
+// ── pas «Energia mitjana» (M2/M3) ─────────────────────────────────────────────────────────────────────
+function cfEnergia(){
+  const e = cfVista('energia'), s = cfVista('soroll'), out = [];
+  // Les ordres del propi document viatgen literals: el coeficient **no** és una σ d'una exposició i els
+  // extrems (fins a 315 MeV) **no** es retallen.
+  out.push('<div class="hint">Energia mitjana del plec: M2, M3 de dos grups, M3 per tub i M3 amb soroll ' +
+    'limitat. Les xifres surten de `pre_b2/energia.csv` i `pre_b2/soroll/soroll.csv`; aquí no es torna a ' +
+    'calcular cap vèrtex ni cap coeficient.</div>');
+  if(e){
+    out.push(`<h3>M2 i M3 <span class="hint">(${escD(e.rel)})</span></h3>` +
+      `<div class="hint">${e3K(e.n)} files · per mètode: ${escD(Object.keys(e.per_metode || {})
+        .map(k => `${k}=${e3K(e.per_metode[k])}`).join(', '))} · famílies: ${escD((e.familia || []).join(', '))}. ` +
+      `Els valors extrems es mostren tots: el document diu fins a on arriben i no se\'n retalla cap.</div>` +
+      cfCitacions(e, 'extrems', 'li_pendent', 'agregacio') + cfDet(e.n, e.n_seleccionades) +
+      cfTaula(e.columnes, (e.files || []).slice(0, 400),
+        r => `<tr>${e.columnes.map(x => `<td>${e3K(r[x])}</td>`).join('')}</tr>`) +
+      ((e.files || []).length > 400 ? `<div class="hint">400 de ${e3K(e.n)} files pintades.</div>` : '') +
+      '<h4>La mateixa forma a dues R</h4>' +
+      '<div class="hint">Les files on `forma_i` ≠ `forma_j` són comparacions de la mateixa geometria entre ' +
+      'dues formes; `fraccio_j` és la fracció que neidet hi dona.</div>' +
+      cfTaula(['index_R', 'familia', 'metode', 'forma_i', 'forma_j', 'fraccio_j', 'maxim', 'vertex',
+        'coef_sigma', 'd_min', 'control_S'], (e.forma_mateix || []).slice(0, 200),
+        r => `<tr>${['index_R', 'familia', 'metode', 'forma_i', 'forma_j', 'fraccio_j', 'maxim', 'vertex',
+          'coef_sigma', 'd_min', 'control_S'].map(x => `<td>${e3K(r[x])}</td>`).join('')}</tr>`) +
+      cfMeta(e.meta));
+  } else out.push(cfError('energia'));
+  if(s){
+    out.push(`<h3>M3 amb soroll limitat <span class="hint">(${escD(s.rel)})</span></h3>` +
+      `<div class="hint">${e3K(s.n)} files · mètode: ${escD((s.per_metode || []).join(', '))} · ` +
+      `${e3K(s.limit_ajust_buits)} files sense <code>limit_ajust</code>. La línia d'ajust es mostra en una ` +
+      `columna seva, separada del coeficient observat: el coeficient <b>no</b> és una σ d'una exposició concreta.` +
+      `</div>` + cfCitacions(s, 'coef', 'limit', 'judici') +
+      cfDet(s.n, s.n_seleccionades) +
+      cfTaula(s.columnes, (s.files || []).slice(0, 400),
+        r => `<tr>${s.columnes.map(x => `<td>${e3K(r[x])}</td>`).join('')}</tr>`) +
+      ((s.files || []).length > 400 ? `<div class="hint">400 de ${e3K(s.n)} files pintades.</div>` : '') +
+      cfPanes(s.falten) + cfMeta(s.meta));
+  } else out.push(cfError('soroll'));
+  return out.join('');
+}
+// ── pas «Finestres» ───────────────────────────────────────────────────────────────────────────────────
+function cfFinestres(){
+  const g = (CF_TOT.vistes || {}).graella || null, p = (CF_TOT.vistes || {}).pendents || null, out = [];
+  out.push('<div class="hint">La graella de transport del banc: quins nodes hi ha per tram i on són els buits. ' +
+    'Els trams amb `n_interiors: 0` són els buits de la graella (entre ells hi ha el 0,1–0,5 MeV).</div>');
+  if(g){
+    out.push(`<h3>Graella <span class="hint">(${escD(g.schema)})</span></h3>` +
+      `<div class="hint">${e3K(g.n_nodes)} nodes · la font central en fa servir ${e3K((((g.font_central) || {})
+        .n_candidats_presents))} de ${e3K((((g.font_central) || {}).n_fitxers))} fitxers, ` +
+      `${((g.font_central || {}).totes_mateixa_graella) ? 'tots a la mateixa graella' : 'no tots a la mateixa graella'}. ` +
+      `Els exclosos es llisten, no s'amaguen.</div>`);
+    out.push('<h4>Trams</h4>' + cfTaula(['tram', 'de (MeV)', 'a (MeV)', 'n_interiors', 'interiors', 'a la vora'],
+      g.trams || [],
+      r => `<tr><td>${escD(r.tram)}</td><td>${e3K(r.de_MeV)}</td><td>${e3K(r.a_MeV)}</td>` +
+        `<td>${e3K(r.n_interiors)}</td><td>${escD((r.interiors || []).join(', '))}</td>` +
+        `<td>${escD((r.a_la_vora || []).join(', '))}</td></tr>`));
+    out.push('<h4>Buits de la graella</h4>' + cfTaula(
+      ['tram', 'de (MeV)', 'a (MeV)', 'n_interiors', 'a la vora'], g.buits || [],
+      r => `<tr><td>${escD(r.tram)}</td><td>${e3K(r.de_MeV)}</td><td>${e3K(r.a_MeV)}</td>` +
+        `<td>${e3K(r.n_interiors)}</td><td>${escD((r.a_la_vora || []).join(', '))}</td></tr>`));
+    out.push('<h4>Massa de B0 per tram</h4>' + cfTaula(
+      ['font', 'tram', 'massa', 'suma', 'suma original al CSV', 'font del plec'],
+      Object.keys(g.massa_b0_per_tram || {}).map(k => Object.assign({font: k}, g.massa_b0_per_tram[k])),
+      r => `<tr><td>${escD(r.font)}</td><td>${escD((r.tram || []).join(' | '))}</td>` +
+        `<td>${escD((r.massa || []).map(x => e3K(x)).join(' | '))}</td><td>${e3K(r.suma)}</td>` +
+        `<td>${e3K(r.suma_original_csv)}</td><td><code>${escD(r.font || '?')}</code></td></tr>`) +
+      '<div class="hint">La suma de la UI no es fa: es llegeixen `suma` i `suma_original_csv` tal quals els ' +
+      'escriu neidet, i la diferència entre les dues és una dada seva, no nostra.</div>');
+  }
+  if(p){
+    // B2 i els dos ganxos additius (cf4c: comptes aleatoris; cf4a: dues finestres) queden marcats com a
+    // pendents: la lectura s'encén quan neidet tanqui el lot, sense cap canvi aquí.
+    out.push('<h3>Pendents i ganxos de lectura</h3>');
+    out.push(cfTaula(['pendent', 'patró', 'què', 'fitxers', 'hi ha'], p.pendents || [],
+      r => `<tr><td><b>${escD(r.pendent)}</b></td><td><code>${escD(r.patró)}</code></td>` +
+        `<td>${escD(r.què)}</td><td>${escD((r.fitsxers || []).join(', ') || '—')}</td>` +
+        `<td>${e3Bool(r.hi_ha)}</td></tr>`));
+    out.push('<div class="hint">Quan neidet tanqui CF.4c i CF.4a, els fitxers hi seran i aquesta vista els ' +
+      'llegeix tal quals: no hi ha cap codi aquí que calgui tocar, només el patró de lectura.</div>');
+    const gv = p.galeria_v1 || {};
+    out.push(`<div class="panel"><b>L'índex <code>cfast_galeria_v1</code></b>: ${e3Bool(gv.hi_ha)} ` +
+      `(<code>${escD(gv.rel || '?')}</code>). Sense ell, la Galeria va de reserva als fitxers de ` +
+      `<code>disseny/cfast/</code> presents a main.</div></div>`);
+    const c92 = p.contracte_92 || {};
+    out.push('<h3>El contracte §9.2 (proposat a neidet)</h3>' + cfCitacions(c92, 'contracte', 'capes', 'talls', 'previst') +
+      `<div class="hint">Estat: ${escD(c92.estat || '?')}. El format encara no ha tancat a neidet; la llista de ` +
+      `camps és la proposta que SimUI retorna, no un acord.</div>`);
+    out.push('<h4>Camps per candidat</h4>' + cfTaula(['clau'], (c92.candidat || []).map(x => ({clau: x}))) +
+      '<h4>Camps del mapa I0</h4>' + cfTaula(['clau'], (c92.mapa || []).map(x => ({clau: x}))) +
+      '<h4>Capes</h4>' + cfTaula(['capa'], (c92.capes || []).map(x => ({capa: x}))) +
+      '<h4>Esquemes del banc</h4>' + cfTaula(['esquema'], (c92.esquemes_banc || []).map(x => ({esquema: x}))));
+    out.push('<h3>Camps que falten perquè neidet els exporti</h3>' +
+      '<div class="hint">La llista curta que demana l\'encàrrec. Cada fila diu on s\'ha buscat i per què no hi és: ' +
+      'cap d\'aquests camps s\'inventen aquí.</div>' +
+      cfTaula(['camp', 'on es busca', 'per què falta'], p.falts || [],
+        r => `<tr><td><code>${escD(r.camp)}</code></td><td>${escD(r.on_buscar)}</td>` +
+          `<td>${escD(r['per_què'])}</td></tr>`));
+    out.push('<h3>Divergències entre fonts</h3>' + cfTaula(['quin', 'una diu', 'l\'altra diu', 'estat'],
+      p.divergencies || [],
+      r => `<tr><td><b>${escD(r.quin)}</b></td><td>${escD(r.una)}</td><td>${escD(r.altra)}</td>` +
+        `<td>${escD(r.estat)}</td></tr>`));
+  }
+  return out.join('');
+}
+// ── pas «Talls I0» · reservat, **no implementat** ─────────────────────────────────────────────────────
+// La vista de talls espacials XY/XZ del mapa invers I0 no s'escriu ara: la pestanya hi és perquè l'esquelet
+// de navegació ja no canvia, i diu exactament què hi fa falta (les capes del mapa, amb el seu hash de motor).
+function cfI0(){
+  const p = (CF_TOT.vistes || {}).pendents || {}, c92 = p.contracte_92 || {}, out = [];
+  out.push('<div class="panel warn"><b>Vista reservada.</b> Els talls espacials XY/XZ del mapa invers I0 ' +
+    'no s\'implementen en aquesta entrega: no hi ha cap mapa I0 al banc avui. La pestanya es deixa preparada ' +
+    'perquè, quan neidet tanqui el format, la vista s\'hi afegeixi sense tocar la resta de la navegació.</div>');
+  out.push(cfCitacions(c92, 'talls', 'capes'));
+  out.push('<h4>Què demana el contracte §9.2 per al mapa</h4>' +
+    cfTaula(['clau'], (c92.mapa || []).map(x => ({clau: x}))) +
+    '<div class="hint">Sense `eixos`, `energies` i `hash del motor` no es pot dibuixar cap tall: dibuixar-ne ' +
+    'un ara seria inventar-se\'l. Quan el mapa arribi, les capes es pintaran una a una (eficiència, contrast, ' +
+    'complementarietat, incertesa) i **la normalització es llegeix del fitxer**, no es recalcula.</div>');
+  const idx = (((CF_V || {}).galeria || {}).index) || null;
+  out.push('<h4>Estat</h4><div class="hint">Índex `cfast_galeria_v1`: ' +
+    (idx ? `hi ha, ${e3K(idx.n_candidats)} candidats` : 'encara no hi és') + '. ' +
+    'Quan hi sigui, el tall es llegeix d\'aquí.</div>');
+  return out.join('');
+}
+// L'annex: els documents de neidet que fan de capa narrativa. Cada àncora es cita amb la seva frase literal i
+// el `fitxer:línia` que neidet resol; si una ja no es pot fer, es diu.
+function cfAnnex(){
+  const d = (CF_TOT.vistes || {}).docs || {}, an = d.ancores || [];
+  const resoltes = an.filter(x => x.linia !== null && x.linia !== undefined).length;
+  return `<details class="fold" style="margin-top:14px"><summary>Annex documental · ${resoltes}/${e3K(d.n)} àncores resoltes</summary>` +
+    `<div class="hint">Arrel: <code>${escD(d.arrel || '?')}</code>. Els documents de ` +
+    `<code>docs/site/espectrometria/</code> són la capa narrativa del banc; aquí es citen, no es resumeixen.</div>` +
+    cfTaula(['id', 'fitxer', 'línia', 'frase literal'], an,
+      r => `<tr><td><code>${escD(r.id)}</code></td><td><code>${escD(r.fitxer)}</code></td>` +
+        `<td>${r.linia === null || r.linia === undefined ? 'no es pot resoldre' : e3K(r.linia)}</td>` +
+        `<td>${escD(r.text)}</td></tr>`) + '</details>';
+}
+// ── pintat i selecció ─────────────────────────────────────────────────────────────────────────────────
+const CF_PINTA = {banc: cfBanc, geo: cfGeo, comptatge: cfComptatge, validacio: cfValidacio,
+  energia: cfEnergia, finestres: cfFinestres, i0: cfI0};
+function cfPinta(){
+  const d = Q('#e-cfast');
+  if(!d) return;
+  if(CF_ERR){ d.innerHTML = `<div class="panel bad pre">${escD(CF_ERR)}</div>`; return; }
+  d.innerHTML = cfNav() + (CF_PINTA[CF_PAS] || (() => ''))() + cfAnnex();
+  QA('#e-cfast .tabs [data-cf]').forEach(b => b.onclick = () => cfCanviaPas(b.dataset.cf));
+  const c = Q('#e-cf-comte');
+  if(c) c.textContent = `només lectura de NEUDET_ROOT/disseny/cfast/ · pas «${
+    (CF_PASSOS.find(x => x[0] === CF_PAS) || ['', '?'])[1]}»`;
+}
+async function cfCanviaPas(k){
+  CF_PAS = k;
+  cfPinta();
+  await cfCarregaVista();
+  cfPinta();
+}
+// Els tres selectius de la barra de selecció es pinten quan el banc és carregat. La selecció **es manté en
+// canviar de pas**: és la mateixa R que mira la geometria, el comptatge i la validació.
+function cfOmpleSel(){
+  const c = cfVista('comptadors');
+  const r = Q('#e-cf-r');
+  if(r && c){
+    const tenia = cfTria();
+    r.innerHTML = (c.R || []).map(x =>
+      `<option value="${escD(x.index_R)}"${tenia.includes(String(x.index_R)) ? ' selected' : ''}>` +
+      `R ${escD(x.index_R)} · ${escD(x.campanya)} · ${escD(String(x.hash).slice(0, 8))}</option>`).join('');
+    r.onchange = () => {
+      CF_SEL.R = Array.from(r.selectedOptions).map(o => o.value);
+      cfNeteja();
+    };
+  }
+  const f = Q('#e-cf-forma');
+  if(f){
+    const fam = ((cfVista('comptatge') || {}).per_familia) || {};
+    const opcions = Object.keys(fam).flatMap(k => (fam[k] || []).map(x => x.forma));
+    f.innerHTML = '<option value="">(totes)</option>' +
+      opcions.map(x => `<option value="${escD(x)}"${CF_SEL.forma === x ? ' selected' : ''}>${escD(x)}</option>`).join('');
+    f.onchange = () => { CF_SEL.forma = f.value || null; cfNeteja(); };
+  }
+  const e = Q('#e-cf-esp');
+  if(e){
+    const esp = (CF_CAT || {}).espectres || [];
+    e.innerHTML = '<option value="">(tots)</option>' +
+      esp.map(x => `<option value="${escD(x)}"${CF_SEL.espectre === x ? ' selected' : ''}>${escD(x)}</option>`).join('');
+    e.onchange = () => { CF_SEL.espectre = e.value || null; cfNeteja(); };
+  }
+}
+// Canviar la selecció invalida les vistes que en depenen: es tornen a demanar, es refresca el pintat.
+function cfNeteja(){
+  CF_V = {}; CF_VERR = {};
+  cfPinta();
+  cfCarregaVista().then(() => { cfOmpleSel(); cfPinta(); });
+}
+function cfBarra(vis){
+  for(const id of ['#e-cf-r-wrap', '#e-cf-forma-wrap', '#e-cf-esp-wrap']){
+    const n = Q(id);
+    if(n) n.hidden = !vis;
+  }
+}
+// Demanda, candidat i finestra no volen dir res per al banc: s'amaguen quan l'origen és C-FAST. L'origen es
+// queda visible, sinó no hi hauria manera de tornar enrere. En sortir-ne, el que pinta la campanya o l'exemple
+// ja reposa el candidat i la demanda; la finestra només la torna això.
+function cfCampanyaBarra(vis){
+  for(const id of ['#e-sel-cand-wrap', '#e-sel-demanda-wrap', '#e-sel-finestra-wrap']){
+    const n = Q(id);
+    if(n) n.hidden = !vis;
+  }
 }
 // ESP3-UI-END
 </script>

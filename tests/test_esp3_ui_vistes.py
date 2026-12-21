@@ -126,11 +126,14 @@ def _js(expr: str, r: dict, tmp_path: Path = Path("/tmp")):
           " const a = Math.abs(x); return (a < 1e-3 || a >= 1e4) ? x.toExponential(2) : String(Number(x.toPrecision(4))); };"
           "const kMd = t => '<pre>' + String(t) + '</pre>';"
           + INDEX[a:b].split("\n", 1)[1]
-          + "const R = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'));"
+          + "const R = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));"
           "console.log(JSON.stringify(" + expr + "));")
     fit = tmp_path / "esp3_v2.json"                                  # el payload és gran: va per fitxer, no per argv
     fit.write_text(json.dumps(r), encoding="utf-8")
-    p = subprocess.run(["node", "-e", js, str(fit)], capture_output=True, text=True)
+    # El programa també: el tros pur de la pàgina va creixent i un `node -e` acaba per no cabre a l'argv.
+    pgs = tmp_path / "esp3_v2.js"
+    pgs.write_text(js, encoding="utf-8")
+    p = subprocess.run(["node", str(pgs), str(fit)], capture_output=True, text=True)
     assert p.returncode == 0, p.stderr[-800:]
     return json.loads(p.stdout)
 

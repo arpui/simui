@@ -115,7 +115,12 @@ v.candidats.forEach((c,i)=>c.punts.forEach((p,j)=>{
     !s.includes(p.estat==='ok'?'Pesos calibrats':p.motiu)) throw Error('render incorrecte');
 }));
 """
-    subprocess.run(['node', '-e', js], input=json.dumps(exemple), text=True, check=True)
+    # El programa va a un fitxer temporal: el tros pur de la pàgina és massa gran per a l'argv d'un `node -e`.
+    import tempfile
+    with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False, encoding='utf-8') as f:
+        f.write(js)
+        pgs = f.name
+    subprocess.run(['node', pgs], input=json.dumps(exemple), text=True, check=True)
 
 
 def test_estudis(exemple):

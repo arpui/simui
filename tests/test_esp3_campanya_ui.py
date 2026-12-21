@@ -119,12 +119,15 @@ def _js(expr: str, r: dict, tmp_path: Path):
           "const kMd = t => '<pre>' + String(t) + '</pre>';"
           "const CSS = {escape: s => String(s)};"          # la resta (E3_ND, e3Taula, e3K…) les declara el propi bloc
           + INDEX[a:b].split("\n", 1)[1]
-          + "const R = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'));"
+          + "const R = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));"
           "E3_CREF = R;"
           "console.log(JSON.stringify(" + expr + "));")
     fit = tmp_path / "campanya.json"
     fit.write_text(json.dumps(r), encoding="utf-8")
-    p = subprocess.run(["node", "-e", js, str(fit)], capture_output=True, text=True)
+    # El programa també: el tros pur de la pàgina (ara amb el banc C-FAST dins) no cab a l'argv d'un `node -e`.
+    pgs = tmp_path / "campanya.js"
+    pgs.write_text(js, encoding="utf-8")
+    p = subprocess.run(["node", str(pgs), str(fit)], capture_output=True, text=True)
     assert p.returncode == 0, p.stderr[-1200:]
     return json.loads(p.stdout)
 

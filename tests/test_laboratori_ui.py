@@ -111,11 +111,14 @@ def _js(expr: str, r: dict, tmp_path: Path = Path("/tmp")):
           "const kMd = t => '<pre>' + String(t) + '</pre>';"
           "const QA = () => [];"
           + INDEX[a:b].split("\n", 1)[1]
-          + "const R = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'));"
+          + "const R = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));"
           "console.log(JSON.stringify(" + expr + "));")
     fit = tmp_path / "laboratori.json"
     fit.write_text(json.dumps(r), encoding="utf-8")
-    p = subprocess.run(["node", "-e", js, str(fit)], capture_output=True, text=True)
+    # El programa també: el tros pur de la pàgina (ara amb el banc C-FAST dins) no cab a l'argv d'un `node -e`.
+    pgs = tmp_path / "laboratori.js"
+    pgs.write_text(js, encoding="utf-8")
+    p = subprocess.run(["node", str(pgs), str(fit)], capture_output=True, text=True)
     assert p.returncode == 0, p.stderr[-800:]
     return json.loads(p.stdout)
 

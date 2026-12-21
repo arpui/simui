@@ -268,20 +268,30 @@ def _hash_de(r: Dict[str, Any]) -> str:
 
 
 def _triar(files: List[Dict[str, Any]], index_R: Optional[Any] = None,
-           hash_: Optional[Any] = None, forma: Optional[Any] = None) -> List[Dict[str, Any]]:
+           hash_: Optional[Any] = None, forma: Optional[Any] = None,
+           falten: Optional[List[str]] = None, taula: str = "la taula") -> List[Dict[str, Any]]:
     """Filtra files de qualsevol taula del banc per la **selecció** de la UI: `index_R`, `hash` o `forma`.
     Sense cap filtre en surten totes: el filtre tria què es mostra, mai no n'hi afegeix ni n'hi treu.
+
+    Cada taula del banc porta un subconjunt diferent de columnes (`cr_per_forma.csv` només en té `forma`,
+    `L2/sigint.csv` només `index_R`, `energia.csv` ni `forma`…). Un filtre sobre una columna que la taula no
+    porta **no s'aplica** i ho escriu a `falten`: aplicar-lo de valent buidaria la taula en silenci, i una
+    taula buida per un filtre que no li correspon es llegeix com a «aquesta R no hi és».
     """
     out = files
-    if index_R is not None:
-        volts = {float(v) for v in _volts(index_R)}
-        out = [r for r in out if _num(r.get("index_R")) in volts]
-    if hash_ is not None:
-        volts = {str(h) for h in _volts(hash_)}
-        out = [r for r in out if _hash_de(r) in volts]
-    if forma is not None:
-        volts = {str(f) for f in _volts(forma)}
-        out = [r for r in out if str(r.get("forma")) in volts]
+    for clau, valor, clau_fila, volta in (("index_R", index_R, "index_R", _num),
+                                          ("hash", hash_, None, _hash_de),
+                                          ("forma", forma, "forma", lambda v: str(v))):
+        if valor is None:
+            continue
+        if clau != "hash" and not any(clau in r for r in out):
+            if falten is not None:
+                falten.append(f"{taula} no porta la columna `{clau}`: el filtre per `{clau}` no s'hi pot "
+                              f"aplicar i en surten totes les files (no s'han esborrat en silenci).")
+            continue
+        volts = {float(v) for v in _volts(valor)} if clau == "index_R" else {str(v) for v in _volts(valor)}
+        treu = _hash_de if clau_fila is None else (lambda r: volta(r.get(clau_fila)))
+        out = [r for r in out if treu(r) in volts]
     return out
 
 
@@ -437,6 +447,32 @@ def docs() -> Dict[str, Any]:
             "arrel": str(root)}
 
 
+def catalog() -> Dict[str, Any]:
+    """El catàleg lleuger que omple la selecció: les formes i les fonts de `pre_b2/pesos.json` i els `id`
+    d'espectre de `L2b/diagnostic.csv.gz`.
+
+    Són **dades**, no deduccions: si el dia d'avui neidet afegeix una forma o un espectre, surt sense tocar
+    res aquí. El CSV es recorre columna a columna (`id`) per no carregar 10.184 files per omplir dos
+    desplegables. Cap valor se'n inventa: si el fitxer no hi és, `falten` diu on era.
+    """
+    falten: List[str] = []
+    pes, e = _tenta(_peça, "pre_b2/pesos.json", ("schema", "formes_MeV", "fonts"), "pre_b2/pesos.json")
+    falten += [e] if e else []
+    doc = (pes or {}).get("doc", {})
+    formes = dict(doc.get("formes_MeV") or {})
+    ruta = _ruta("L2b/diagnostic.csv.gz")
+    ids: List[str] = []
+    if ruta.is_file():
+        with gzip.open(ruta, "rt", newline="") as f:
+            ids = sorted({r["id"] for r in csv.DictReader(f) if r.get("id")})
+    else:
+        falten.append(f"L2b/diagnostic.csv.gz no hi és ({ruta}): els `id` d'espectre no es poden llistar.")
+    return {"banc": CFAST_REL, "schema": doc.get("schema"), "formes": formes, "n_formes": len(formes),
+            "fonts": list(doc.get("fonts") or []), "E_MeV": list(doc.get("E_MeV") or []),
+            "n_detectors": len(doc.get("detectors") or []), "espectres": ids, "n_espectres": len(ids),
+            "meta": (pes or {}).get("meta"), "citables": (pes or {}).get("citables"), "falten": falten}
+
+
 def galeria(index_R: Optional[Any] = None, corbes: bool = False) -> Dict[str, Any]:
     """La taula de la Galeria: una fila per R amb geometria, tubs, pesos i resposta, unida per `index_R` i
     hash comprovat entre `L1/cf3_comptadors.json` i `pre_b2/pesos.json`.
@@ -555,13 +591,15 @@ def comptatge(index_R: Optional[Any] = None, forma: Optional[Any] = None) -> Dic
     if l1b:
         camps = ("forma", "familia", "M", "a_extrems", "a_tram_feble", "b_tram_feble",
                  "massa_tram_feble", "dom_t1", "dom_t2", "dom_t5", "dom_t10")
-        for r in _triar(l1b["files"], index_R=index_R, forma=forma):
+        for r in _triar(l1b["files"], index_R=index_R, forma=forma, falten=falten,
+                        taula=f"`{l1b['rel']}`"):
             cues.append({c: r.get(c) for c in camps if c in r})
     variances = []
     if sig:
         camps = ("id", "familia", "index_R", "metode", "part_sigint_var", "part_feble_var",
                  "int_ge_mc", "feble_majoria", "domina_L1")
-        for r in _triar(sig["files"], index_R=index_R, forma=forma):
+        for r in _triar(sig["files"], index_R=index_R, forma=forma, falten=falten,
+                        taula=f"`{sig['rel']}`"):
             variances.append({c: r.get(c) for c in camps if c in r})
     return {"versio": (pre or {}).get("doc", {}).get("versio"),
             "estat": (pre or {}).get("doc", {}).get("estat"),
@@ -583,14 +621,15 @@ def suma_ponderacio(index_R: Optional[Any] = None, forma: Optional[Any] = None) 
     amb el banc es fa per hash i el motiu, si no quadra, queda escrit. Per això el filtre de la selecció es
     fa per `forma` o per hash, i `index_R` només hi entra si la fila del banc ja porta la clau.
     """
+    falten: List[str] = []
     t = _files("L1b/banc/cr_per_forma.csv")
-    sel = _triar(t["files"], index_R=index_R, forma=forma)
+    sel = _triar(t["files"], index_R=index_R, forma=forma, falten=falten, taula=f"`{t['rel']}`")
     per_hash: Dict[str, List[Dict[str, Any]]] = {}
     for r in sel:
         per_hash.setdefault(_hash_de(r), []).append(r)
     resum = _peça("L1b/banc/resum.json", ("schema",), "el resum del banc L1b")
     return {**t, "files": sel, "n_seleccionades": len(sel), "n_hashes": len(per_hash),
-            "per_hash": per_hash, "banc_resum": resum, "columnes": t["columnes"]}
+            "per_hash": per_hash, "banc_resum": resum, "columnes": t["columnes"], "falten": falten}
 
 
 def pareto(index_R: Optional[Any] = None) -> Dict[str, Any]:
@@ -665,12 +704,14 @@ def repliques() -> Dict[str, Any]:
             "provenencia": provenencia, "meta": p["meta"], "citables": p["citables"]}
 
 
-def l2b(id_espectre: Optional[Any] = None, index_R: Optional[Any] = None) -> Dict[str, Any]:
+def l2b(index_R: Optional[Any] = None, id_espectre: Optional[Any] = None) -> Dict[str, Any]:
     """`L2b`: el buit 0,1–0,5 MeV i el diagnòstic per espectre.
 
     El buit és la casella `D` de `L2b/resum.json` entre 0,1 i 0,5 MeV: es llegeix de la llista, no es
     dedueix de les energies. El diagnòstic es filtra per `id` (espectre) i/o `index_R`, i **les dues
-    etiquetes del mètode viatjun**: el CSV diu `M1` i el document diu `M1a`; es mostren les dues.
+    etiquetes del mètode viatgen**: el CSV diu `M1` i el document diu `M1a`; es mostren les dues.
+
+    `index_R` va primer com a la resta de vistes del mòdul, perquè `tota()` les crida totes per posició.
     """
     falten: List[str] = []
     res, e = _tenta(_peça, "L2b/resum.json", ("schema", "E", "D", "total"), "el resum de L2b")
@@ -706,8 +747,9 @@ def energia(index_R: Optional[Any] = None) -> Dict[str, Any]:
     `coef_sigma` és un coeficient de soroll, **no una σ d'una exposició concreta**, i ho diu la vista amb el
     text del document, no amb un càlcul d'aquí.
     """
+    falten: List[str] = []
     t = _files("pre_b2/energia.csv")
-    sel = _triar(t["files"], index_R=index_R)
+    sel = _triar(t["files"], index_R=index_R, falten=falten)
     per_metode: Dict[str, int] = {}
     for r in t["files"]:
         per_metode[str(r.get("metode"))] = per_metode.get(str(r.get("metode")), 0) + 1
@@ -715,7 +757,9 @@ def energia(index_R: Optional[Any] = None) -> Dict[str, Any]:
             "familia": sorted({r.get("familia") for r in t["files"]}),
             "forma_mateix": [r for r in sel if r.get("forma_i") != r.get("forma_j")],
             # L'extrem de la taula no es retalla: l'àncora diu fins a on arriba segons neudet.
-            "citacions": {"extrems": "PRE_B2_EXTREMS"},
+            "citacions": {"extrems": "PRE_B2_EXTREMS", "li_pendent": "PRE_B2_LI_PENDENT",
+                          "agregacio": "PRE_B2_AGGREGACIO"},
+            "falten": falten,
             "meta": _peça("pre_b2/meta.json", ("schema",), "pre_b2")["meta"]}
 
 
@@ -726,11 +770,17 @@ def soroll(index_R: Optional[Any] = None) -> Dict[str, Any]:
     fitxer, i la vista ho mostra perquè no sembli que els 315 MeV s'hagin retallat sinó que aquesta taula
     no els contempla.
     """
+    falten: List[str] = []
     t = _files("pre_b2/soroll/soroll.csv")
-    sel = _triar(t["files"], index_R=index_R)
+    sel = _triar(t["files"], index_R=index_R, falten=falten)
     return {**t, "files": sel, "n_seleccionades": len(sel),
             "per_metode": sorted({r.get("metode") for r in t["files"]}),
             "limit_ajust_buits": sum(1 for r in t["files"] if r.get("limit_ajust") in ("", None)),
+            # El document diu literalment com ensenyar-ho: el coeficient **no** és una σ d'una exposició i
+            # `limit_ajust` va separat del coeficient observat. La vista cita, no ho parafraseja.
+            "citacions": {"coef": "PRE_B2_COEF", "limit": "PRE_B2_LIMIT_SEPARAT",
+                          "judici": "PRE_B2_JUDICI"},
+            "falten": falten,
             "meta": _peça("pre_b2/soroll/meta.json", ("schema",), "el soroll de pre_b2")["meta"]}
 
 
@@ -766,7 +816,8 @@ def _tenta(func, *args):
 
 
 #: Les vistes lleugeres, que entren enters al resum, i les grans, que només hi entren comptades.
-VISTES_LEVES = (("docs", docs), ("graella", graella), ("pendents", pendents), ("repliques", repliques))
+VISTES_LEVES = (("docs", docs), ("graella", graella), ("pendents", pendents), ("repliques", repliques),
+                ("catalog", catalog))
 VISTES_GREUS = (("comptadors", comptadors), ("galeria", galeria), ("comptatge", comptatge),
                 ("suma_ponderacio", suma_ponderacio), ("pareto", pareto), ("transferencia", transferencia),
                 ("l2b", l2b), ("energia", energia), ("soroll", soroll))
@@ -792,9 +843,11 @@ def tota(index_R: Optional[Any] = None) -> Dict[str, Any]:
         v, e = _tenta(func, index_R)
         falten += [e] if e else []
         falten += list((v or {}).get("falten") or [])
-        resum[nom] = {"n": None if v is None else (v.get("n") or v.get("n_seleccionades")
-                                                   or v.get("n_R") or v.get("n_formes")
+        # `n` és el total del banc i `n_seleccionades` el que deixa passar la selecció: les dues xifres no
+        # són intercanviables (la Galeria en lliura 134 i només 2 en mostren) i confondre-les mentiria.
+        resum[nom] = {"n": None if v is None else (v.get("n") or v.get("n_R") or v.get("n_formes")
                                                    or v.get("n_diagnostic")),
+                      "n_seleccionades": None if v is None else v.get("n_seleccionades"),
                       "claus": sorted(v)[:40] if isinstance(v, dict) else [],
                       "falten": sorted(set((v or {}).get("falten") or []))}
     return {"banc": CFAST_REL, "rel": CFAST_REL, "vistes": vistes, "resum": resum,
