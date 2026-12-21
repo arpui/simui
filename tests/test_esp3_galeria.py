@@ -257,6 +257,72 @@ def test_les_provenancies_es_moisten_tals_i_no_s_unifiqueixen(monkeypatch):
             assert "git" in m["meta"], m["meta"].keys()
 
 
+# ── Provenance bruta del banc (el que demana el coordinador: que es vegi) ─────────────────────────────────
+def _exportacio(neu: Path, tag: str, dirty: bool):
+    """Escriu una fitxa `R_*` mínima amb el seu `.meta.json`: `dirty` marca si l'arbre de neudet tenia
+    canvis sense commatar en generar-la (el cas de les 40 R de la campanya pilot)."""
+    d = neu / EC.CAMP_REL / "fauna" / "resultats" / f"R_G01_{tag}"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "R.json").write_text(json.dumps({
+        "schema": "resposta_tubs_v1", "id_R": f"R_G01_{tag}", "geometria_id": f"G01_{tag}@b1",
+        "noms_tubs": ["x-12.00_y-12.00", "x+12.00_y+12.00"], "n_tubs": 2, "nE": 3,
+        "normalitzacio": {"motor": "xarxa B1"}}), encoding="utf-8")
+    (d / "R.meta.json").write_text(json.dumps({
+        "schema": "meta_v1", "git": {"neudet": {"commit": "494d359263eb" * 4, "dirty": dirty,
+                                                "dirty_files": ["disseny/campanyes/fauna/campanya.yaml"]
+                                                if dirty else []}}}), encoding="utf-8")
+
+
+def test_la_provenanca_bruta_es_llegeix_del_meta_i_es_resumeix(tmp_path, monkeypatch):
+    """Cada exportació porta la seva provenance i el banc en fa un resum: la vista ho pot dir de cara
+    sense recórrer les exportacions una a una, i sense decidir res aquí."""
+    neu = _faux_banc(tmp_path)
+    _exportacio(neu, "r1", dirty=True)
+    _exportacio(neu, "r2", dirty=True)
+    monkeypatch.setenv("NEUDET_ROOT", str(neu))
+    b = EG.galeria("fauna")["banc"]
+    assert b["bruts"]["n_exportacions"] == 2 and b["bruts"]["n_brutes"] == 2
+    assert sorted(b["bruts"]["bruts"]) == ["R_G01_r1", "R_G01_r2"]
+    assert len(b["bruts"]["avis"]) == 1 and len(b["bruts"]["avis"][0]["dirs"]) == 2
+    assert "bruta" in b["bruts"]["avis"][0]["avis"]
+    assert b["bruts"]["repos"] == [{"repo": "neudet", "commit": "494d359263eb" * 4,
+                                    "fitxers": ["disseny/campanyes/fauna/campanya.yaml"]}]
+    for exps in b["per_geometria"].values():
+        for e in exps:
+            assert e["citables"] is False and e["avis"], e
+
+
+def test_una_exportacio_neta_no_es_com_bruta(tmp_path, monkeypatch):
+    """El resum no és sempre «tot és brut»: una exportació amb l'arbre net compte com a citable."""
+    neu = _faux_banc(tmp_path)
+    _exportacio(neu, "r1", dirty=True)
+    _exportacio(neu, "r2", dirty=False)
+    monkeypatch.setenv("NEUDET_ROOT", str(neu))
+    b = EG.galeria("fauna")["banc"]
+    assert b["bruts"]["n_brutes"] == 1 and b["bruts"]["bruts"] == ["R_G01_r1"]
+    per_dir = {e["dir"]: e for exps in b["per_geometria"].values() for e in exps}
+    assert per_dir["R_G01_r1"]["citables"] is False and per_dir["R_G01_r2"]["citables"] is True
+
+
+@real
+def test_totes_les_exportacions_reals_porten_la_provenanca_bruta(monkeypatch):
+    """Facte fixat: les R de la campanya pilot es van generar amb `campanya.yaml` sense commatar. La UI ho
+    mostra; qui ho descommata és neudet. El test no fixa cap nombre de directoris, sinó que **totes** van
+    brutes i totes pel mateix motiu."""
+    monkeypatch.setenv("NEUDET_ROOT", str(_NEU))
+    g = api_galeria("c_d3c")
+    b = g["banc"]["bruts"]
+    assert b["n_exportacions"] == b["n_brutes"] and b["n_exportacions"] > 0
+    assert sorted(b["bruts"]) == sorted(e["dir"] for exps in g["banc"]["per_geometria"].values() for e in exps)
+    assert len(b["repos"]) == 1, "un sol motiu compartit per totes les exportacions"
+    r = b["repos"][0]
+    assert r["repo"] == "neudet" and r["fitxers"], r
+    assert any("campanya.yaml" in f for f in r["fitxers"]), r
+    for exps in g["banc"]["per_geometria"].values():
+        for e in exps:
+            assert e["citables"] is False and e["bruts"], e["dir"]
+
+
 # ── Test bessó de la galeria ──────────────────────────────────────────────────────────────────────────────
 def _js_gal(expr: str, r: dict, tmp_path: Path):
     """Executa el tros pur de la pàgina amb `E3_GAL` posat a la payload de `/api/esp3/galeria`."""
@@ -354,6 +420,34 @@ def test_besso_les_corbes_porten_un_punt_per_tub_i_per_energia(tmp_path, monkeyp
     html = _js_gal("e3GalCorba(E3_GAL_MAT['" + dir_ + "'], {noms: e3GalGeo()[0].noms_tubs})", g2, tmp_path)
     assert html.count("<path") == 24, "una corba per tub"
     assert html.count("<title>") == 24
+
+
+@real
+@node
+def test_besso_el_panell_de_provenanca_bruta_es_veu(tmp_path, monkeypatch):
+    """El coordinador demana que es vegi: les R brutes no són citables. El panell surt amb el recompte real
+    del banc, el repo, el commit i el fitxer sense commatar — tot llegit del `.meta.json`, res inventat."""
+    monkeypatch.setenv("NEUDET_ROOT", str(_NEU))
+    g = api_galeria("c_d3c")
+    html = _js_gal("e3GalBruts()", g, tmp_path)
+    b = g["banc"]["bruts"]
+    assert "PROVENIÈNCIA BRUTA" in html and "no són citables" in html
+    assert f"{b['n_brutes']} de {b['n_exportacions']} exportacions" in html
+    r = b["repos"][0]
+    assert r["repo"] in html and r["commit"][:12] in html
+    for f in r["fitxers"]:
+        assert f in html, f
+    assert "l'Albert" in html                      # la decisió és seva, no la de la UI
+    # i no es diu quan no n'hi ha: sense brut, cap panell
+    net = {**g, "banc": {**g["banc"], "bruts": {"n_brutes": 0}}}
+    assert _js_gal("e3GalBruts()", net, tmp_path) == ""
+
+
+def test_el_panell_de_provenanca_es_pinta_abans_de_cap_xifra():
+    """Ha de quedar visible abans de la galeria i de les corbes, no amagat al peu."""
+    pinta = INDEX.index("function e3GaleriaPinta(){")
+    assert INDEX.index("out.push(e3GalBruts());", pinta) < INDEX.index('grid-template-columns:repeat(auto-fill', pinta)
+    assert "data-gal-bruts" in INDEX and "PROVENIÈNCIA BRUTA" in INDEX
 
 
 def test_la_connexio_de_la_galeria_esta_als_dos_costats():

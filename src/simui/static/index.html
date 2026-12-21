@@ -2031,6 +2031,27 @@ function e3GalVals(id){
   }
   return {vals, què: E3_GAL_TINT === 'rel' ? 'σ/R' : 'R (comptes/neutro font)'};
 }
+// Provenance bruta del banc: es diu de cara, abans de cap xifra. Ve del `.meta.json` de cada exportació
+// (qui ho escriu és neudet); aquí només es llegeix i es mostra, no es decideix res.
+function e3GalBruts(){
+  const b = ((E3_GAL || {}).banc || {}).bruts || {};
+  if(!b.n_brutes) return '';
+  const dirs = b.bruts || [];
+  const llista = dirs.length <= 6 ? dirs.join(', ')
+    : `${dirs.slice(0, 6).join(', ')}… (${dirs.length} en total)`;
+  const repos = (b.repos || []).map(r => {
+    const f = (r.fitxers || []).map(x => `<code>${escD(x)}</code>`).join(', ');
+    return `<div>repo <code>${escD(r.repo || '?')}</code> al commit ` +
+      `<code>${escD(String(r.commit || '?').slice(0, 12))}</code>` +
+      (f ? ` amb ${f} sense commatar` : ' amb canvis sense commatar (neudet no en llista cap)') + '</div>';
+  }).join('');
+  return `<div class="panel bad" data-gal-bruts><b>PROVENIÈNCIA BRUTA · ${b.n_brutes} de ` +
+    `${b.n_exportacions} exportacions no són citables</b>` +
+    (b.avis || []).map(a => `<div>${escD(a.avis)} <span class="hint">(${(a.dirs || []).length})</span></div>`).join('') +
+    repos + `<div>directoris: ${escD(llista)}</div>` +
+    `<div class="hint">Les xifres es mostren tal com són, però no es poden citar fins que ho decideixi ` +
+    `l'Albert: qui ho descommata és neudet, no la UI.</div></div>`;
+}
 function e3GaleriaPinta(){
   const comte = Q('#e-gal-comte'), div = Q('#e-galeria');
   if(E3_GAL_ERR){ comte.textContent = 'no llegible'; div.innerHTML = `<div class="panel bad pre">${escD(E3_GAL_ERR)}</div>`; return; }
@@ -2042,6 +2063,7 @@ function e3GaleriaPinta(){
     `<b>G_fiable = ${escD(G.G_fiable || E3_ND)}</b>. Els camps <code>proxy_*</code> són l'estratificació prèvia ` +
     `que escriu neudet, <b>no</b> una FOM de transport: no es pinten com a resultats. ` +
     `La UI no suma canals, no ordena candidats i no en deriva cap rànquing.</div>`);
+  out.push(e3GalBruts());
   // Controls: ordenació, representació dels tubs i energia.
   const tags = (((E3_GAL.banc || {}).realitzacions)) || [];
   out.push(`<div class="panel" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">` +

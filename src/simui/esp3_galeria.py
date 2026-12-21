@@ -13,6 +13,7 @@ origen) viatja amb elles perquè la corba es pugui citar.
 """
 from __future__ import annotations
 
+import json
 from typing import Any, Dict, List, Optional
 
 from simphy.mcgen import design as DES
@@ -87,11 +88,25 @@ def galeria(id_: str) -> Dict[str, Any]:
             "domini": dom, "banc": bn, "agregats": agregats, "falten": falten}
 
 
+def _bruts(meta: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Els repos amb canvis sense commatar al `.meta.json`, tal com els escriu neudet (repo, commit i
+    fitxers). La vista ho pinta perquè una exportació generada amb l'arbre brut no és citable, i aquí
+    només es llegeix el que hi ha: no es decideix res."""
+    out = []
+    for repo, g in ((meta or {}).get("git") or {}).items():
+        if isinstance(g, dict) and g.get("dirty"):
+            out.append({"repo": repo, "commit": g.get("commit"), "fitxers": list(g.get("dirty_files") or [])})
+    return out
+
+
 def banc(id_: str, geo_ids: List[str], res: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """Quina exportació `R_*` és de quina geometria del banc, segons el `geometria_id` que escriu la
     pròpia fitxa (`"<geometria>_<realització>@<via>"`). La unió la fa el backend perquè la UI no hagi de
     reconstruir el nom del directori: el que no quadra amb cap geometria del banc es llista a
-    `fora_del_banc` amb el motiu, i les realitzacions surten tal com els les ha posat neudet."""
+    `fora_del_banc` amb el motiu, i les realitzacions surten tal com els les ha posat neudet.
+
+    Cada exportació porta la seva provenance (`citables` i `avis`, amb la regla de `citable`) i els repos
+    bruts; `bruts` resumeix tot el banc perquè la vista ho pot dir d'una tacada sense recórrer les 40."""
     per_geo: Dict[str, List[Dict[str, Any]]] = {g: [] for g in geo_ids}
     fora: List[Dict[str, Any]] = []
     for it in (res or {}).get("respostes", []):
@@ -99,14 +114,30 @@ def banc(id_: str, geo_ids: List[str], res: Optional[Dict[str, Any]]) -> Dict[st
         base, _, via = gid.partition("@")
         geo, sep, tag = base.rpartition("_")
         if geo in per_geo:
+            cit, avis = citable(it.get("R") or {}, it.get("meta"))
             per_geo[geo].append({"dir": it["dir"], "geometria_id": gid or None, "via": via or None,
                                  "etiqueta": tag or (None if sep else base), "npz": it["npz"],
-                                 "comptes": it.get("comptes")})
+                                 "comptes": it.get("comptes"),
+                                 "citables": cit, "avis": avis, "bruts": _bruts(it.get("meta"))})
         else:
             fora.append({"dir": it["dir"], "geometria_id": gid or None,
                          "motiu": "el `geometria_id` de la fitxa no quadra amb cap geometria del banc"})
     tags = sorted({e["etiqueta"] for v in per_geo.values() for e in v if e["etiqueta"]})
-    return {"per_geometria": per_geo, "fora_del_banc": fora, "realitzacions": tags}
+    totes = [e for v in per_geo.values() for e in v]
+    brutes = [e for e in totes if not e["citables"]]
+    per_avi: Dict[str, List[str]] = {}
+    for e in brutes:
+        for a in e["avis"]:
+            per_avi.setdefault(a, []).append(e["dir"])
+    repos: Dict[str, Dict[str, Any]] = {}
+    for e in brutes:
+        for b in e["bruts"]:
+            repos.setdefault(json.dumps(b, sort_keys=True), b)
+    return {"per_geometria": per_geo, "fora_del_banc": fora, "realitzacions": tags,
+            "bruts": {"n_exportacions": len(totes), "n_brutes": len(brutes),
+                      "bruts": [e["dir"] for e in brutes],
+                      "avis": [{"avis": a, "dirs": d} for a, d in per_avi.items()],
+                      "repos": list(repos.values())}}
 
 
 def matriu(id_: str, dir_: str) -> Dict[str, Any]:
