@@ -45,13 +45,21 @@ CAMpanyes_REL = "disseny/campanyes/"
 #: `tipus` del banc (`lnd_252285`, `lnd_252399`, …) té les seves cotes. És una **consulta**, no un càlcul:
 #: s'hi llegeix el que hi ha i no se'n dedueix res. Vegeu `_catalog_tubs()`.
 CATALOG_REL = "mc/geant4/detector/config/tubs.json"
+#: Dues magnituds, no una divergència (coordinador, 21-12): `Rcan` és el **radi del tub**; el `r_ext` de
+#: `neudet.disseny.candidat.DIMS` és el **radi de col·locació** (tub + anell d'aire) de la geometria `_v0` antiga i
+#: congelada. Només els `lnd300_v0_*` el porten diferent de `Rcan`; per a cap altre tipus no ho ha de ser.
+NOTA_RADIS = ("`Rcan` és el radi del tub (catàleg `mc/geant4/detector/config/tubs.json`); el `r_ext` del dissenyador "
+              "(`src/neudet/disseny/candidat.py:34`) és el radi de col·locació, amb l'anell d'aire de 0,8 mm "
+              "(1,35 − 1,27) de la geometria `_v0` antiga i congelada, d'abans de la regla «cap volum implícit» del "
+              "23-10 (`src/neudet/disseny/candidat.py:38`, `:50-53`). Són dues magnituds i totes dues valen.")
+TUBS_V0_RADI_COLLOCACIO = ("lnd300_v0_4atm", "lnd300_v0_6atm", "lnd300_v0_8atm", "lnd300_v0_10atm")
 #: Les cotes del catàleg que la Galeria hi pot mostrar tal quals. El catàleg dona **radis** (`Rcan`, `Ractive`,
 #: `Rpassive`) i longituds, no diàmetres: aquí no es multiplica per 2, perquè això ja seria calcular.
 CATALOG_CLAUS = ("model", "alies", "material_paret", "he3_atm",
                  "Rcan", "RMother", "LMother", "Ractive", "Rpassive",
                  "Lactive", "Lpassive", "L_total_cm")
 #: l'índex que neudet escriu per a la UI quan tanqui el contracte (§9.2): encara no hi és, vegeu `pendents()`.
-GALERIA_REL = "disseny/cfast/simui/"
+GALERIA_REL = "disseny/cfast/simui/"      # l'índex és a `_ruta("simui/index.json")`: `_ruta` ja penja de CFAST_REL
 GALERIA_ESQUEMA = "cfast_galeria_v1"
 #: Prefix del nom **llarg** que el coordinador va aprovar el 21-12-2026 (divergència C.1):
 #: `neudet_cfast_<fase>_v<N>`, s'adopta quan pugi la versió. La Galeria accepta **tots dos** noms.
@@ -125,23 +133,6 @@ DIVERGENCIES: Tuple[Dict[str, str], ...] = (
      "una": "l'encàrrec de LAB-CFAST en demana dos (XY i XZ)",
      "altra": "`ESP3_DISSENY_INVERS.md:133` en demana tres: **XY, XZ i YZ**",
      "estat": "reservats els tres a `PENDENTS`; la vista no els implementa"},
-)
-
-#: Dues **magnituds diferents**, no dues fonts que es contradiuen (coordinador, 21-12). Per això no són una
-#: divergència i no viuen a `DIVERGENCIES`: es etiqueta cadascuna pel seu nom.
-RADIS_TUBS: Tuple[Tuple[str, str], ...] = (
-    ("radi del tub (`Rcan`)",
-     "l'envolupant del tub, tal qual surt del catàleg `mc/geant4/detector/config/tubs.json`"),
-    ("radi de col·locació (`r_ext`)",
-     "el radi que limita la col·locació del tub, amb l'anell d'aire inclòs si n'hi ha "
-     "(`src/neudet/disseny/candidat.py:34`)"),
-    ("quan difereixen",
-     "només als tipus `_v0` (`counterUPC_v0`, `lnd300_v0_*`): geometria antiga congelada, anell d'aire de "
-     "0,8 mm, d'abans de la regla «cap volum implícit» del 23-10 (`src/neudet/disseny/candidat.py:38`, "
-     "`:50-53`)"),
-    ("a la resta de tipus",
-     "els dos radis coincideixen. Si un tipus que **no** és `_v0` els té diferents, hi ha un volum implícit: "
-     "ho fa fallar `tests/test_cfast_ui.py`"),
 )
 
 #: Les peces que arribaran més endavant. Es llisten per patró: si el dia d'avant neudet les escriu, surten
@@ -586,6 +577,9 @@ def galeria(index_R: Optional[Any] = None, corbes: bool = False) -> Dict[str, An
             per_index[int(d["index_R"])] = d
 
     banc = (comp or {}).get("R", [])
+    if idx and banc and idx["n_registres"] != len(banc):
+        falten.append(f"l'índex `cfast_galeria_v1` porta {idx['n_registres']} registres i `L1/cf3_comptadors.json` "
+                      f"{len(banc)} files: no són el mateix banc (la taula va per cf3; mireu `esp3_cfast_index.py`).")
     sel = _triar(banc, index_R=index_R)
 
     # Les files que **no** s'uneixen es miren sobre el banc sencer, no sobre la selecció: una fila trencada
@@ -621,6 +615,7 @@ def galeria(index_R: Optional[Any] = None, corbes: bool = False) -> Dict[str, An
             "fonts": (pes or {}).get("doc", {}).get("fonts"),
             "banc": (pes or {}).get("doc", {}).get("banc"),
             "meta": (pes or {}).get("meta"), "citables": (pes or {}).get("citables"),
+            "radis": {"tipus_v0": list(TUBS_V0_RADI_COLLOCACIO), "nota": NOTA_RADIS},
             "falten": falten}
 
 
@@ -635,14 +630,16 @@ def _esquema_admes(esquema: Any) -> bool:
     return False
 
 
-def _galeria_v1() -> Dict[str, Any]:
-    """L'índex `cfast_galeria_v1` si neudet l'ha publicat; `None` si no hi és (i la Galeria va de reserva).
+def _galeria_v1() -> Optional[Dict[str, Any]]:
+    """L'índex `cfast_galeria_v1` (`disseny/cfast/simui/index.json`) si neudet l'ha publicat; `None` si no hi és
+    (i la Galeria va de reserva).
 
-    L'esquema encara no ha tancat (§9.2). Aquí **no** se'n suposa cap forma concreta: es comprova la clau
-    `schema`, es llisten les claus que hi hagi de veritat i es reporta quins dels camps proposats falten.
-    Cap candidat es filtra per nombre: en surten tots, n'hi hagi 3 o 300.
+    Forma real (esquema `cfast_galeria_v1`, escrit per `scripts/espectro/esp3_cfast_index.py` de neidet): `schema`,
+    `E_MeV`, `n_R`, `n_hash`, `n_fitxers`, `pesos_sha256` i **`registres`**, una fila per R. Aquí es comprova
+    `schema` i que `registres` sigui una llista, i se'n llisten les claus que hi ha de veritat. Cap registre es
+    filtra per nombre. Si `n_R` no quadra amb els registres, l'índex és trencat i s'atura.
     """
-    ruta = _ruta(GALERIA_REL + INDEX_REL)
+    ruta = _ruta("simui/" + INDEX_REL)           # `_ruta` ja penja de `disseny/cfast/`: no es repeteix el prefix
     if not ruta.is_file():
         return None
     d = _carrega_json(ruta, "l'índex de la Galeria C-FAST")
@@ -652,18 +649,20 @@ def _galeria_v1() -> Dict[str, Any]:
             f"cfast: {ruta} diu `schema`={esquema!r} i la Galeria només n'admet dos: la curta "
             f"{GALERIA_ESQUEMA!r} i la llarga {GALERIA_ESQUEMA_LLARG!r}<N> (decisió del coordinador, 21-12). "
             f"O el contracte ha canviat de nom, o el fitxer no és l'índex de la Galeria. {_on_buscar()}")
-    candidats = d.get("candidats")
-    if not isinstance(candidats, list):
+    registres = d.get("registres")
+    if not isinstance(registres, list):
         raise Esp3Error(
-            f"cfast: {ruta} no porta una llista `candidats` (hi ha {sorted(d)}). El contracte §9.2 de "
-            f"`ESP3_DISSENY_INVERS.md` ho fixa i la UI no inventa on és. {_on_buscar()}")
-    falten_camps = [c for c in candidats[0] if c not in CONTRACTE_92_CANDIDAT] if candidats else []
-    return {"esquema": esquema, "rel": GALERIA_REL + INDEX_REL, "claus": sorted(d),
-            "n_candidats": len(candidats), "candidats": candidats,
-            "camps_no_proposats": falten_camps,
-            "camps_proposats_absents": [c for c in CONTRACTE_92_CANDIDAT
-                                        if candidats and c not in candidats[0]],
-            "mapa_i0": d.get("mapa_i0"), "meta": meta_de(ruta)}
+            f"cfast: {ruta} no porta una llista `registres` (hi ha {sorted(d)}). L'escriu "
+            f"`scripts/espectro/esp3_cfast_index.py` de neidet; la UI no inventa on és. {_on_buscar()}")
+    if isinstance(d.get("n_R"), int) and d["n_R"] != len(registres):
+        raise Esp3Error(
+            f"cfast: {ruta} diu `n_R`={d['n_R']} però porta {len(registres)} `registres`: l'índex és trencat. "
+            f"{_on_buscar()}")
+    camps = sorted({k for r in registres if isinstance(r, dict) for k in r})
+    return {"esquema": esquema, "rel": CFAST_REL + "simui/" + INDEX_REL, "claus": sorted(d),
+            "n_registres": len(registres), "n_R": d.get("n_R"), "n_hash": d.get("n_hash"),
+            "n_fitxers": d.get("n_fitxers"), "camps": camps, "registres": registres,
+            "cf4a": d.get("cf4a"), "mapa_i0": d.get("mapa_i0"), "meta": meta_de(ruta)}
 
 
 def comptatge(index_R: Optional[Any] = None, forma: Optional[Any] = None) -> Dict[str, Any]:
@@ -1233,14 +1232,13 @@ def pendents() -> Dict[str, Any]:
     ix, _ = _tenta(index_cf4a)
     falts = [f for f in FALTS if not (ix and ix["hi_ha"] and f["camp"].startswith("CF.4a dins de l'índex"))]
     return {"pendents": trobats, "falts": falts, "divergencies": list(DIVERGENCIES),
-            "radis": [{"quin": q, "què": c} for q, c in RADIS_TUBS],
             "contracte_92": {"candidat": list(CONTRACTE_92_CANDIDAT), "mapa": list(CONTRACTE_92_MAPA),
                              "capes": list(CONTRACTE_92_CAPES), "esquemes_banc": list(ESQUEMES_BANC),
                              "estat": "proposat: el format encara no ha tancat a neidet",
                              "citacions": {"talls": "DISSENY_TALLS", "capes": "DISSENY_CAPES",
                                            "contracte": "DISSENY_CONTRACTE", "previst": "DISSENY_PREVIST"}},
-            "galeria_v1": {"rel": GALERIA_REL + INDEX_REL,
-                           "hi_ha": _ruta(GALERIA_REL + INDEX_REL).is_file()}}
+            "galeria_v1": {"rel": CFAST_REL + "simui/" + INDEX_REL,
+                           "hi_ha": _ruta("simui/" + INDEX_REL).is_file()}}
 
 
 def _tenta(func, *args):

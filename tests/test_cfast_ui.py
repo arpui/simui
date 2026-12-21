@@ -388,41 +388,72 @@ def test_el_diàmetre_es_llegeix_del_catàleg_real_de_neidet():
     assert "diametre" not in " ".join(CF.CATALOG_CLAUS)
 
 @real
-def test_rcan_i_r_ext_són_dues_magnituds_i_només_difereixen_als_v0(tot):
-    """`tubs.json#Rcan` (**radi del tub**, l'envolupant) i `neudet.disseny.candidat.DIMS[...]['r_ext']`
-    (**radi de col·locació**, amb l'anell d'aire inclòs si n'hi ha) **no són dues fonts que es contradiuen**: són
-    dues magnituds diferents (coordinador, 21-12). Només difereixen als tipus `_v0` — geometria antiga congelada,
-    anell d'aire de 0,8 mm, d'abans de la regla «cap volum implícit» del 23-10
-    (`src/neudet/disseny/candidat.py:34`, `:38`, `:50-53`): ahí la diferència és **esperada** i queda escrita amb
-    el motiu. Qualsevol altre tipus amb `r_ext` ≠ `Rcan` seria un **volum implícit**, i aquí cal que falli."""
+def test_rcan_i_r_ext_son_dues_magnituds_esperades_nomes_als_v0_congelats():
+    """`Rcan` (radi del tub, catàleg) i `DIMS[...]['r_ext']` (radi de col·locació) són dues magnituds i totes dues
+    valen (coordinador, 21-12). Només els `lnd300_v0_*` (geometria `_v0` antiga i congelada, amb anell d'aire) les
+    porten diferents; si **qualsevol altre** tipus té `r_ext ≠ Rcan`, el test falla. Ja no és a `DIVERGENCIES`."""
     cand, _ = CF.DES._neudet()
     cat = {}
     for t in json.loads((_NEU / CF.CATALOG_REL).read_text(encoding="utf-8"))["tubs"]:
         cat.update({k: t for k in (t.get("nom"), t.get("alies")) if k})     # el banc escriu l'un o l'altre
-    esperades, implicites, comparats = {}, {}, 0
+    diferents, comparats = {}, 0
     for nom, dims in cand.DIMS.items():
-        if nom not in cat or "r_ext" not in dims or cat[nom].get("Rcan") is None:
-            continue
-        comparats += 1
-        if abs(dims["r_ext"] - cat[nom]["Rcan"]) > 1e-9:
-            (esperades if "_v0" in nom else implicites)[nom] = (cat[nom]["Rcan"], dims["r_ext"])
+        if nom in cat and "r_ext" in dims and cat[nom].get("Rcan") is not None:
+            comparats += 1
+            if abs(dims["r_ext"] - cat[nom]["Rcan"]) > 1e-9:
+                diferents[nom] = (cat[nom]["Rcan"], dims["r_ext"])
     assert comparats >= 30, "gairebé cap tub comparat: DIMS i el catàleg ja no comparteixen noms"
-    # La diferència **esperada**: els congelats `_v0`, amb l'anell d'aire de 0,8 mm (1,35 − 1,27).
-    assert esperades == {f"lnd300_v0_{a}atm": (1.27, 1.35) for a in (4, 6, 8, 10)}, (
-        f"els `_v0` que difereixen han canviat: {esperades}. L'anell d'aire és de 0,8 mm; si neudet refreda la "
-        f"geometria v0 o en congela un de nou, s'escriu el motiu nou aquí, no s'aflaixxa el test.")
-    # I el que **no** pot ser: un tipus que no és `_v0` amb un radi de col·locació més gran que el del tub.
-    assert not implicites, (
-        f"volum implícit: {sorted(implicites)} no són `_v0` i porten r_ext ≠ Rcan. Un radi de col·locació més "
-        f"gran que l'envolupant, sense un anell d'aire declarat, és justament el volum implícit que la regla del "
-        f"23-10 prohibeix: s'arregla a neudet (`DIMS` o el catàleg), no a la UI.")
+    # Cap altre tipus: aquest és el que falla si un tub nou té r_ext ≠ Rcan.
+    inesperats = {n: v for n, v in diferents.items() if n not in CF.TUBS_V0_RADI_COLLOCACIO}
+    assert not inesperats, f"r_ext ≠ Rcan en tubs que no són els `_v0` congelats: {inesperats}"
+    # I els `_v0` sí que les porten diferents (si un dia coincideixen, la nota de la UI ja no té sentit).
+    assert diferents == {n: (1.27, 1.35) for n in CF.TUBS_V0_RADI_COLLOCACIO}, diferents
+    assert not any("lnd300_v0" in d["quin"] for d in CF.DIVERGENCIES), "ja no és una divergència"
 
-    # A la UI les dues porten el seu nom, i no es presenten com a dues fonts contradictòries.
-    noms = [q for q, _ in CF.RADIS_TUBS]
-    assert any("radi del tub" in q for q in noms), "el radi del tub (Rcan) no està etiquetat"
-    assert any("radi de col·locació" in q for q in noms), "el radi de col·locació (r_ext) no està etiquetat"
-    assert not any("v0" in d["quin"] for d in CF.DIVERGENCIES), \
-        "els radis `_v0` no són una divergència entre fonts: no han de tornar a `DIVERGENCIES`"
+
+@real
+@node
+def test_la_vista_etiqueta_rcan_i_el_radi_de_collocacio_dels_v0(tmp_path, tot):
+    g = CF.galeria()
+    assert g["radis"]["tipus_v0"] == list(CF.TUBS_V0_RADI_COLLOCACIO) and "dues magnituds" in g["radis"]["nota"]
+    html = _js("(CF_PAS = 'geo', CF_PINTA['geo']())", {"tot": tot, "vistes": {"galeria": g}, "selecció": []},
+               tmp_path)
+    assert "Rcan (cm) · radi del tub" in html
+    assert "dues magnituds i totes dues valen" in html
+
+
+# ── `_galeria_v1()`: el camí i la forma reals de l'índex (`registres`) ────────────────────────────────────
+@real
+def test_bessó_la_galeria_v1_llegeix_l_index_real_de_neudet():
+    ref = json.loads((_NEU / "disseny/cfast/simui/index.json").read_text(encoding="utf-8"))
+    v = CF._galeria_v1()
+    assert v is not None, "l'índex real és a disseny/cfast/simui/index.json i la UI no el troba (camí duplicat?)"
+    assert v["rel"] == "disseny/cfast/simui/index.json"
+    assert v["n_registres"] == len(ref["registres"]) == ref["n_R"]
+    assert v["registres"] == ref["registres"]
+    assert set(ref["registres"][0]) <= set(v["camps"])
+    assert v["esquema"] == ref["schema"] and CF._esquema_admes(v["esquema"])
+    g = CF.galeria()
+    assert g["index"] is not None and g["esquema"] == ref["schema"]
+    assert g["index"]["n_registres"] == g["n"], "índex i cf3 haurien de ser el mateix banc"
+
+
+@real
+def test_la_galeria_v1_sense_registres_o_amb_n_R_que_no_quadra_s_atura(tmp_path, monkeypatch):
+    for canvi, text in (({"registres": None}, "registres"), ({"n_R": 3}, "n_R")):
+        d = json.loads((_NEU / "disseny/cfast/simui/index.json").read_text(encoding="utf-8"))
+        d.update(canvi)
+        arbre = _arbre_amb(tmp_path / text, monkeypatch, {"disseny/cfast/simui/index.json": json.dumps(d).encode()})
+        with pytest.raises(CF.Esp3Error) as e:
+            CF._galeria_v1()
+        assert text in str(e.value)
+
+
+@real
+def test_la_galeria_v1_no_hi_es_diu_none(tmp_path, monkeypatch):
+    arrel = _arbre_amb(tmp_path, monkeypatch, {"disseny/cfast/simui/_altre.txt": b"x"})
+    (arrel / "disseny/cfast/simui/index.json").unlink()        # l'enllaç del banc fals, mai el fitxer de neudet
+    assert CF._galeria_v1() is None
 
 
 # ── CF.4a des de `index.json#cf4a` i la pestanya I0 (feina nocturna 21-12: contracte §9.2 de ESP3-S92-CONTR) ───
