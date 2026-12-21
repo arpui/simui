@@ -9,7 +9,7 @@ missatge (coordinador del núvol, 21-12-2026) i el passa ell al planificador de 
 - Referències de neidet citades: `disseny/cfast/ESP3_DISSENY_INVERS.md` (`:133`, `:280`, `:379`, `:393`) i
   `disseny/cfast/simui/index.json` (esquema `cfast_galeria_v1`, `n_R = 134`, `n_hash = 106`).
 
-**Principi**: tot és **additiu**. Cap camp propost hereixa un camp existent, i la UI llegeix el que hi ha i
+**Principi**: tot és **additiu**. Cap camp proposat trenca ni renombra cap camp existent, i la UI llegeix el que hi ha i
 diu on buscar el que no hi és — no'n dedueix cap valor. Cap càlcul físic a la UI.
 
 ---
@@ -108,7 +108,7 @@ camp hi és avui; la UI mostra on buscar i no'n inventa cap valor.
 
 A més, l'**exportació pròpia de la UI** (`disseny/cfast/simui/{index.json, corbes.json.gz}`) **sí que hi és** com
 a índex vivent, però CF.4a i CF.4c **no hi figuren**: la Galeria en cau als fitxers de `disseny/cfast/` i ho diu.
-No és una mancances de camp, sinó de cobertura de l'índex (D.10).
+No és una mancança de camp, sinó de cobertura de l'índex (D.10).
 
 ---
 
