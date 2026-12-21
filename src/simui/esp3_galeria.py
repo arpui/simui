@@ -1,7 +1,8 @@
 """esp3_galeria.py — el banc de geometries d'una campanya d'ESP-3 (LAB-D3C). Només lectura.
 
 Font: `NEUDET_ROOT/disseny/campanyes/<id>/` amb `geometries.json` (el banc), `resultats/R_<…>/R.npz`
-(i la seva fitxa `R.json`) i els artefactes de resultats agregats que hi hagi sota `resultats/`.
+(i la seva fitxa `R.json`), els artefactes de resultats agregats que hi hagi sota `resultats/` i, si la
+campanya l'ha fet, l'export per a la UI de `export_simui/` (fila ESP3-D3C-EXPORT).
 
 Aquesta campanya no congelava ids per canal (`agrupacions.json`): llista les geometries. Aquí es llegeix
 el que neudet escriu i **no es calcula res**: ni la FOM, ni ràtios, ni posicions al rànquing, ni la
@@ -28,6 +29,11 @@ MATRIZ_CLAUS = ("E", "R", "sig")
 #: els resultats agregats de la campanya: qualsevol JSON sota `resultats/<subdir>/`. Les fitxes
 #: `R.json` queden fora perquè ja les lliura `resposta()` amb la seva provenance i el seu `R.npz`.
 AGREGATS_GLOB = "resultats/*/*.json"
+#: l'export que neudet escriu per a la UI (fila ESP3-D3C-EXPORT): un JSON per magnitud, amb la seva fitxa
+#: `.meta.json` al costat. Viu **fora** de `resultats/`, per això té el seu propi patró.
+EXPORT_REL = "export_simui/"
+#: l'annex de procedència que descriu el «dirty» acceptat per Albert, si la campanya en té un.
+PROCEDENCIA_REL = "PROCEDENCIA.md"
 
 
 def _on_buscar() -> str:
@@ -83,27 +89,56 @@ def galeria(id_: str) -> Dict[str, Any]:
     else:
         falten.append(f"no hi ha {arrel}: la campanya {id_!r} no té directori de resultats.")
 
+    #: L'export per a la UI (ESP3-D3C-EXPORT). És opcional: una campanya que encara no l'ha fet dóna una
+    #: llista buida i la vista continua dient on ha d'anar a buscar cada dada. No es filtra cap fitxer per
+    #: nom: surt tot el que hi hagi sota {EXPORT_REL}, i la vista el presenta amb el seu `rel`.
+    export: List[Dict[str, Any]] = []
+    arrel_exp = dir_ / EXPORT_REL
+    if arrel_exp.is_dir():
+        for ruta in sorted(p for p in arrel_exp.glob("*.json") if not p.name.endswith(".meta.json")):
+            try:
+                d = _carrega_json(ruta, "l'artefacte de l'export per a la UI")
+            except Esp3Error as exc:
+                falten.append(str(exc))
+                continue
+            if not isinstance(d, dict) or not d:
+                falten.append(f"{ruta} no és un mapa amb contingut: no es pot presentar com a resultat.")
+                continue
+            meta = meta_de(ruta)
+            export.append({"rel": str(ruta.relative_to(DES.neudet_root())), "fitxer": ruta.name,
+                           "doc": d, "meta": meta, "citables": citable(d, meta)})
+
     bn = banc(id_, (geo or {}).get("ids", []), res) if geo else None
     return {"id": id_, "rel": f"disseny/campanyes/{id_}/", "geometries": geo, "resposta": res,
-            "domini": dom, "banc": bn, "agregats": agregats, "falten": falten}
+            "domini": dom, "banc": bn, "agregats": agregats, "export": export, "falten": falten}
 
 
 #: Decisió d'Albert (21-12) sobre unes exportacions **concretes**: les R generades amb l'arbre de neudet
 #: brut al commit `494d359263eb` s'accepten com a citables. Ho comunica el coordinador i ho escriu al seu
 #: tauler (`bf76ca62`); aquí només es **cita**, mai es deriva. El commit és la clau perquè la nota no se'n
-#: vagi a parar a una campanya futura amb provenance bruta diferent, i l'annex de procedència encara no és
-#: publicat (`annex: None`): quan neudet el publiqui, s'hi posarà el camí i la vista en farà un enllaç.
+#: vagi a parar a una campanya futura amb provenance bruta diferent. L'annex es busca al directori de la
+#: pròpia campanya (`_annex`) i, si no hi és, queda `None` i la vista no inventa cap enllaç.
 ACCEPTACIO_PROVENANCE = {"commit": "494d359263eb", "data": "21-12-2026",
                          "font": "tauler de neudet `bf76ca62`", "annex": None}
 
 
-def _acceptacio(brutes: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+def _annex(id_: str) -> Optional[str]:
+    """El camí relatiu de l'annex de procedència de la campanya, si neudet l'ha publicat. Es deriva del
+    directori de la campanya: cap campanya concreta no hi apareix aquí per nom."""
+    p = _dir(id_) / PROCEDENCIA_REL
+    return str(p.relative_to(DES.neudet_root())) if p.is_file() else None
+
+
+def _acceptacio(brutes: List[Dict[str, Any]], annex: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """L'acceptació només s'adjunta si **totes** les exportacions brutes són les que Albert va acceptar:
     si n'hi ha una d'altra provenance, la nota no cobreix el banc i no es mostra."""
     commits = {c for e in brutes for b in e["bruts"] if (c := b.get("commit"))}
     if not commits or not commits <= {ACCEPTACIO_PROVENANCE["commit"]}:
         return None
-    return dict(ACCEPTACIO_PROVENANCE)
+    a = dict(ACCEPTACIO_PROVENANCE)
+    if annex:
+        a["annex"] = annex
+    return a
 
 
 def _bruts(meta: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -155,7 +190,7 @@ def banc(id_: str, geo_ids: List[str], res: Optional[Dict[str, Any]]) -> Dict[st
             "bruts": {"n_exportacions": len(totes), "n_brutes": len(brutes),
                       "bruts": [e["dir"] for e in brutes],
                       "avis": [{"avis": a, "dirs": d} for a, d in per_avi.items()],
-                      "repos": list(repos.values()), "acceptacio": _acceptacio(brutes)}}
+                      "repos": list(repos.values()), "acceptacio": _acceptacio(brutes, _annex(id_))}}
 
 
 def matriu(id_: str, dir_: str) -> Dict[str, Any]:

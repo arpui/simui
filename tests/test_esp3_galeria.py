@@ -316,6 +316,12 @@ def test_l_acceptacio_nomes_cobreix_el_commit_quadant(tmp_path, monkeypatch):
     assert b["acceptacio"] == EG.ACCEPTACIO_PROVENANCE
     assert b["acceptacio"]["annex"] is None, "l'annex encara no és publicat: no s'inventa cap enllaç"
 
+    # quan neudet publica l'annex al directori de la campanya, el camí surt sol: no hi ha cap campanya
+    # escrivida al codi, el camí es deriva del directori que ja es llegeix.
+    (neu / EC.CAMP_REL / "fauna" / EG.PROCEDENCIA_REL).write_text("# annex\n", encoding="utf-8")
+    b = EG.galeria("fauna")["banc"]["bruts"]
+    assert b["acceptacio"]["annex"] == f"{EC.CAMP_REL}fauna/{EG.PROCEDENCIA_REL}"
+
     _exportacio(neu, "r3", dirty=True, commit="000000000000")
     b = EG.galeria("fauna")["banc"]["bruts"]
     assert b["n_brutes"] == 3 and b["acceptacio"] is None, "una sola exportació d'altre commit ho trenca tot"
@@ -336,8 +342,12 @@ def test_totes_les_exportacions_reals_porten_la_provenanca_bruta(monkeypatch):
     assert r["repo"] == "neudet" and r["fitxers"], r
     assert any("campanya.yaml" in f for f in r["fitxers"]), r
     # Albert les ha acceptades com a citables el 21-12 (tauler de neudet `bf76ca62`): el banc és exactament
-    # el que ell va acceptar, així que la nota hi va. L'annex encara no és publicat i no s'inventa l'enllaç.
-    assert b["acceptacio"] == EG.ACCEPTACIO_PROVENANCE and b["acceptacio"]["annex"] is None
+    # el que ell va acceptar, així que la nota hi va, i ara neudet ha publicat l'annex al directori de la
+    # campanya: el camí que es mostra és el de veritat, no un inventat.
+    assert {k: v for k, v in b["acceptacio"].items() if k != "annex"} == {
+        k: v for k, v in EG.ACCEPTACIO_PROVENANCE.items() if k != "annex"}
+    assert b["acceptacio"]["annex"] == g["rel"] + EG.PROCEDENCIA_REL
+    assert (_NEU / b["acceptacio"]["annex"]).is_file()
     for exps in g["banc"]["per_geometria"].values():
         for e in exps:
             assert e["citables"] is False and e["bruts"], e["dir"]
@@ -468,24 +478,23 @@ def test_besso_el_panell_de_provenanca_bruta_es_veu(tmp_path, monkeypatch):
 @node
 def test_besso_la_nota_de_l_acceptacio_d_albert(tmp_path, monkeypatch):
     """Albert ha acceptat les 40 R el 21-12 (tauler de neudet `bf76ca62`): el panell ho diu amb les seves
-    paraules i cita la font. L'annex de procedència encara no és publicat, així que **no** hi ha enllaç —
-    quan neudet el publiqui, `annex` portarà el camí i la vista en farà un."""
+    paraules, cita la font i enllaça l'annex de procedència que neudet ja publica dins la campanya."""
     monkeypatch.setenv("NEUDET_ROOT", str(_NEU))
     g = api_galeria("c_d3c")
     a = g["banc"]["bruts"]["acceptacio"]
     html = _js_gal("e3GalBruts()", g, tmp_path)
     assert "Acceptat per Albert el 21-12-2026" in html
     assert "annex de procedència" in html
-    assert "neudet encara no el publica" in html
     assert "bf76ca62" in html, "la font de la decisió es cita, no es deixa com a fait divers"
     assert "no són citables" not in html, "ja no és el veredicte: l'acceptació ha canviat el títol"
-    assert "<a href" not in html, "sense annex publicat no s'inventa cap enllaç"
+    assert f'href="{a["annex"]}"' in html, "l'enllaç és el camí que escriu neudet, no un inventat"
+    assert "neudet encara no el publica" not in html
 
-    # quan l'annex existeixi, l'enllaç surt amb el camí tal qual el llegeixi neudet
-    g2 = {**g, "banc": {**g["banc"], "bruts": {**g["banc"]["bruts"], "acceptacio": {**a,
-            "annex": "docs/site/espectrometria/ESP3_D3C_PROCEDENCIA.md"}}}}
+    # en una campanya sense annex publicat, la nota ho diu i no s'inventa cap enllaç
+    g2 = {**g, "banc": {**g["banc"], "bruts": {**g["banc"]["bruts"],
+            "acceptacio": {**a, "annex": None}}}}
     html2 = _js_gal("e3GalBruts()", g2, tmp_path)
-    assert 'href="docs/site/espectrometria/ESP3_D3C_PROCEDENCIA.md"' in html2
+    assert "neudet encara no el publica" in html2 and "<a href" not in html2
 
 
 def test_el_panell_de_provenanca_es_pinta_abans_de_cap_xifra():
@@ -493,6 +502,102 @@ def test_el_panell_de_provenanca_es_pinta_abans_de_cap_xifra():
     pinta = INDEX.index("function e3GaleriaPinta(){")
     assert INDEX.index("out.push(e3GalBruts());", pinta) < INDEX.index('grid-template-columns:repeat(auto-fill', pinta)
     assert "data-gal-bruts" in INDEX and "PROVENIÈNCIA BRUTA" in INDEX
+
+
+# ── L'export que neudet escriu per a la UI (fila ESP3-D3C-EXPORT) ──────────────────────────────────────────
+def test_l_export_per_a_la_ui_es_llegeix_per_patrons_i_no_per_nom(tmp_path, monkeypatch):
+    """L'export viu **fora** de `resultats/`, per això té el seu propi patró: qualsevol JSON sota
+    `export_simui/` surt, sense cap nom de campanya ni de fitxer codificat. Si la campanya encara no l'ha
+    fet, la llista és buida i la vista continua dient on buscar cada dada: no s'inventa res."""
+    neu = _faux_banc(tmp_path)
+    monkeypatch.setenv("NEUDET_ROOT", str(neu))
+    assert EG.galeria("fauna")["export"] == []
+
+    exp = neu / EC.CAMP_REL / "fauna" / EG.EXPORT_REL
+    exp.mkdir()
+    (exp / "ordre_G.json").write_text(json.dumps(
+        {"magnitud": "ordre_G", "n_geometries": 1,
+         "geometries": [{"id": "G01", "rang_r1": 3, "rang_r2": 1, "canvi_posicio": 2}],
+         "veredicte_FOM": {"FOM_estable": "no_estable",
+                           "nota": "la FOM no és estable: l'ordre és una observació, no un rànquing validat"}}),
+        encoding="utf-8")
+    e = EG.galeria("fauna")["export"]
+    assert [x["fitxer"] for x in e] == ["ordre_G.json"]
+    assert e[0]["rel"] == f"{EC.CAMP_REL}fauna/{EG.EXPORT_REL}ordre_G.json"
+    assert e[0]["doc"]["veredicte_FOM"]["FOM_estable"] == "no_estable"
+    assert e[0]["citables"][0] is False, "sense fitxa `.meta.json` al costat, no és citable"
+
+
+@real
+@node
+def test_besso_el_veredicte_de_la_fom_viatja_literal(tmp_path, monkeypatch):
+    """El veredicte és dades de l'export, no una valoració de la UI: les quatre claus i la nota hi surten
+    tal com les escriu neudet, i el top-k que ell mateix publica."""
+    monkeypatch.setenv("NEUDET_ROOT", str(_NEU))
+    g = api_galeria("c_d3c")
+    ordre = next(a["doc"] for a in g["export"] if a["fitxer"] == "ordre_G.json")
+    html = _js_gal("e3GalVeredicte()", g, tmp_path)
+    assert "Veredicte de la FOM" in html
+    for k, v in ordre["veredicte_FOM"].items():
+        assert str(v) in html, (k, v)
+    assert ", ".join(ordre["top4_r1"]) in html and ", ".join(ordre["top4_r2"]) in html
+    # sense export, cap veredicte: la vista no n'inventa cap
+    assert _js_gal("e3GalVeredicte()", {**g, "export": []}, tmp_path) == ""
+
+
+@real
+@node
+def test_besso_les_columnes_de_ranquing_son_les_de_l_export(tmp_path, monkeypatch):
+    """«Canvi de posició» i els rànquings són els camps `rang_r1`, `rang_r2` i `canvi_posicio` de
+    `ordre_G.json`: es citen. Sense l'export, les columnes i l'ordenació no hi són."""
+    monkeypatch.setenv("NEUDET_ROOT", str(_NEU))
+    g = api_galeria("c_d3c")
+    ordre = next(a["doc"] for a in g["export"] if a["fitxer"] == "ordre_G.json")
+    taula = _js_gal("e3GalTaulaR12(null)", g, tmp_path)
+    assert "rang r1" in taula and "canvi de posició" in taula
+    for gid in ("G13", "G01"):
+        fila = taula.split(f"<b>{gid}</b>", 1)[1].split("</tr>", 1)[0]
+        o = next(x for x in ordre["geometries"] if x["id"] == gid)
+        assert str(o["rang_r1"]) in fila and str(o["rang_r2"]) in fila, gid
+        assert str(o["canvi_posicio"]) in fila, gid
+    assert len(ordre["geometries"]) == taula.count("<tr") - 1, "una fila per geometria, ni'n perd cap"
+
+    g2 = {**g, "export": []}
+    assert "rang r1" not in _js_gal("e3GalTaulaR12(null)", g2, tmp_path)
+    assert _js_gal("e3GalOrdFiles().length", g2, tmp_path) == len(ordre["geometries"])
+    n = "E3_GAL_ORDS.filter(([k]) => k !== 'canvi' || e3GalOrdre()).length"
+    assert _js_gal(n, g2, tmp_path) == _js_gal(n, g, tmp_path) - 1, "l'ordenació «canvi» només hi és amb export"
+
+
+@real
+@node
+def test_besso_les_dades_de_l_export_surten_tal_com_les_escriu_neudet(tmp_path, monkeypatch):
+    """Vores de finestra, seccions dels tubs i hash del motor: es llegeixen i es presenten, sense recalcular
+    res. El recompte de files és el que prova que no se'n perd cap."""
+    monkeypatch.setenv("NEUDET_ROOT", str(_NEU))
+    g = api_galeria("c_d3c")
+    doc = {a["fitxer"]: a["doc"] for a in g["export"]}
+
+    fin = _js_gal("e3GalFinestres()", g, tmp_path)
+    assert fin.count("<tr") - 1 == len(doc["finestres_MeV.json"]["finestres"])
+    assert "Finestres en MeV" in fin
+
+    diam = _js_gal("e3GalDiametres()", g, tmp_path)
+    n_tubs = sum(len(x["tubs"]) for x in doc["diametres_tubs.json"]["geometries"])
+    # una taula per geometria, cadascuna amb la seva fila de capçalera
+    n_geo = len(doc["diametres_tubs.json"]["geometries"])
+    assert diam.count("<tr") - n_geo == n_tubs
+    assert "Ø actiu (cm)" in diam and doc["diametres_tubs.json"]["unitat"] in diam
+
+    mot = _js_gal("e3GalMotor()", g, tmp_path)
+    assert doc["identitat_motor_B1.json"]["hash_B1"]["complet"][:12] in mot
+    assert "retrospectiu" in mot
+
+    ex = _js_gal("e3GalExportats()", g, tmp_path)
+    assert "EXPORT PER A LA UI" in ex
+    for a in g["export"]:
+        assert a["fitxer"] in ex
+    assert _js_gal("e3GalExportats()", {**g, "export": []}, tmp_path) == ""
 
 
 def test_la_connexio_de_la_galeria_esta_als_dos_costats():

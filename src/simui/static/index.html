@@ -1774,10 +1774,11 @@ function e3CrefPinta(){
 // rànquing: si un valor no és al fitxer, es diu on buscar-lo (MAI INVENTIS).
 let E3_GAL = null, E3_GAL_ERR = null, E3_GAL_SEL = [], E3_GAL_ORD = 'id', E3_GAL_TINT = 'k4';
 let E3_GAL_MAT = {}, E3_GAL_ERRMAT = {}, E3_GAL_E = null, E3_GAL_PLAY = null;
-// Les ordenacions que es poden fer amb dades exportades. «Canvi de posició» no hi és: neudet no exporta
-// la posició de cada geometria a cap de les dues ordenacions (només el top-k), i aquí no es recalcula.
+// Les ordenacions que es poden fer amb dades exportades. «Canvi de posició» només hi és quan neudet exporta
+// `ordre_G.json` (fila ESP3-D3C-EXPORT): és el camp `canvi_posicio` que hi escriu, mai un càlcul d'aquí.
 const E3_GAL_ORDS = [['id', 'identificador'], ['familia', 'família'], ['G1', 'G∞ de la 1a realització'],
-  ['G2', 'G∞ de la 2a realització'], ['disc', 'discrepància entre realitzacions']];
+  ['G2', 'G∞ de la 2a realització'], ['disc', 'discrepància entre realitzacions'],
+  ['canvi', 'canvi de posició (r1 → r2)']];
 const E3_GAL_TINTS = [['k4', 'canal de lectura'], ['geo', 'geometria neutra'], ['eff', 'eficiència a E'],
   ['rel', 'incertesa relativa MC'], ['diff', 'diferència entre realitzacions']];
 
@@ -1791,6 +1792,13 @@ function e3GalBoto(vis){
 }
 function e3GalGeo(){ return (((E3_GAL || {}).geometries || {}).doc || {}).geometries || []; }
 function e3GalAgregat(nom){ return ((E3_GAL || {}).agregats || []).find(a => a.rel.endsWith('/' + nom)) || null; }
+// L'export que neudet escriu per a la UI (`export_simui/`, fila ESP3-D3C-EXPORT): un JSON per magnitud.
+// Es busca per nom de fitxer com els agregats; si la campanya no l'ha exportat, tot això val `null` i la
+// vista continua dient on ha d'anar a buscar cada dada.
+function e3GalExport(nom){ return ((E3_GAL || {}).export || []).find(a => a.fitxer === nom) || null; }
+function e3GalOrdreDe(id){ return ((e3GalExport('ordre_G.json') || {}).doc || {}).geometries
+  ? (((e3GalExport('ordre_G.json')).doc.geometries).find(g => g.id === id)) || null : null; }
+function e3GalOrdre(){ return ((e3GalExport('ordre_G.json') || {}).doc) || null; }
 function e3GalExportacions(id){ return (((E3_GAL || {}).banc || {}).per_geometria || {})[id] || []; }
 // Les FOM i els estats de la taula oficial: `d3b.json` els escriu tots, cap aquí no se'n recalcula cap.
 function e3GalTaula(){ const a = e3GalAgregat('d3b.json'); return ((a || {}).doc || {}).taula || []; }
@@ -1812,7 +1820,8 @@ function e3GalOrdFiles(){
   for(const r of e3GalTaula()) t[r.id] = r;
   for(const r of e3GalDisc()) d[r.id] = r.abs_dlnG;
   const val = {id: g => g.id, familia: g => String(g.familia || ''), G1: g => ((t[g.id] || {}).r1 || {}).G_inf_min,
-    G2: g => ((t[g.id] || {}).r2 || {}).G_inf_min, disc: g => d[g.id]};
+    G2: g => ((t[g.id] || {}).r2 || {}).G_inf_min, disc: g => d[g.id],
+    canvi: g => ((e3GalOrdreDe(g.id)) || {}).canvi_posicio};
   const f = val[E3_GAL_ORD] || val.id;
   return e3GalGeo().slice().sort((a, b) => {
     const x = f(a), y = f(b);
@@ -1961,9 +1970,10 @@ function e3GalHeat(mat, opts){
   return h + '</svg>';
 }
 // La taula r1/r2: G∞, finestra limitant, estat i N_req tal com els escriu `d3b.json`. Les columnes de
-// posició al rànquing no hi són perquè neudet no les exporta (només el top-k): es diu, no es recalculem.
+// posició al rànquing només hi són si neudet exporta `ordre_G.json` (ESP3-D3C-EXPORT): són els camps
+// `rang_r1`, `rang_r2` i `canvi_posicio` de l'export, mai una ordenació feta aquí.
 function e3GalTaulaR12(sel){
-  const t = e3GalTaula(), d = {};
+  const t = e3GalTaula(), d = {}, ord = !!e3GalOrdre();
   for(const r of e3GalDisc()) d[r.id] = r;
   if(!t.length) return '<div class="panel warn">No hi ha cap taula de resultats a `resultats/`: ' +
     'la FOM i els estats no s\'exporten i aquí no se\'n recalculen.</div>';
@@ -1971,16 +1981,19 @@ function e3GalTaulaR12(sel){
   const finestres = (((t[0] || {}).r1 || {}).finestres || []).map(f => f.finestra);
   const cols = ['id', 'família'].concat(finestres.map(f => 'G∞ finestra ' + e3K(f))).concat(
     ['G∞ r1', 'G∞ r2', '|Δ ln G|', 'finestra limitant r1', 'estat de la finestra',
-     'limitant', 'tipus de N_req', 'N_req r1']);
+     'limitant', 'tipus de N_req', 'N_req r1'].concat(
+     ord ? ['rang r1', 'rang r2', 'canvi de posició'] : []));
   return e3Taula(cols, files, r => {
-    const a = r.r1 || {}, b = r.r2 || {}, v = d[r.id] || {};
+    const a = r.r1 || {}, b = r.r2 || {}, v = d[r.id] || {}, o = e3GalOrdreDe(r.id) || {};
     const lim = (a.finestres || [])[a.finestra_G_inf] || {};
     return `<tr${sel && sel.includes(r.id) ? ' style="background:var(--panel)"' : ''}>` +
       `<td><b>${escD(r.id)}</b></td><td>${escD(r.familia || E3_ND)}</td>` +
       finestres.map(f => `<td>${e3K((((a.finestres || []).find(x => x.finestra === f)) || {}).G_min)}</td>`).join('') +
       `<td>${e3K(a.G_inf_min)}</td><td>${e3K(b.G_inf_min)}</td><td>${e3K(v.abs_dlnG)}</td>` +
       `<td>${e3K(a.finestra_G_inf)}</td><td>${escD(lim.estat || E3_ND)}</td><td>${escD(lim.limitant || E3_ND)}</td>` +
-      `<td>${escD(a.N_req_tipus || E3_ND)}</td><td>${e3K(a.N_req)}</td></tr>`;
+      `<td>${escD(a.N_req_tipus || E3_ND)}</td><td>${e3K(a.N_req)}</td>` +
+      (ord ? `<td>${e3K(o.rang_r1)}</td><td>${e3K(o.rang_r2)}</td><td>${e3K(o.canvi_posicio)}</td>` : '') +
+      `</tr>`;
   });
 }
 async function e3GalCarrega(){
@@ -2062,28 +2075,109 @@ function e3GalBruts(){
     repos + nota + `<div>directoris: ${escD(llista)}</div>` +
     `<div class="hint">${peu}</div></div>`;
 }
+// L'export que neudet escriu per a la UI (`export_simui/`, fila ESP3-D3C-EXPORT). Es llisten els artefactes
+// amb la provenance que porten i els cossos es presenten literals: les vores de finestra, les seccions dels
+// tubs, el hash del motor i el veredicte de la FOM són dades d'aquí, no càlculs.
+function e3GalExportats(){
+  const ex = (E3_GAL || {}).export || [];
+  if(!ex.length) return '';
+  const dir = ex[0].rel.replace(/[^/]*$/, '');
+  const linies = ex.map(e => {
+    const [cit, avis] = e.citables || [null, []];
+    return `<div><code>${escD(e.fitxer)}</code> · magnitud <code>${escD((e.doc || {}).magnitud || '?')}</code> · ` +
+      `<b>${cit ? 'citable' : 'no citable'}</b>` +
+      ((avis || []).length ? ` <span class="hint">${escD((avis || []).join(' · '))}</span>` : '') + `</div>`;
+  }).join('');
+  return `<div class="panel"><b>EXPORT PER A LA UI · ${ex.length} artefactes de <code>${escD(dir)}</code></b>` +
+    linies + `<div class="hint">Els escriu <code>neudet</code> (esp3_d3c_export_simui); la UI només els llegeix. ` +
+    `Cada fitxer porta la seva fitxa <code>.meta.json</code> al costat.</div></div>`;
+}
+// El veredicte de la FOM, tal com l'escriu neudet a `ordre_G.json`. Es cita literal: «no_estable» és una
+// dada de l'export, no una valoració de la UI, i per això manen sobre qualsevol ordre que es pinti.
+function e3GalVeredicte(){
+  const o = e3GalOrdre(), v = (o || {}).veredicte_FOM;
+  if(!v) return '';
+  const camps = Object.keys(v).filter(k => k !== 'nota');
+  return `<div class="panel warn"><b>Veredicte de la FOM</b>` +
+    camps.map(k => `<div><code>${escD(k)}</code>: <b>${escD(v[k])}</b></div>`).join('') +
+    (v.nota ? `<div>${escD(v.nota)}</div>` : '') +
+    (o.top4_r1 || o.top4_r2 ? `<div class="hint">top4 r1: ${escD((o.top4_r1 || []).join(', ') || 'sense dades')} · ` +
+      `top4 r2: ${escD((o.top4_r2 || []).join(', ') || 'sense dades')}</div>` : '') +
+    `</div>`;
+}
+// Les vores de cada finestra en MeV, tal com les escriu `finestres_MeV.json` (l'índex és el mateix que
+// numera `d3b.json`). Abans d'aquest export la vista deia que no les tenia: ara les cita.
+function e3GalFinestres(){
+  const f = ((e3GalExport('finestres_MeV.json') || {}).doc) || {};
+  if(!(f.finestres || []).length) return '';
+  return `<details class="fold"><summary>Finestres en MeV <span class="hint">(` +
+    `${f.finestres.length}, de l'export de neudet)</span></summary>` +
+    e3Taula(['índex', 'E_min (MeV)', 'E_max (MeV)'], f.finestres,
+      w => `<tr><td>${e3K(w.finestra !== undefined ? w.finestra : w.index)}</td>` +
+        `<td>${e3K(w.E_min_MeV)}</td><td>${e3K(w.E_max_MeV)}</td></tr>`) +
+    (f.nota ? `<div class="hint">${escD(f.nota)}</div>` : '') + '</details>';
+}
+// La secció real dels tubs, de `diametres_tubs.json`: un desplegable per geometria amb els tubs que hi ha.
+// Els cercles del pla segueixen sent d'un raig fix: això és la secció escrita per neudet, no el dibuix.
+function e3GalDiametres(){
+  const d = ((e3GalExport('diametres_tubs.json') || {}).doc) || {};
+  if(!(d.geometries || []).length) return '';
+  const tipus = Object.keys(d.tipus_usats || {});
+  return `<details class="fold"><summary>Seccions dels tubs <span class="hint">(` +
+    `${escD(d.unitat || '?')}, de l'export de neudet)` +
+    (tipus.length ? ` · tipus: ${escD(tipus.join(', '))}` : '') + `</span></summary>` +
+    d.geometries.map(g => `<details class="fold"><summary><b>${escD(g.id)}</b> · ` +
+      `${(g.tubs || []).length} tubs</summary>` +
+      e3Taula(['índex', 'nom', 'tipus', 'posició (cm)', 'Ø exterior (cm)', 'Ø actiu (cm)'], g.tubs || [],
+        t => `<tr><td>${e3K(t.index)}</td><td>${escD(t.nom || E3_ND)}</td><td>${escD(t.tipus || E3_ND)}</td>` +
+          `<td>${e3K(t.posicio_cm)}</td><td>${e3K(t.diametre_exterior_cm)}</td>` +
+          `<td>${e3K(t.diametre_actiu_cm)}</td></tr>`) + '</details>').join('') + '</details>';
+}
+// La identitat del motor: el hash de tres capes que escriu neudet. Es cita, no es recalcula: si l'export
+// diu que és retrospectiu, es diu igual.
+function e3GalMotor(){
+  const d = ((e3GalExport('identitat_motor_B1.json') || {}).doc) || {};
+  const h = (((d.hash_B1) || {}).complet);
+  if(!h) return '';
+  const proc = d.procedencia_R || {};
+  return `<details class="fold"><summary>Identitat del motor <code>${escD(d.convencio_B1 || '?')}</code> · ` +
+    `<code>${escD(String(h).slice(0, 12))}</code></summary>` +
+    `<div><code>hash_B1.complet</code>: <code>${escD(h)}</code></div>` +
+    (d.hash_B1_c_ref ? `<div><code>hash_B1_c_ref</code>: <code>${escD(d.hash_B1_c_ref)}</code></div>` : '') +
+    (d.retrospectiu ? `<div class="hint">retrospectiu: ${escD(d.nota || 'neudet no en dóna nota')}</div>` : '') +
+    (proc.commit ? `<div class="hint">procedència de les R: commit <code>${escD(String(proc.commit).slice(0, 12))}</code>` +
+      (proc.dirty ? ', arbre brut' : ', arbre net') + (proc.nota ? ` · ${escD(proc.nota)}` : '') + '</div>' : '') +
+    '</details>';
+}
 function e3GaleriaPinta(){
   const comte = Q('#e-gal-comte'), div = Q('#e-galeria');
   if(E3_GAL_ERR){ comte.textContent = 'no llegible'; div.innerHTML = `<div class="panel bad pre">${escD(E3_GAL_ERR)}</div>`; return; }
   const G = E3_GAL.geometries || {};
   comte.textContent = `${G.n_geometries || 0} geometries · ${((((E3_GAL.resposta || {}).respostes) || []).length)} exportacions`;
   const out = [];
+  if(E3_GAL_ORD === 'canvi' && !e3GalOrdre()) E3_GAL_ORD = 'id';
   const gs = (G.doc || {}).avis ? `<div class="panel warn">${escD(G.doc.avis)}</div>` : '';
   out.push(gs + `<div class="panel"><b>Font:</b> <code>${escD(G.rel || '?')}</code> (esquema <code>${escD(G.esquema || '?')}</code>) · ` +
     `<b>G_fiable = ${escD(G.G_fiable || E3_ND)}</b>. Els camps <code>proxy_*</code> són l'estratificació prèvia ` +
     `que escriu neudet, <b>no</b> una FOM de transport: no es pinten com a resultats. ` +
     `La UI no suma canals, no ordena candidats i no en deriva cap rànquing.</div>`);
   out.push(e3GalBruts());
+  out.push(e3GalExportats());
+  out.push(e3GalVeredicte());
   // Controls: ordenació, representació dels tubs i energia.
   const tags = (((E3_GAL.banc || {}).realitzacions)) || [];
   out.push(`<div class="panel" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">` +
-    `<label>Ordenar per <select id="e-gal-ord">${E3_GAL_ORDS.map(([k, t]) => `<option value="${k}"${k === E3_GAL_ORD ? ' selected' : ''}>${escD(t)}</option>`).join('')}</select></label>` +
+    `<label>Ordenar per <select id="e-gal-ord">${E3_GAL_ORDS.filter(([k]) => k !== 'canvi' || e3GalOrdre()).map(([k, t]) => `<option value="${k}"${k === E3_GAL_ORD ? ' selected' : ''}>${escD(t)}</option>`).join('')}</select></label>` +
     `<label>Tubs <select id="e-gal-tint">${E3_GAL_TINTS.map(([k, t]) => `<option value="${k}"${k === E3_GAL_TINT ? ' selected' : ''}>${escD(t)}</option>`).join('')}</select></label>` +
     `<label>E <select id="e-gal-E"></select></label>` +
     `<button id="e-gal-play">reproduir</button>` +
-    `<span class="hint">les posicions del rànquing no s'exporten: neudet només dona el top-k (` +
-    `${escD(e3GalTop())}` +
-    `), i aquí no se'n recalcula cap.</span></div>`);
+    (e3GalOrdre()
+      ? `<span class="hint">les posicions al rànquing surten de <code>ordre_G.json</code> (` +
+        `${escD(e3GalOrdre().n_geometries)} geometries, resolució ${escD((((e3GalOrdre().resolucio_x7) || {}).resolucio_lnG) || E3_ND)}): ` +
+        `es citen, no es recalculen. Top-k de neudet: ${escD(e3GalTop())}.</span>`
+      : `<span class="hint">les posicions del rànquing no s'exporten: neudet només dona el top-k (` +
+        `${escD(e3GalTop())}` +
+        `), i aquí no se'n recalcula cap.</span>`) + `</div>`);
   // Galeria
   const files = e3GalOrdFiles();
   const t = {};
@@ -2146,21 +2240,36 @@ function e3GaleriaPinta(){
     }
   }
   // Taula r1/r2
-  out.push('<h4>Taula r1 / r2</h4><div class="hint">Les finestres surten numerades tal com les numera neudet ' +
-    '(índex 0…3): `d3b.json` no porta les vores en MeV de cada finestra, i aquí no s\'infereixen de ' +
-    '`domini.energies_MeV`. `N_req` és `null` per a totes les files: neudet l\'escriu com a ' +
-    '<code>inassolible</code>.</div>' + e3GalTaulaR12(null));
-  // Mancances de contracte: el que la vista no pot ensenyar perquè neudet no ho exporta.
-  const forats = [e3Forat('Diàmetre dels tubs', '`geometries.json` no en porta cap: només `posicions`, ' +
+  out.push('<h4>Taula r1 / r2</h4><div class="hint">' + (e3GalOrdre()
+    ? 'Les columnes «rang r1», «rang r2» i «canvi de posició» són les que escriu `ordre_G.json`; les altres ' +
+      'surten de `d3b.json`. `N_req` és `null` per a totes les files: neudet l\'escriu com a ' +
+      '<code>inassolible</code>.'
+    : 'Les finestres surten numerades tal com les numera neudet ' +
+      '(índex 0…3): `d3b.json` no porta les vores en MeV de cada finestra, i aquí no s\'infereixen de ' +
+      '`domini.energies_MeV`. `N_req` és `null` per a totes les files: neudet l\'escriu com a ' +
+      '<code>inassolible</code>. I les columnes de posició al rànquing no hi són: neudet només exporta el ' +
+      'top-k, i ordenar per G∞ aquí seria recalcular la FOM.') + '</div>' + e3GalTaulaR12(null));
+  out.push(e3GalFinestres());
+  out.push(e3GalDiametres());
+  out.push(e3GalMotor());
+  // Mancances de contracte: el que la vista no pot ensenyar perquè neudet no ho exporta. El que l'export
+  // ESP3-D3C-EXPORT ja cobreix deixa de ser una mancança i passa a ser una dada citada més amunt.
+  const forats = [];
+  if(!e3GalExport('diametres_tubs.json')) forats.push(e3Forat('Diàmetre dels tubs', '`geometries.json` no en porta cap: només `posicions`, ' +
       '`noms_tubs`, `k4_geometric` i `mides_k4` (el recompte de tubs per grup, no una mida). Els cercles del pla ' +
       'són d\'un raig fix i serveixen per llegir la disposició, no la secció real del tub. Qui ho escriuria és ' +
-      'neudet, al banc de geometries.')];
-  forats.push(e3Forat('Posició al rànquing', '`d3b.json` exporta el top-k (`top_a`, `top_b`) i les inversions de ' +
+      'neudet, al banc de geometries.'));
+  if(!e3GalOrdre()) forats.push(e3Forat('Posició al rànquing', '`d3b.json` exporta el top-k (`top_a`, `top_b`) i les inversions de ' +
     'parells, però no la posició de cada geometria. D\'aquí no surten ni el rànquing de r1, ni el de r2, ni el ' +
     'canvi entre els dos: ordenar per G∞ aquí seria recalcular la FOM de la comparació.'));
+  if(!e3GalExport('finestres_MeV.json')) forats.push(e3Forat('Vores de les finestres en MeV',
+    '`d3b.json` numera les finestres però no en dóna les vores, i aquí no s\'infereixen de ' +
+    '`domini.energies_MeV`.'));
+  if(!e3GalExport('identitat_motor_B1.json')) forats.push(e3Forat('Identitat del motor',
+    'cap export no porta el hash del motor: no es pot dir amb quina versió es van fer les R.'));
   if(!e3GalAgregat('secundaria.json')) forats.push(e3Forat('Resultats secundaris',
     'no hi ha cap `secundaria.json` sota `resultats/`: no es pot ensenyar cap agrupació transferida.'));
-  out.push(`<div class="panel warn"><b>Mancances de contracte</b>` +
+  if(forats.length) out.push(`<div class="panel warn"><b>Mancances de contracte</b>` +
     forats.map(([t, q]) => `<div><b>${escD(t)}</b>: ${escD(q)}</div>`).join('') + '</div>');
   if(((E3_GAL.falten) || []).length)
     out.push(`<div class="panel warn"><b>Peces que falten</b>${E3_GAL.falten.map(f => `<div>${escD(f)}</div>`).join('')}</div>`);
