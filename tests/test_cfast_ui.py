@@ -1226,3 +1226,149 @@ def test_la_pestanya_i0_sense_candidats_diu_on_s_ha_buscat(tmp_path, tot, monkey
     pl = {"tot": tot, "vistes": {"i0": CF.i0(), "i0_candidats": CF.i0_candidats()}, "selecció": []}
     h = _js("(CF_PAS = 'i0', CF_PINTA.i0())", pl, tmp_path)
     assert "Cap candidat del demo" in h and str(tmp_path / "res") in h and "<svg" in h      # el mapa es pinta igualment
+
+
+# ── la pestanya «Demo»: el demo ESP3-DISS-F01 de dalt a baix, només de main de neudet ──────────────────
+def _neu_json(rel):
+    """Un fitxer de main de neudet, tal com el llegeix la UI: per fer-lo de font de veritat al test."""
+    return json.loads((_NEU / rel).read_text(encoding="utf-8"))
+
+
+@real
+def test_bessó_el_demo_llegeix_main_de_neudet_i_no_calcula_res():
+    d = CF.demo()
+    assert d["hi_ha"] and d["n"] == 3 and d["problemes"] == [], d["problemes"]
+    av = _neu_json("disseny/campanyes/dis_f4_reserva/resultats/avaluacio.json")
+    jud = _neu_json("disseny/campanyes/dis_f5_g4/resultats/judici.json")
+    fila = {f["rol"]: f for f in av["resultats"] if isinstance(f, dict) and "O_2M" in f}
+    for t in d["taula"]:
+        f = fila.get(t["rol"])
+        if f is not None:
+            assert t["o_cerca"]["valor"] == f["O_200k"]                    # l'O de la cerca: `O_200k`, mai `previst`
+            assert t["o_xarxa"]["valor"] == f["O_2M"] and t["o_xarxa"]["sigma"] == f["sigma_2M"]
+        jg = ((jud.get("O") or {}).get("g4") or {}).get(t["rol"])
+        if jg:
+            assert t["o_g4"]["valor"] == jg["O"] and t["o_g4"]["sigma"] == jg["sigma"]
+        pb = (jud.get("porta_b") or {}).get(t["rol"])
+        if pb:
+            assert t["base_cas_g4"]["q"] == pb["q"] and t["base_cas_g4"]["veredicte"] == pb["veredicte"]
+    assert d["sol"] == jud["sol"] and d["sol_font"].endswith("dis_f5_g4/resultats/judici.json#sol")
+
+
+@real
+def test_l_O_del_demo_no_surt_de_previst_valor_de_l_export():
+    """Albert: «No facis servir `previst.valor` de l'export: avui és el de 200k.»"""
+    d = CF.demo()
+    av = _neu_json("disseny/campanyes/dis_f4_reserva/resultats/avaluacio.json")
+    roles_200k = {f["rol"] for f in av["resultats"] if isinstance(f, dict) and "O_200k" in f}
+    for p in sorted((_NEU / CF.DEMO_DIS_REL).glob("*/candidats.json")):
+        rel = str(p.relative_to(_NEU))
+        prev = ((json.loads(p.read_text(encoding="utf-8"))["candidats"][0].get("registre") or {}).get("previst") or {})
+        fila = next(t for t in d["taula"] if t["fitxer"] == rel)
+        # la font de la xarxa és la reavaluació (`O_2M`) o el judici (`O.xarxa[<rol>]`), mai l'export
+        assert "candidats.json" not in fila["o_xarxa"]["font"]
+        assert fila["o_xarxa"]["font"].endswith(".O_2M") or fila["o_xarxa"]["font"].endswith(f"O.xarxa[{fila['rol']}]")
+        # la cerca només surt d'`O_200k`: allà on la reavaluació no ho declara, no hi ha O de cerca…
+        assert fila["o_cerca"] is None or fila["o_cerca"]["font"].endswith(".O_200k")
+        if fila["rol"] not in roles_200k:
+            assert fila["o_cerca"] is None or fila["o_cerca"]["valor"] is None   # …ni el `previst.valor` de l'export
+
+
+@real
+def test_l_N_de_geant4_i_la_porta_són_les_que_el_campanya_declara():
+    import yaml
+    d = CF.demo()
+    v = yaml.safe_load((_NEU / "disseny/campanyes/dis_f5_g4/campanya.yaml").read_text(encoding="utf-8"))
+    assert d["n_g4"] == v["verificacio"]["n_per_energia"] == 400_000
+    assert d["n_g4_font"] == "dis_f5_g4/campanya.yaml#verificacio.n_per_energia"
+    assert {b["porta"] for b in d["xarxa_vs_g4"]["biaix"].values()} == {v["verificacio"]["porta"]}
+
+
+@real
+def test_bessó_el_quocient_són_les_xifres_del_fitxer_de_geant4():
+    d = CF.demo()
+    q = _neu_json("disseny/campanyes/dis_f5_g4/resultats/quocient_ext_int.json")
+    for rol, r in d["xarxa_vs_g4"]["quocient"].items():
+        src = q["res"][rol]
+        assert r["E_MeV"] == src["E_MeV"] and r["quocient"] == src["quocient"]
+        assert r["sigma_quocient"] == src["sigma_quocient"]
+        assert r["font"] == f"dis_f5_g4/resultats/quocient_ext_int.json#res[{rol}]"
+
+
+@real
+def test_el_demo_no_duix_cap_ruta_absoluta_de_la_màquina():
+    s = json.dumps(CF.demo(), ensure_ascii=False)
+    assert str(Path.home()) not in s and str(_NEU) not in s
+    d = CF.demo()
+    assert d["arrel_font"] == "NEUDET_ROOT/" + CF.CAMPANYES_REL
+    assert d["dis_font"] == "NEUDET_ROOT/" + CF.DEMO_DIS_REL
+    assert all(g["domini_font"] and not g["domini_font"].startswith("/") for g in d["geometries"])
+
+
+@real
+def test_l_escala_de_las_geometries_surt_del_bloc_declarat_per_domini():
+    d = CF.demo()
+    blocs = {tuple(g["domini"]["bloc"]["mides_cm"]) for g in d["geometries"]}
+    assert blocs and all(len(b) == 3 for b in blocs)
+    assert all(g["n_tubs"] == len(g["tubs"]) for g in d["geometries"])
+    assert all(t["cotes"] for g in d["geometries"] for t in g["tubs"])     # cotes del catàleg, mai inventades
+
+
+@real
+def test_bessó_les_àncores_del_demo_resolen_i_el_text_literal_es_el_de_main_de_neidet():
+    docs = {a["id"]: a for a in CF.docs()["ancores"]}
+    from simui.ancores_neudet import ANCORES_CFAST
+    for id_ in CF.DEMO_DOC_ANCORES:
+        a = docs[id_]
+        assert a["linia"] is not None, f"{id_}: l'àncora no resol"
+        linia = (_NEU / a["fitxer"]).read_text(encoding="utf-8").splitlines()[a["linia"] - 1]
+        assert linia == a["text"] and any(re.search(p, linia) for p in ANCORES_CFAST[id_][2])
+
+
+@real
+def test_el_demo_diu_el_que_falta_i_no_tapa_cap_cel_buida():
+    d = CF.demo()
+    txt = " ".join(d["falten"])
+    assert "previst.valor" in txt and "motor" in txt and "2.000.000" in txt
+    base = next(t for t in d["taula"] if t["rol"] == "base_3t")            # la base no té O de cerca: ho diu
+    assert base["o_cerca"] is None and base["eps_min_B0"] is None
+
+
+def test_el_demo_sense_exports_diu_on_ha_buscat_i_no_inventa_res(tmp_path, monkeypatch):
+    """Un `NEUDET_ROOT` buit: la vista ho diu amb el camí relativ i no envia cap valor."""
+    monkeypatch.setattr(CF.DES, "neudet_root", lambda: tmp_path)
+    d = CF.demo()
+    assert d["hi_ha"] is False and d["taula"] == [] and d["cerca"] == [] and d["geometries"] == []
+    assert d["dis_font"] == "NEUDET_ROOT/" + CF.DEMO_DIS_REL and d["arrel_font"] == "NEUDET_ROOT/" + CF.CAMPANYES_REL
+    # els `falten` diuen on ha buscat (el `NEUDET_ROOT` apuntat), però cap camp de dades porta un camí absolut
+    for cel in (d["taula"], d["cerca"], d["geometries"], d["xarxa_vs_g4"], d["doc"]):
+        assert str(tmp_path) not in json.dumps(cel), cel
+    assert any("cap export del demo" in f for f in d["falten"])
+
+
+@real
+@node
+def test_la_pestanya_demo_pinta_les_cinc_partes_des_de_dades_reals(tmp_path, tot):
+    pl = {"tot": tot, "vistes": {"demo": CF.demo()}, "selecció": []}
+    h = _js("(CF_PAS = 'demo', CF_PINTA.demo())", pl, tmp_path)
+    d = CF.demo()
+    # 1 · Resultat, amb Geant4 destacat i l'àncora literal de neidet
+    assert "1 · Resultat" in h and "La columna de Geant4 és la que es cita" in h
+    assert "O en MeV; menys és millor" in h and "DEMO_O_MEV" in h
+    assert "N = 400.000" in h and "N = 2.000.000" in h
+    # 2 · Geometries: les tres, XY i XZ, a la mateixa escala
+    assert "2 · Geometries" in h and h.count("<svg") >= 6 and "Escala comuna" in h
+    assert "no declara l'eix dels tubs" in h
+    for g in d["geometries"]:
+        assert g["nom"] in h
+    # 3 · Es pot confiar en la xarxa?: barres d'error i la línia del zero, un per control
+    assert "3 · Es pot confiar en la xarxa?" in h
+    n_graf = len(d["xarxa_vs_g4"]["quocient"]) + len(d["xarxa_vs_g4"]["biaix"])    # quocient + biaix, cadascuna amb el zero
+    assert h.count("la línia del zero") == n_graf and n_graf > 0
+    # 4 · Cerca: l'avís que demana Albert, literal
+    assert "4 · Cerca" in h and "Cerca a 200k, σ ≈ 0,04–0,08." in h
+    assert "cap candidat d'aquí és definitiu" in h
+    # 5 · 3 tubs contra 4, i «Què no demostra» enllaçat
+    assert "5 · 3 tubs contra 4" in h and "DEMO_QUENOC" in h and "Què no demostra" in h
+    assert "el control de la xarxa" in h and "el control a Geant4" in h
+    assert "undefined" not in h and "object Object" not in h               # cap camp que no s'ha pogut pessar

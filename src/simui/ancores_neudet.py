@@ -151,6 +151,10 @@ ANCORES_CFAST: Dict[str, Anc] = {
     "PRE_B2_LI_PENDENT": _e("ESP3_CFAST_PRE_B2.md", r"marcar Li pendent i la resta provisional"),
     "PRE_B2_JUDICI": _e("ESP3_CFAST_PRE_B2.md",
                         r"No es pot traslladar el judici del comptatge a l'espectrometria"),
+    # El pas «Demo» del laboratori (ESP3-DISS-F01): les dues frases de la §9.3 que la taula cita literals —
+    # què és O i què no demostra el demo. Es citen, mai no es copien a la UI.
+    "DEMO_O_MEV": _e("ESP3_DISSENY_INVERS.md", r"^O en MeV; menys és millor"),
+    "DEMO_QUENOC": _e("ESP3_DISSENY_INVERS.md", r"^\*\*Què no demostra\.\*\*"),
 }
 
 

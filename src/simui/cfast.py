@@ -1421,7 +1421,7 @@ def i0_candidats(index_R: Optional[Any] = None) -> Dict[str, Any]:
     base: Dict[str, Any] = {"arrel": str(arrel), "arrel_font": font, "buscat": patró, "n_final": N_FINAL_DEMO,
                             "n_final_font": "coordinador del núvol, 22-12-2026 (cap fitxer de neudet no declara l'N final)",
                             "eix_font": EIX_FONT, "inicial": I0_CAND_INICIAL, "inicial_final": None}
-    camps = sorted(p.parent for p in arrel.glob("*/campanya.yaml") if _es_demo(p)) if arrel.is_dir() else []
+    camps = _camps_demo(arrel)
     if not camps:
         return {**base, "hi_ha": False, "n": 0, "candidats": [], "campanyes": {}, "problemes": [],
                 "falten": [f"cap candidat del demo: no hi ha {arrel} o cap `campanya.yaml` que hi declari `resum: '{I0_DEMO_MARCA}…'`. "
@@ -1476,6 +1476,373 @@ def i0_candidats(index_R: Optional[Any] = None) -> Dict[str, Any]:
             "campanyes": campanyes, "problemes": problemes, "falten": falten}
 
 
+# ── el demo ESP3-DISS-F01, pas «Demo» (LAB-CFAST) ───────────────────────────────────────────────────────
+#: Els exports del dissenyador del demo: `disseny/cfast/dis/<nom>/candidats.json`. La UI no en fixa els noms:
+#: surten **tots** els directoris amb `candidats.json` que hi ha sota `dis/`.
+DEMO_DIS_REL = "disseny/cfast/dis"
+#: El document del demo (§9.3). El text **no es copia aquí**: es cita per àncora (`ANCORES_CFAST`), amb el
+#: `fitxer:línia` que `ancores_neudet` resol contra neidet. Aquí només hi ha el camí, per enllaçar-lo.
+DEMO_DOC_REL = "docs/site/espectrometria/ESP3_DISSENY_INVERS.md"
+#: Les àncores del demo que la pàgina cita literals: què és O, i «Què no demostra».
+DEMO_DOC_ANCORES = ("DEMO_O_MEV", "DEMO_QUENOC")
+#: Els resultats del demo que ja no són «cap xifra final»: la reavaluació a 2·10⁶ i la verificació a Geant4
+#: són motors diferents, i cada columna de la taula porta el `motor` que neidet escriu, no la seva N (ordre
+#: d'Albert, 22-12-2026: «etiqueta-la pel motor, no per N»).
+DEMO_N_CERCA_REL = "sense_verificacio.N"
+
+
+def _camps_demo(arrel: Path) -> List[Path]:
+    """Les carpetes de `disseny/campanyes/` que el seu `campanya.yaml` declara del demo (`resum` que comença
+    per «DEMO»). Cap id de campanya s'escriu aquí: el que n'escriu neudet surt."""
+    return sorted(p.parent for p in arrel.glob("*/campanya.yaml") if _es_demo(p)) if arrel.is_dir() else []
+
+
+def _num_demo(d: Any, clau: str) -> Optional[float]:
+    """Un nombre finit del diccionari, o `None` si no hi és. No es converteix res."""
+    return float(d[clau]) if isinstance(d, dict) and _finit_i0(d.get(clau)) else None
+
+
+def _camp_de_procedencia(reg: Dict[str, Any], camps: Sequence[Path], nom: str,
+                         falten: List[str]) -> Optional[Path]:
+    """La campanya d'origen del candidat: el `fitxer` que `registre.procedencia` declara
+    (`disseny/campanyes/<id>/resultats/…`) diu quina és; la UI no ho dedueix del nom de l'export."""
+    prov = reg.get("procedencia")
+    fitxer = prov.get("fitxer") if isinstance(prov, dict) else None
+    if not isinstance(fitxer, str) or not fitxer:
+        falten.append(f"{nom}: `registre.procedencia.fitxer` no hi és — sense ell no es pot llegir l'avaluació "
+                      f"ni el domini del candidat. Qui ho escriu és l'export del dissenyador (`{DEMO_DIS_REL}/<nom>/candidats.json`).")
+        return None
+    for c in camps:
+        if f"/{c.name}/" in fitxer or fitxer.endswith("/" + c.name):
+            return c
+    falten.append(f"{nom}: `registre.procedencia.fitxer` = {fitxer!r} no cau a cap campanya del demo "
+                  f"({[c.name for c in camps] or 'cap una'}): l'avaluació i el domini no es poden llegir.")
+    return None
+
+
+def _fila_avaluacio(camp: Optional[Path], exp: Dict[str, Any], falten: List[str]
+                    ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    """La fila d'`avaluacio.json` d'aquest candidat, i la clau amb què s'ha trobat. S'uneix per `rol` i, si no
+    hi és, per les `etapes` que l'export declara: les dues claus les escriu neidet, la UI no inventa cap unió."""
+    if camp is None:
+        return None, None
+    ruta = camp / "resultats" / "avaluacio.json"
+    if not ruta.is_file():
+        falten.append(f"{exp['nom']}: no hi ha {ruta.relative_to(DES.neudet_root())}: l'O de la cerca i la de "
+                      f"2·10⁶ no es poden llegir. Qui l'escriu és `scripts/disseny/disf_reserva.py` de neidet.")
+        return None, None
+    d = _carrega_json(ruta, "l'avaluació del demo")
+    files = d.get("resultats")
+    if not isinstance(files, list):
+        falten.append(f"{ruta.relative_to(DES.neudet_root())}: `resultats` no és una llista (és "
+                      f"{type(files).__name__}): cap O del demo es pot llegir.")
+        return None, None
+    rel = str(ruta.relative_to(DES.neudet_root()))
+    clau = "rol"
+    fila = next((r for r in files if isinstance(r, dict) and r.get("rol") == exp["rol"]), None)
+    if fila is None and exp["etapes"]:
+        clau = "etapa"
+        fila = next((r for r in files if isinstance(r, dict) and r.get("etapa") in exp["etapes"]), None)
+    if fila is None:
+        falten.append(f"{exp['nom']} (`rol: {exp['rol']}`, etapes {exp['etapes']}): no hi ha cap fila de "
+                      f"{rel}#resultats que s'uneix amb l'export. Neidet hauria d'escriure-hi la unió.")
+        return None, None
+    return fila, f"{rel}#resultats[{clau}={fila.get(clau)}]"
+
+
+def _demo_exports(dis: Path, falten: List[str]) -> List[Dict[str, Any]]:
+    """Els exports del dissenyador del demo, un per mètode, amb el que cada fitxer declara (mai res deduït)."""
+    out = []
+    for p in sorted(dis.glob("*/candidats.json")):
+        rel = str(p.relative_to(DES.neudet_root()))
+        d = _carrega_json(p, "l'export de candidats del demo")
+        cands = d.get("candidats")
+        if not (isinstance(cands, list) and cands and isinstance(cands[0], dict)):
+            falten.append(f"{rel}: `candidats` ha de ser una llista amb almenys un candidat (és "
+                          f"{type(cands).__name__}).")
+            continue
+        c0 = cands[0]
+        reg = c0.get("registre") if isinstance(c0.get("registre"), dict) else {}
+        if not reg:
+            falten.append(f"{rel}: el candidat no porta `registre`: ni mètode, ni tubs, ni O. Neidet ho escriu a l'export.")
+            continue
+        tubs = reg.get("tubs") if isinstance(reg.get("tubs"), list) else []
+        out.append({"nom": p.parent.name, "rel": rel, "rol": c0.get("rol"), "avis": d.get("avis"),
+                    "schema": d.get("schema"), "sense_verificacio": d.get("sense_verificacio"),
+                    "etapes": c0.get("etapes") if isinstance(c0.get("etapes"), list) else [],
+                    "registre": reg, "tubs": tubs, "meta": meta_de(p)})
+    return out
+
+
+def _n_verificacio(yaml_: Path, falten: List[str]) -> Tuple[Optional[int], Optional[str], str]:
+    """`(n_per_energia, porta, font)` del `campanya.yaml`: l'N i la porta que neidet **declara** per a la
+    verificació. Cap suma de lots: si el camp no hi és, `n` queda a `None` i la columna en diu."""
+    rel = f"{yaml_.parent.name}/campanya.yaml"
+    font = f"{rel}#verificacio.n_per_energia"
+    try:
+        import yaml
+        d = yaml.safe_load(yaml_.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001 — es diu, no es calla
+        falten.append(f"{rel}: no s'ha pogut llegir el yaml ({exc}): l'N de Geant4 no es pot llegir.")
+        return None, None, font
+    v = d.get("verificacio") if isinstance(d, dict) else None
+    n = v.get("n_per_energia") if isinstance(v, dict) else None
+    porta = v.get("porta") if isinstance(v, dict) else None
+    return (int(n) if isinstance(n, int) and not isinstance(n, bool) else None), porta, font
+
+
+def _cerca_candidats(exp: Dict[str, Any], finals: set, falten: List[str]) -> List[Dict[str, Any]]:
+    """Tots els candidats de la cerca (200k) d'un export, normalitzats **sense calcular res**: `O`, `sigma`,
+    `estat`, `motius` i `eps_min_B0` es llegeixen tal com els escriu neidet, i el que un export no declara
+    queda a `None`. Els dos formats que avui escriu neidet (l'export de la base imbrica `M3`/`M2`; els altres
+    dos van plans) es llegeixen tots dos."""
+    sv = exp.get("sense_verificacio")
+    if not isinstance(sv, dict) or not isinstance(sv.get("candidats"), list):
+        falten.append(f"{exp['rel']}: no hi ha `sense_verificacio.candidats`: la cerca del mètode "
+                      f"{exp['nom']} no es pot dibuixar.")
+        return []
+    out = []
+    for c in sv["candidats"]:
+        if not isinstance(c, dict):
+            continue
+        imbricat = isinstance(c.get("M3"), dict)
+        base = c.get("M3") if imbricat else c
+        nom = c.get("nom") or c.get("etapa") or base.get("etapa")
+        out.append({"mètode": exp["rol"], "export": exp["nom"], "nom": nom,
+                    "estat": base.get("estat"), "motius": base.get("motius") or [],
+                    "O": _num_demo(base, "O"), "sigma": _num_demo(base, "sigma"),
+                    "eps_min_B0": _num_demo(base, "eps_min_B0"), "eps_star": base.get("eps_star"),
+                    "eps_star_sigma": base.get("eps_star_sigma"),
+                    "finalista": nom in finals,
+                    "sota_terra": str(base.get("estat") or "").lower().startswith("sota"),
+                    "n": sv.get("N")})
+    return out
+
+
+def demo(index_R: Optional[Any] = None) -> Dict[str, Any]:
+    """El demo ESP3-DISS-F01 de dalt a baix: la taula base · directe · invers (O de la cerca, la de 2·10⁶ i la
+    de Geant4), les tres geometries a la mateixa escala, el quocient exterior/interior i el biaix
+    xarxa/Geant4 per energia, tots els candidats de la cerca, i el control de 3 tubs contra 4.
+
+    **Només lectura i cap càlcul**: cada xifra surt del fitxer que diu la seva `font` (`fitxer#clau`) i els
+    veredictes viatgen literals. L'O de la cerca i la de 2·10⁶ es llegeixen d'`avaluacio.json` (`O_200k`,
+    `O_2M`, `sigma_2M`), **no** de `previst.valor` de l'export (avui és el de 200k); la de Geant4 surt de
+    `judici.json#O.g4` amb el `motor` que neidet escriu (`verificat.motor`) i la N que declara el
+    `campanya.yaml` (`verificacio.n_per_energia`). Cada columna es etiqueta pel **motor**, no per la seva N.
+    El que falta no es calcula: es diu a `falten` amb el camí exacte. `index_R` s'ignora.
+    """
+    root = DES.neudet_root()
+    falten: List[str] = []
+    camps_dir = root / CAMPANYES_REL
+    camps = _camps_demo(camps_dir)
+    dis = root / DEMO_DIS_REL
+    cat = _catalog_tubs(falten)
+    exports = _demo_exports(dis, falten) if dis.is_dir() else []
+    #: les rutes viatgen relatives (`NEUDET_ROOT/…`): cap camí absolut de la màquina a la payload.
+    base: Dict[str, Any] = {"arrel": CAMPANYES_REL, "arrel_font": "NEUDET_ROOT/" + CAMPANYES_REL,
+                            "dis": DEMO_DIS_REL, "dis_font": "NEUDET_ROOT/" + DEMO_DIS_REL,
+                            "n_final": N_FINAL_DEMO,
+                            "n_final_font": "coordinador del núvol, 22-12-2026 (cap fitxer de neudet no declara l'N final)",
+                            "doc": DEMO_DOC_REL, "doc_ancores": list(DEMO_DOC_ANCORES),
+                            "campanyes_demo": [c.name for c in camps]}
+    if not exports:
+        falten.append(f"cap export del demo: no hi ha {base['dis_font']}/*/candidats.json. L'escriu el dissenyador de "
+                      f"neidet (`scripts/disseny/`); la UI no en inventa cap valor.")
+        return {**base, "hi_ha": False, "n": 0, "taula": [], "geometries": [], "xarxa_vs_g4": {},
+                "cerca": [], "control_3v4": {}, "problemes": [], "falten": falten}
+
+    # La campanya de Geant4 del demo: la que té `resultats/judici.json`. Cap id escrit aquí.
+    g4 = next((c for c in camps if (c / "resultats" / "judici.json").is_file()), None)
+    judici = _carrega_json(g4 / "resultats" / "judici.json", "el judici del demo") if g4 else None
+    n_g4, porta_g4, n_g4_font = None, None, None
+    if g4 is not None:
+        n_g4, porta_g4, n_g4_font = _n_verificacio(g4 / "campanya.yaml", falten)
+        if n_g4 is None:
+            falten.append(f"{g4.name}: `verificacio.n_per_energia` no hi és ({n_g4_font}): la N de Geant4 no es "
+                          f"declara i la columna no en porta cap (no se sumen els lots).")
+    else:
+        falten.append(f"cap campanya del demo té `resultats/judici.json` (a {camps_dir}): la columna de Geant4, "
+                      f"el quocient exterior/interior i el control de 3 tubs no es poden llegir.")
+
+    # `sol` (ε* del sòl): el declara l'avaluació i el judici; es llegeix tal qual.
+    sol: Dict[str, Any] = {}
+    sol_font = None
+    for camp, clau in ((camps[0] if camps else None, "avaluacio.json"), (g4, "judici.json")):
+        if camp is None:
+            continue
+        ruta = camp / "resultats" / clau
+        if not ruta.is_file():
+            continue
+        d = _carrega_json(ruta, "l'avaluació del demo")
+        if isinstance(d.get("sol"), dict):
+            sol = d["sol"]
+            sol_font = f"{ruta.relative_to(root)}#sol"
+            break
+    if not sol:
+        falten.append("no hi ha `sol` (ε* del sòl) a `avaluacio.json` ni a `judici.json`: la columna ε*/sòl i la "
+                      "línia del sòl no es poden dibuixar. Neidet l'escriu a `scripts/disseny/disf_*.py`.")
+
+    taula: List[Dict[str, Any]] = []
+    geometries: List[Dict[str, Any]] = []
+    cerca: List[Dict[str, Any]] = []
+    finals: set = set()
+    for exp in exports:
+        reg = exp["registre"]
+        camp = _camp_de_procedencia(reg, camps, exp["nom"], falten)
+        fila, fila_font = _fila_avaluacio(camp, exp, falten)
+        if fila is not None and str(fila.get("estat") or "").lower() == "ok":
+            if fila.get("etapa"):
+                finals.add(fila["etapa"])
+            if fila.get("etapa_origen"):
+                finals.add(fila["etapa_origen"])
+        # l'O de la cerca i el de la reavaluació: `avaluacio.json`, mai `previst.valor` de l'export
+        o_cerca = None
+        o_xarxa = None
+        if fila is not None:
+            if _num_demo(fila, "O_200k") is not None:
+                o_cerca = {"valor": _num_demo(fila, "O_200k"), "n": None,
+                           "motor": (reg.get("previst") or {}).get("motor") if isinstance(reg.get("previst"), dict) else None,
+                           "font": fila_font + ".O_200k" if fila_font else None}
+            if _num_demo(fila, "O_2M") is not None:
+                o_xarxa = {"valor": _num_demo(fila, "O_2M"), "sigma": _num_demo(fila, "sigma_2M"),
+                           "n": N_FINAL_DEMO, "motor": None,
+                           "font": fila_font + ".O_2M" if fila_font else None}
+        if o_xarxa is None and judici is not None:
+            j = ((judici.get("O") or {}).get("xarxa") or {}).get(exp["rol"])
+            if isinstance(j, dict) and _num_demo(j, "O") is not None:
+                o_xarxa = {"valor": _num_demo(j, "O"), "sigma": _num_demo(j, "sigma"), "n": N_FINAL_DEMO, "motor": None,
+                           "font": f"{g4.name}/resultats/judici.json#O.xarxa[{exp['rol']}]",
+                           "nota": "cap fila d'`avaluacio.json` s'uneix amb aquest export: la xifra surt del judici, "
+                                   "que és el mateix valor; la UI no en dedueix cap unió nova."}
+        # la verificació a Geant4: `judici.json#O.g4` (O i σ) i el `motor` de l'export
+        o_g4 = None
+        if judici is not None:
+            jg = ((judici.get("O") or {}).get("g4") or {}).get(exp["rol"])
+            if isinstance(jg, dict) and _num_demo(jg, "O") is not None:
+                v = reg.get("verificat") if isinstance(reg.get("verificat"), dict) else {}
+                o_g4 = {"valor": _num_demo(jg, "O"), "sigma": _num_demo(jg, "sigma"), "n": n_g4,
+                        "motor": v.get("motor"), "estat": jg.get("estat"), "motius": jg.get("motius") or [],
+                        "font": f"{g4.name}/resultats/judici.json#O.g4[{exp['rol']}]",
+                        "motor_font": f"{exp['rel']}#candidats[0].registre.verificat.motor"}
+        # base / cas (Geant4): `judici.json#porta_b[<rol>].q`, tal com el escriu neidet
+        bc = None
+        if judici is not None:
+            pb = (judici.get("porta_b") or {}).get(exp["rol"])
+            if isinstance(pb, dict):
+                bc = {k: pb.get(k) for k in ("q", "delta_O", "sigma_delta", "veredicte")}
+                bc["font"] = f"{g4.name}/resultats/judici.json#porta_b[{exp['rol']}]"
+        # l'ε* del mètode: el declara l'export per candidat (`sense_verificacio.candidats[].eps_star`), no l'avaluació
+        sc = _cerca_candidats(exp, finals, falten)
+        cerca += sc
+        eps_star = next((c["eps_star"] for c in sc if c["finalista"] and isinstance(c["eps_star"], dict)), None)
+        taula.append({"nom": exp["nom"], "rol": exp["rol"], "fitxer": exp["rel"], "avis": exp["avis"],
+                      "metode": reg.get("metode"), "generador": reg.get("generador_disseny"),
+                      "id_demanda": reg.get("id_demanda"), "llavor": reg.get("llavor"), "A": reg.get("A"),
+                      "etapes": exp["etapes"], "estat": (fila or {}).get("estat"),
+                      "eps_min_B0": _num_demo(fila, "eps_min_B0"),
+                      "o_cerca": o_cerca, "o_xarxa": o_xarxa, "o_g4": o_g4, "base_cas_g4": bc,
+                      "eps_star": eps_star,
+                      "eps_star_font": f"{exp['rel']}#sense_verificacio.candidats[finalista].eps_star",
+                      "eps_min_B0_font": fila_font + ".eps_min_B0" if fila_font else None,
+                      "eps_sol": sol or None, "eps_sol_font": sol_font,
+                      "problemes": []})
+        # la geometria: els tubs de l'export, amb les cotes del catàleg; el bloc, el forat i la font del `domini`
+        dom = _domini_de(camp / "campanya.yaml", falten) if camp is not None else None
+        if dom is not None:
+            dom.pop("font_fitxer", None)   # la font viatja com a `domini_font`, relativa; cap ruta absoluta a la payload
+        tubs = []
+        for t in exp["tubs"]:
+            if not (isinstance(t, dict) and all(_finit_i0(t.get(k)) for k in ("x", "y", "z"))):
+                taula[-1]["problemes"].append(f"{exp['rel']}: tub {t!r}: calen x, y, z finits.")
+                continue
+            cot = cat.get(t.get("tipus"))
+            tubs.append({"x": t["x"], "y": t["y"], "z": t["z"], "tipus": t.get("tipus"),
+                         "cotes": None if cot is None else {k: cot[k] for k in CAND_TUB_COTES if k in cot}})
+        geometries.append({"nom": exp["nom"], "rol": exp["rol"], "fitxer": exp["rel"], "metode": reg.get("metode"),
+                           "tubs": tubs, "domini": dom, "n_tubs": len(tubs),
+                           "domini_font": (f"{camp.name}/campanya.yaml#domini" if camp is not None else None),
+                           "cat_font": CATALOG_REL})
+
+    # es pot confiar en la xarxa? quocient exterior/interior i biaix punt per punt, per energia
+    xarxa_vs_g4: Dict[str, Any] = {}
+    quocient = {}
+    biaix = {}
+    if g4 is not None:
+        ruta_q = g4 / "resultats" / "quocient_ext_int.json"
+        ruta_c = g4 / "resultats" / "control_3v3_xarxa.json"
+        rel_q = f"{g4.name}/resultats/quocient_ext_int.json"
+        if ruta_q.is_file():
+            q = _carrega_json(ruta_q, "el quocient exterior/interior del demo")
+            for rol, r in (q.get("res") or {}).items():
+                if not isinstance(r, dict):
+                    continue
+                quocient[rol] = {k: r.get(k) for k in ("E_MeV", "quocient", "sigma_quocient", "interior",
+                                                       "sigma_interior", "exterior", "sigma_exterior")}
+                quocient[rol]["font"] = f"{rel_q}#res[{rol}]"
+        else:
+            falten.append(f"no hi ha {ruta_q.relative_to(root)}: el quocient exterior/interior per energia no es pot dibuixar.")
+        if judici is not None:
+            for rol, r in (judici.get("porta_a") or {}).items():
+                if not isinstance(r, dict):
+                    continue
+                E = (quocient.get(rol) or {}).get("E_MeV") or []
+                ppr = r.get("punt_per_punt_rel")
+                nota = None
+                if isinstance(ppr, list) and ppr and isinstance(E, list) and any(
+                        isinstance(x, list) and len(x) != len(E) for x in ppr):
+                    ppr = None
+                    nota = ("`porta_a[...].punt_per_punt_rel` no té tants valors com la graella declarada "
+                            f"({len(E)} energies): no es dibuixa punt per punt.")
+                biaix[rol] = {"per_tub": r.get("per_tub"), "grups": r.get("grups"),
+                              "E_MeV": E, "punt_per_punt_rel": ppr,
+                              "E_font": f"{rel_q}#res[{rol}].E_MeV" if E else None, "nota": nota,
+                              "font": f"{g4.name}/resultats/judici.json#porta_a[{rol}]",
+                              "porta": porta_g4,
+                              "porta_font": f"{g4.name}/campanya.yaml#verificacio.porta" if porta_g4 else None}
+        if not ruta_c.is_file():
+            falten.append(f"no hi ha {ruta_c.relative_to(root)}: el control de 3 tubs contra 4 no es pot llegir.")
+
+    # control de 3 tubs contra 4: el de la xarxa i el de Geant4, amb els veredictes literals
+    control: Dict[str, Any] = {"xarxa": None, "g4": None, "avis": []}
+    if judici is not None and isinstance(judici.get("control_g4"), dict):
+        control["g4"] = judici["control_g4"]
+        control["g4_font"] = f"{g4.name}/resultats/judici.json#control_g4"
+    if g4 is not None and (g4 / "resultats" / "control_3v3_xarxa.json").is_file():
+        c = _carrega_json(g4 / "resultats" / "control_3v3_xarxa.json", "el control de 3 tubs del demo")
+        control["xarxa"] = c.get("control_xarxa")
+        control["xarxa_font"] = f"{g4.name}/resultats/control_3v3_xarxa.json#control_xarxa"
+        if isinstance(c.get("avis"), str):
+            control["avis"].append(c["avis"])
+    if isinstance(judici.get("avis"), str) and judici["avis"] not in control["avis"]:
+        control["avis"].append(judici["avis"])   # els dos fitxers escriuen el mateix avís: no es repeteix a la pàgina
+
+    sense_cotes = sorted({t["tipus"] for g in geometries for t in g["tubs"] if t["cotes"] is None})
+    if sense_cotes:
+        falten.append(f"tipus de tub sense cotes al catàleg (es dibuixen com a punt): {sense_cotes}. "
+                      f"Qui l'escriu és {CATALOG_REL} de neidet.")
+    if any(g["domini"] is None for g in geometries):
+        falten.append("el bloc, el forat i la font no són a l'export del dissenyador: es llegeixen del `domini` del "
+                      "`campanya.yaml` de la campanya d'origen. Neidet hauria d'exportar-los a `candidats.json` si "
+                      "el demo ha de poder llegir-se sense les campanyes.")
+    if any(t["o_xarxa"] is None or t["o_cerca"] is None or t["o_g4"] is None for t in taula):
+        falten.append("cap columna de la taula pot quedar buida sense dir per què: si una O no surt, és que el "
+                      "fitxer que la declara no l'escriu (vegeu les notes de cada fila).")
+    falten.append(f"l'O de la cerca i el de la reavaluació es llegeixen d'`avaluacio.json` (`O_200k`, `O_2M`), no de "
+                  f"`previst.valor` de l'export (avui és el de 200k). Cap fitxer declara el `motor` de les columnes de "
+                  f"xarxa: neidet hauria d'escriure'l a cada fila d'`avaluacio.json`.")
+    falten.append(f"l'N de la cerca ({DEMO_N_CERCA_REL}) i l'N de Geant4 (`verificacio.n_per_energia`) els declaren "
+                  f"els propis fitxers; l'N de la reavaluació ({N_FINAL_DEMO:,}".replace(",", ".") + ") no: és la "
+                  f"constant de la UI ({base['n_final_font']}).")
+    falten.append("el biaix punt per punt (`judici.json#porta_a[<rol>].punt_per_punt_rel`) no porta energies ni σ "
+                  "propies: la graella es llegeix del quocient de la mateixa campanya. Neidet hauria d'escriure-hi "
+                  "`E_MeV` i `sigma` al costat de cada llista.")
+    return {**base, "hi_ha": True, "n": len(taula), "taula": taula, "geometries": geometries,
+            "xarxa_vs_g4": {"quocient": quocient, "biaix": biaix}, "cerca": cerca,
+            "finalistes": sorted(finals), "control_3v4": control, "campanya_g4": g4.name if g4 else None,
+            "n_g4": n_g4, "n_g4_font": n_g4_font, "sol": sol or None, "sol_font": sol_font,
+            "falten": falten, "problemes": []}
+
+
 def pendents() -> Dict[str, Any]:
     """B2 marcat com a pendent, els ganxos de `cf4a/` i `cf4c/` preparats per a la lectura additiva, els
     talls espacials XY/XZ del mapa I0 reservats, i la llista curta del que falten perquè neudet ho exporti.
@@ -1520,7 +1887,7 @@ VISTES_LEVES = (("docs", docs), ("graella", graella), ("pendents", pendents), ("
 VISTES_GREUS = (("comptadors", comptadors), ("galeria", galeria), ("comptatge", comptatge),
                 ("suma_ponderacio", suma_ponderacio), ("pareto", pareto), ("transferencia", transferencia),
                 ("l2b", l2b), ("energia", energia), ("soroll", soroll),
-                ("cf4a", cf4a), ("cf4c", cf4c), ("i0", i0), ("i0_candidats", i0_candidats))
+                ("cf4a", cf4a), ("cf4c", cf4c), ("i0", i0), ("i0_candidats", i0_candidats), ("demo", demo))
 
 
 def tota(index_R: Optional[Any] = None) -> Dict[str, Any]:
