@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -537,19 +538,30 @@ def test_el_validador_refusa_cada_trencament_del_contracte(nom):
 
 
 def _contracte_s92():
-    """`contracte_s92.py` de neudet: de `NEUDET_ROOT` si ja és fusionat, o de la branca ESP3-S92-CONTR (només com a
-    **referència**: no és autoritat fins que es fusioni)."""
+    """`contracte_s92.py` de **`main` de neudet** (`NEUDET_ROOT`), l'únic lloc d'on es llegeix: ja és fusionat
+    (codi `ce4893df`) i cap branca de treball no fa d'autoritat. Si no hi és, el test falla dient on mirar."""
     pytest.importorskip("numpy")
-    cands = [_NEU / "src" / "neudet" / "disseny" / "contracte_s92.py"]
-    cands += sorted((Path.home() / "projects" / "wt").glob("neudet_ESP3*S92*CONTR*/src/neudet/disseny/contracte_s92.py"))
-    for f in cands:
-        if f.is_file():
-            spec = importlib.util.spec_from_file_location("contracte_s92_ref", f)
-            mod = importlib.util.module_from_spec(spec)
-            sys.modules["contracte_s92_ref"] = mod
-            spec.loader.exec_module(mod)
-            return mod
-    pytest.skip("neudet encara no té `contracte_s92.py` (ni fusionat ni a la branca ESP3-S92-CONTR)")
+    f = _NEU / "src" / "neudet" / "disseny" / "contracte_s92.py"
+    assert f.is_file(), (f"{f} no existeix: el contracte §9.2 és a `main` de neudet (ce4893df); comprova NEUDET_ROOT "
+                         f"({_NEU}) i que sigui el checkout de `main`")
+    spec = importlib.util.spec_from_file_location("contracte_s92_ref", f)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["contracte_s92_ref"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_bessó_el_contracte_es_llegeix_de_main_de_neudet_i_no_d_una_branca():
+    c = _contracte_s92()
+    f = Path(c.__file__).resolve()
+    assert f == (_NEU / "src" / "neudet" / "disseny" / "contracte_s92.py").resolve()
+    assert "/wt/" not in str(f)                                    # cap worktree de branca
+    if not (_NEU / ".git").exists():
+        pytest.skip("NEUDET_ROOT no és un checkout git")
+    r = subprocess.run(["git", "-C", str(_NEU), "ls-tree", "--name-only", "main", "src/neudet/disseny/contracte_s92.py"],
+                       capture_output=True, text=True)
+    assert r.returncode == 0 and r.stdout.strip() == "src/neudet/disseny/contracte_s92.py", \
+        f"el contracte no és a la branca `main` de {_NEU}: {r.stderr.strip() or r.stdout.strip()!r}"
 
 
 def test_bessó_les_capes_els_talls_i_els_rng_son_els_del_contracte_de_neudet():
@@ -576,6 +588,88 @@ def test_bessó_el_que_el_contracte_escriu_el_validador_ho_accepta_i_el_que_refu
         # el contracte refusa ⇒ la UI també (l'invers no cal: la UI és, com a molt, més estricta)
         if contracte_refusa:
             assert CF.valida_mapa_i0(d), f"{nom}: neudet ho refusa i la UI ho deixaria passar"
+
+
+@pytest.fixture(autouse=True)
+def _sense_env_i0(monkeypatch):
+    for k in (CF.I0_ENV_MAPA, CF.I0_ENV_SHA256):
+        monkeypatch.delenv(k, raising=False)
+
+
+def _mapa_i0_a(tmp_path, monkeypatch, d=None):
+    f = tmp_path / "fora_de_git" / "mapa.json"
+    f.parent.mkdir()
+    f.write_bytes(json.dumps(_mapa_i0() if d is None else d).encode())
+    monkeypatch.setenv(CF.I0_ENV_MAPA, str(f))
+    return f
+
+
+def test_i0_amb_el_sha256_esperat_el_verifica_i_amb_un_de_diferent_no_envia_res(tmp_path, monkeypatch):
+    f = _mapa_i0_a(tmp_path, monkeypatch)
+    sha = hashlib.sha256(f.read_bytes()).hexdigest()
+    monkeypatch.setenv(CF.I0_ENV_SHA256, sha[:16].upper())          # el prefix de 16 que cita neudet, en majúscules
+    v = CF.i0()
+    assert v["valid"] and v["sha256_ok"] is True and v["sha256"] == sha and v["rel"] == f"${CF.I0_ENV_MAPA}"
+    assert v["provisional"] == CF.I0_PROVISIONAL and not any("NO verificat" in x for x in v["falten"])
+    monkeypatch.setenv(CF.I0_ENV_SHA256, ("0" if sha[0] != "0" else "1") * 16)
+    v = CF.i0()
+    assert v["hi_ha"] and v["valid"] is False and v["sha256_ok"] is False and "capes" not in v
+    assert "sha256" in v["problemes"][0] and v["sha256"] == sha
+
+
+def test_i0_sense_sha256_esperat_ho_diu_i_no_el_dona_per_bo(tmp_path, monkeypatch):
+    _mapa_i0_a(tmp_path, monkeypatch)
+    v = CF.i0()
+    assert v["valid"] and v["sha256_ok"] is None and v["sha256_esperat"] is None
+    assert any("sha256 NO verificat" in x for x in v["falten"])
+
+
+@pytest.mark.parametrize("dolent", ["abc", "xyz" * 6, "0" * 65])
+def test_i0_un_sha256_esperat_mal_format_s_atura(tmp_path, monkeypatch, dolent):
+    _mapa_i0_a(tmp_path, monkeypatch)
+    monkeypatch.setenv(CF.I0_ENV_SHA256, dolent)
+    with pytest.raises(CF.Esp3Error, match="sha256"):
+        CF.i0()
+
+
+def test_i0_si_el_fitxer_canvia_es_torna_a_llegir_i_a_verificar(tmp_path, monkeypatch):
+    f = _mapa_i0_a(tmp_path, monkeypatch)
+    sha = hashlib.sha256(f.read_bytes()).hexdigest()
+    monkeypatch.setenv(CF.I0_ENV_SHA256, sha)
+    assert CF.i0()["sha256_ok"] is True
+    d = _mapa_i0()
+    d["llavor"] += 1
+    f.write_bytes(json.dumps(d).encode())                           # mateix camí, altre contingut
+    assert CF.i0()["sha256_ok"] is False
+
+
+def test_i0_amb_la_ruta_explicita_que_no_existeix_ho_diu_amb_el_camp_i_l_env(tmp_path, monkeypatch):
+    monkeypatch.setenv(CF.I0_ENV_MAPA, str(tmp_path / "no_hi_es.json"))
+    v = CF.i0()
+    assert v["hi_ha"] is False and "no_hi_es.json" in v["falten"][0] and CF.I0_ENV_MAPA in v["falten"][0]
+
+
+_WT_I0 = Path.home() / "projects" / "wt" / "neudet_ESP3-DISS-F01" / "disseny" / "campanyes" / "dis_f0"
+
+
+def test_bessó_el_mapa_i0_provisional_real_verifica_el_sha256_que_cita_neudet(monkeypatch):
+    """El primer farciment real (22-12, branca agent/ESP3-DISS-F01, fora de git): el sha256 és el que `PLA_I0.md` de
+    neudet cita per a `mapa.json`; passa el validador del contracte i es marca com a provisional."""
+    mapa, pla = _WT_I0 / "i0" / "mapa.json", _WT_I0 / "PLA_I0.md"
+    if not (mapa.is_file() and pla.is_file()):
+        pytest.skip(f"el mapa I0 provisional no és al worktree de neudet ({mapa})")
+    cit = re.search(r"mapa\.json \(sha256 ([0-9a-f]{16,64})", pla.read_text(encoding="utf-8"))
+    assert cit, f"{pla} ja no cita el sha256 de mapa.json amb aquest format: cal mirar-hi el que diu ara"
+    monkeypatch.setenv(CF.I0_ENV_MAPA, str(mapa))
+    monkeypatch.setenv(CF.I0_ENV_SHA256, cit.group(1))
+    v = CF.i0()
+    assert v["sha256_ok"] is True and v["valid"] and v["problemes"] == [], v.get("problemes") or v["falten"]
+    assert v["provisional"] == "provisional (Fase 1 no aprovada)"
+    assert v["capes_absents"] == [] and v["n"] == 5 and len(v["energies_MeV"]) == 27
+    assert v["generador"] and v["generador"].strip().lower() not in CF.I0_RNG_CONEGUTS
+    assert hashlib.sha256(mapa.read_bytes()).hexdigest().startswith(cit.group(1))
+    assert CF.i0() is not None                                       # segona lectura: de la memòria, mateix resultat
+    assert CF.i0()["sha256"] == v["sha256"]
 
 
 def test_sense_mapa_la_vista_i0_ho_diu_i_no_inventa_res():
@@ -706,6 +800,22 @@ def test_la_pestanya_i0_pinta_el_mapa_valid_amb_la_marca_i_els_valors_del_fitxer
     # una cel·la porta el valor del fitxer tal qual: XY, i=2, j=3, e=0 de la capa 0 → 0.0+2+1.5+0
     assert "x = 2 cm · y = 3 cm · 3.5" in html
     assert "abc123" in html and "dissenyador_v1" in html   # procedència
+
+
+@real
+@node
+def test_la_pestanya_i0_diu_si_el_sha256_esta_verificat_no_verificat_o_no_coincideix(tmp_path, tot, monkeypatch):
+    f = _mapa_i0_a(tmp_path, monkeypatch)
+    sha = hashlib.sha256(f.read_bytes()).hexdigest()
+    pinta = lambda: _js("(CF_PAS = 'i0', CF_PINTA.i0())", {"tot": tot, "vistes": {"i0": CF.i0()}, "selecció": []}, tmp_path)
+    h = pinta()
+    assert "sha256 <b>no verificat</b>" in h and "provisional (Fase 1 no aprovada)" in h and "<svg" in h
+    monkeypatch.setenv(CF.I0_ENV_SHA256, sha[:16])
+    h = pinta()
+    assert "sha256 <b>verificat</b>" in h and sha[:16] in h and "<svg" in h
+    monkeypatch.setenv(CF.I0_ENV_SHA256, ("0" if sha[0] != "0" else "1") * 16)
+    h = pinta()
+    assert "sha256 NO coincideix" in h and "<svg" not in h and "<rect" not in h
 
 
 @real

@@ -3024,7 +3024,10 @@ function cfI0(){
       cfTaula(['clau'], (c92.mapa || []).map(x => ({clau: x}))));
     return out.join('');
   }
-  out.push(`<div class="panel warn">${marca} <code>${escD(v.rel)}</code></div>`);
+  const shaTxt = v.sha256_ok === true ? `sha256 <b>verificat</b> (${escD(v.sha256.slice(0, 16))}…)`
+    : v.sha256_ok === false ? `<b>sha256 NO coincideix</b>: fitxer ${escD(String(v.sha256).slice(0, 16))}…, esperat ${escD(v.sha256_esperat)}`
+    : `sha256 <b>no verificat</b> (cap valor esperat; el del fitxer és ${escD(String(v.sha256 || '?').slice(0, 16))}…)`;
+  out.push(`<div class="panel warn">${marca} <code>${escD(v.rel)}</code> · ${shaTxt}</div>`);
   if(!v.valid){
     out.push('<div class="panel bad"><b>El mapa no passa el validador del contracte §9.2: no es dibuixa.</b>' +
       `<ul>${(v.problemes || []).map(x => `<li>${escD(x)}</li>`).join('')}</ul></div>`);
@@ -3045,7 +3048,7 @@ function cfI0(){
     out.push(`<div class="hint">El mapa porta ${v.n} de les ${v.capes_contracte.length} capes del contracte; falten: ` +
       `<b>${v.capes_absents.map(escD).join(', ')}</b>.</div>`);
   out.push('<h4>Procedència</h4>' + cfTaula(['clau', 'valor'], [
-    ['schema', v.schema], ['hash del motor', v.hash_motor], ['generador', v.generador], ['mètode', v.metode],
+    ['schema', v.schema], ['sha256 del fitxer', v.sha256], ['hash del motor', v.hash_motor], ['generador', v.generador], ['mètode', v.metode],
     ['llavor', v.llavor], ['rng', v.rng]].map(([clau, valor]) => ({clau, valor}))));
   return out.join('');
 }

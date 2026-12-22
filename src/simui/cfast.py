@@ -186,6 +186,12 @@ I0_RNG_CONEGUTS = frozenset({"pcg64", "pcg64dxsm", "mt19937", "philox", "sfc64",
 #: La marca que el coordinador del núvol ha ordenat per a tot mapa I0 (21-12-2026) mentre la Fase 1 no s'aprovi.
 #: No és un camp del fitxer: es treu d'aquí quan l'aprovació arribi, no per cap deducció de la UI.
 I0_PROVISIONAL = "provisional (Fase 1 no aprovada)"
+#: El mapa real (13 MB) és **fora de git**, al worktree de neidet; el seu camí i el seu sha256 els donarà el `meta`
+#: de neidet. Mentre no hi sigui, no s'endevina cap camp: la ruta i el sha256 esperat s'hi passen explícits.
+I0_ENV_MAPA = "SIMUI_I0_MAPA"
+I0_ENV_SHA256 = "SIMUI_I0_SHA256"
+I0_SHA256_MIN = 16   # PLA_I0.md de neidet cita el sha256 amb 16 hexadecimals; no se n'accepten de més curts
+_I0_CACHE: Dict[Tuple[str, int, int], Dict[str, Any]] = {}
 
 def _arrel() -> Path:
     return DES.neudet_root() / CFAST_REL
@@ -1179,36 +1185,75 @@ def valida_mapa_i0(d: Any) -> List[str]:
     return err
 
 
-def i0(index_R: Optional[Any] = None) -> Dict[str, Any]:
-    """Mapa invers I0 · `disseny/cfast/i0/mapa.json`, validat contra el contracte i **mai** dibuixat si no el compleix.
+def _i0_ruta() -> Tuple[Path, str]:
+    """On és el mapa I0: `SIMUI_I0_MAPA` (camí explícit, fora de git) o `disseny/cfast/i0/mapa.json`."""
+    import os
+    ex = os.environ.get(I0_ENV_MAPA, "").strip()
+    if ex:
+        return Path(ex).expanduser(), f"${I0_ENV_MAPA}"
+    return _ruta(I0_REL), CFAST_REL + I0_REL
 
-    Si el fitxer no hi és (avui és així), `hi_ha` és fals i la vista segueix reservada. Si hi és, es marca com a
-    `provisional (Fase 1 no aprovada)` (`I0_PROVISIONAL`). Un mapa que no passa el validador no s'envia a la
-    pàgina: es mostren els problemes. `index_R` s'accepta i s'ignora: el mapa és de l'espai, no d'una R.
+
+def _i0_sha_esperat() -> Optional[str]:
+    import os
+    v = os.environ.get(I0_ENV_SHA256, "").strip().lower()
+    if not v:
+        return None
+    if not re.fullmatch(r"[0-9a-f]{%d,64}" % I0_SHA256_MIN, v):
+        raise Esp3Error(f"{I0_ENV_SHA256}={v!r}: ha de ser un sha256 hexadecimal de {I0_SHA256_MIN} a 64 caràcters "
+                        f"(el que neidet cita al `meta`/PLA_I0.md).")
+    return v
+
+
+def i0(index_R: Optional[Any] = None) -> Dict[str, Any]:
+    """Mapa invers I0, validat contra el contracte §9.2 i amb el **sha256 comprovat**; mai es dibuixa si no passa.
+
+    Cerca `SIMUI_I0_MAPA` (el mapa real és fora de git) o `disseny/cfast/i0/mapa.json`. Sempre es marca com a
+    `provisional (Fase 1 no aprovada)` (`I0_PROVISIONAL`). Si hi ha sha256 esperat (`SIMUI_I0_SHA256`, complet o
+    prefix ≥ 16) i no coincideix, el mapa **no s'envia**; si no n'hi ha, es diu «no verificat». Un mapa que no passa
+    el validador tampoc no s'envia. `index_R` s'ignora: el mapa és de l'espai, no d'una R.
     """
-    ruta = _ruta(I0_REL)
-    base = {"rel": CFAST_REL + I0_REL, "talls": list(I0_TALLS), "capes_contracte": list(I0_CAPES),
-            "provisional": I0_PROVISIONAL}
+    ruta, rel = _i0_ruta()
+    base = {"rel": rel, "talls": list(I0_TALLS), "capes_contracte": list(I0_CAPES), "provisional": I0_PROVISIONAL}
     if not ruta.is_file():
         return {**base, "hi_ha": False, "valid": None, "n": 0, "problemes": [],
-                "falten": [f"no hi ha {ruta}: el mapa I0 el genera neidet (`contracte_s92.mapa_i0`, branca "
-                           f"ESP3-S92-CONTR) i encara no s'ha escrit. {_on_buscar()}"]}
-    d = _carrega_json(ruta, "el mapa invers I0")
-    prob = valida_mapa_i0(d)
+                "falten": [f"no hi ha {ruta}: el mapa I0 el genera neidet (provisional, branca agent/ESP3-DISS-F01, "
+                           f"fora de git) i no és on la UI el cerca. Passa'n el camí a `{I0_ENV_MAPA}` (i el sha256 "
+                           f"que en cita neidet a `{I0_ENV_SHA256}`). {_on_buscar()}"]}
+    esperat = _i0_sha_esperat()
+    st = ruta.stat()
+    clau = (str(ruta), st.st_mtime_ns, st.st_size)
+    if clau not in _I0_CACHE:
+        _I0_CACHE.clear()
+        brut = ruta.read_bytes()
+        _I0_CACHE[clau] = {"sha": hashlib.sha256(brut).hexdigest(), "d": _carrega_json(ruta, "el mapa invers I0")}
+    sha, d = _I0_CACHE[clau]["sha"], _I0_CACHE[clau]["d"]
+    sha_ok = None if esperat is None else sha.startswith(esperat)
+    base.update({"sha256": sha, "sha256_esperat": esperat, "sha256_ok": sha_ok, "bytes": st.st_size})
     meta = d.get("meta") if isinstance(d.get("meta"), dict) else meta_de(ruta)
+    if sha_ok is False:
+        return {**base, "hi_ha": True, "valid": False, "n": 0, "meta": meta,
+                "problemes": [f"sha256 del fitxer {sha} ≠ l'esperat {esperat}: no és el mapa que neidet cita"],
+                "falten": [f"{ruta} té un sha256 que no coincideix amb {I0_ENV_SHA256}; no es dibuixa. Demana a "
+                           f"neidet el fitxer i el sha256 vigents."]}
+    prob = valida_mapa_i0(d)
     if prob:
         return {**base, "hi_ha": True, "valid": False, "n": 0, "problemes": prob, "meta": meta,
                 "schema": d.get("schema") if isinstance(d, dict) else None,
                 "falten": [f"{ruta} no passa el validador del contracte §9.2 ({len(prob)} problemes); no es "
                            f"dibuixa. Qui l'escriu és `neudet.disseny.contracte_s92.mapa_i0`."]}
     presents = [c["nom"] for c in d["capes"]]
+    falten = []
+    if sha_ok is None:
+        falten.append(f"sha256 NO verificat: cap valor esperat (`{I0_ENV_SHA256}`); el del fitxer és {sha}.")
+    if len(presents) < len(I0_CAPES):
+        falten.append(f"el mapa té {len(presents)} de les {len(I0_CAPES)} capes del contracte; falten "
+                      f"{[c for c in I0_CAPES if c not in presents]}.")
     return {**base, "hi_ha": True, "valid": True, "problemes": [], "schema": d["schema"],
             "eixos": d["eixos"], "energies_MeV": d["energies_MeV"], "capes": d["capes"], "n": len(d["capes"]),
             "capes_presents": presents, "capes_absents": [c for c in I0_CAPES if c not in presents],
             "hash_motor": d["hash_motor"], "generador": d["generador"], "metode": d["metode"],
-            "llavor": d["llavor"], "rng": d.get("rng"), "meta": meta,
-            "falten": [f"el mapa té {len(presents)} de les {len(I0_CAPES)} capes del contracte; falten "
-                       f"{[c for c in I0_CAPES if c not in presents]}."] if len(presents) < len(I0_CAPES) else []}
+            "llavor": d["llavor"], "rng": d.get("rng"), "meta": meta, "falten": falten}
 
 
 def pendents() -> Dict[str, Any]:
