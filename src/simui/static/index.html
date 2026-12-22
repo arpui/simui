@@ -2972,7 +2972,7 @@ function cfFinestres(){
 // El mapa invers I0 (`disseny/cfast/i0/mapa.json`, contracte §9.2) es llegeix i es valida a `cfast.i0()`; aquí
 // només es pinta. **Cap valor no es calcula**: la normalització és la del fitxer, i l'escala de colors és de
 // pantalla (mínim–màxim del tall mostrat, escrit al peu). Un mapa que no passa el validador no es dibuixa: es
-// llisten els problemes. Mentre la Fase 1 no estigui aprovada, el mapa va marcat com a provisional.
+// llisten els problemes. L'estat «provisional» el declara neidet (`ombra.json#provisional`): la pestanya el llegeix, no el fixa.
 let CF_I0 = {capa: null, tall: 'XY', e: '0'};
 const CF_I0_EIX = {XY: ['x', 'y', 'z'], XZ: ['x', 'z', 'y'], YZ: ['y', 'z', 'x']};
 function cfI0Color(t){   // t ∈ [0,1] → rampa seqüencial clara→fosca (només presentació)
@@ -3013,11 +3013,13 @@ function cfI0(){
   const out = [];
   if(err) return `<div class="panel bad pre">${escD(err)}</div>`;
   if(!v) return '<div class="hint">carregant el mapa I0…</div>';
-  const marca = `<span class="tag t-wa" title="Fase 1 encara no aprovada">${escD(v.provisional)}</span>`;
+  // l'estat el declara neidet al meta (`provisional_font`); la UI només el pinta: true → avís, false → neutre, null → no declarat
+  const marca = `<span class="tag ${v.provisional === true ? 't-wa' : v.provisional === false ? 't-ok' : 't-no'}" ` +
+    `title="${escD(v.provisional_font || '')}">${escD(v.provisional_marca)}</span>`;
   if(!v.hi_ha){
     out.push('<div class="panel warn"><b>Encara no hi ha cap mapa I0.</b> La pestanya llegeix ' +
       `<code>${escD(v.rel)}</code> amb el validador del contracte §9.2 (${v.capes_contracte.length} capes, talls ` +
-      `${v.talls.map(escD).join(', ')}); el dia que neidet el generi apareixerà aquí, marcat ${marca}.</div>`);
+      `${v.talls.map(escD).join(', ')}); el dia que neidet el generi apareixerà aquí amb l'estat que declari al meta.</div>`);
     out.push(`<div class="hint pre">${(v.falten || []).map(escD).join('\n')}</div>`);
     out.push(cfCitacions(c92, 'talls', 'capes'));
     out.push('<h4>Què demana el contracte §9.2 per al mapa</h4>' +
@@ -3027,7 +3029,7 @@ function cfI0(){
   const shaTxt = v.sha256_ok === true ? `sha256 <b>verificat</b> (${escD(v.sha256.slice(0, 16))}…, segons <code>${escD(v.sha256_font)}</code>)`
     : v.sha256_ok === false ? `<b>sha256 NO coincideix</b>: fitxer ${escD(String(v.sha256).slice(0, 16))}…, esperat ${escD(v.sha256_esperat)} (<code>${escD(v.sha256_font)}</code>)`
     : `sha256 <b>no verificat</b> (cap valor esperat; el del fitxer és ${escD(String(v.sha256 || '?').slice(0, 16))}…)`;
-  out.push(`<div class="panel warn">${marca} <code>${escD(v.rel)}</code> · ${shaTxt}</div>`);
+  out.push(`<div class="panel ${v.provisional === false && v.sha256_ok === true ? '' : 'warn'}">${marca} <code>${escD(v.rel)}</code> · ${shaTxt} · estat segons <code>${escD(v.provisional_font)}</code></div>`);
   if(!v.valid){
     out.push('<div class="panel bad"><b>El mapa no passa el validador del contracte §9.2: no es dibuixa.</b>' +
       `<ul>${(v.problemes || []).map(x => `<li>${escD(x)}</li>`).join('')}</ul></div>`);

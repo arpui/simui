@@ -183,9 +183,11 @@ I0_TALLS: Tuple[str, ...] = ("XY", "XZ", "YZ")
 I0_EIX_COORD = {"XY": "z", "XZ": "y", "YZ": "x"}
 #: Generadors d'**aleatoris** (no del dissenyador): el contracte els rebutja a `generador` i van a `rng`.
 I0_RNG_CONEGUTS = frozenset({"pcg64", "pcg64dxsm", "mt19937", "philox", "sfc64", "default_rng", "randomstate", "random"})
-#: La marca que el coordinador del núvol ha ordenat per a tot mapa I0 (21-12-2026) mentre la Fase 1 no s'aprovi.
-#: No és un camp del fitxer: es treu d'aquí quan l'aprovació arribi, no per cap deducció de la UI.
+#: El text de la marca que el coordinador del núvol ha ordenat (21-12-2026) per a un mapa I0 que neidet declara
+#: provisional. L'**estat** no el fixa la UI (22-12-2026): es llegeix de `ombra.json#provisional` (`_i0_estat`).
 I0_PROVISIONAL = "provisional (Fase 1 no aprovada)"
+I0_DEFINITIU = "definitiu (neidet ja no el declara provisional)"
+I0_ESTAT_NO_DECLARAT = "estat no declarat al meta de neidet"
 #: El mapa real (13 MB) és **fora de git**, al worktree de neidet; el seu camí i el seu sha256 els donarà el `meta`
 #: de neidet. Mentre no hi sigui, no s'endevina cap camp: la ruta i el sha256 esperat s'hi passen explícits.
 I0_ENV_MAPA = "SIMUI_I0_MAPA"
@@ -1218,21 +1220,45 @@ def _i0_esperat(ruta: Path) -> Tuple[Optional[str], Optional[int], Optional[str]
     return sha, nb if isinstance(nb, int) and not isinstance(nb, bool) else None, f"{I0_OMBRA}#meta.fitxers.mapa_json"
 
 
+def _i0_estat(ruta: Path) -> Dict[str, Any]:
+    """L'estat «provisional» del mapa, **tal com neidet el declara**: `ombra.json#provisional` (booleà, al costat del
+    mapa). `True` → provisional; `False` → neidet ja no el marca; sense fitxer o sense la clau → `None` (no declarat:
+    no se suposa cap valor). Un valor que no és booleà s'atura. La UI no fixa mai aquest estat."""
+    ombra = ruta.parent / I0_OMBRA
+    if not ombra.is_file():
+        return {"provisional": None, "provisional_marca": I0_ESTAT_NO_DECLARAT,
+                "provisional_font": f"cap {I0_OMBRA} al costat del mapa ({ombra})"}
+    d = _carrega_json(ombra, "el punter del mapa I0 (ombra.json)")
+    v = d.get("provisional") if isinstance(d, dict) else None
+    if v is None:
+        return {"provisional": None, "provisional_marca": I0_ESTAT_NO_DECLARAT,
+                "provisional_font": f"{I0_OMBRA} no porta `provisional` (claus: "
+                                    f"{sorted(d) if isinstance(d, dict) else type(d).__name__})"}
+    if not isinstance(v, bool):
+        raise Esp3Error(f"{ombra}: `provisional` ha de ser un booleà (és {v!r}); és el camp on neidet marca "
+                        f"l'estat del mapa I0. La UI no l'endevina.")
+    return {"provisional": v, "provisional_marca": I0_PROVISIONAL if v else I0_DEFINITIU,
+            "provisional_font": f"{I0_OMBRA}#provisional"}
+
+
 def i0(index_R: Optional[Any] = None) -> Dict[str, Any]:
     """Mapa invers I0, validat contra el contracte §9.2 i amb el **sha256 comprovat**; mai es dibuixa si no passa.
 
-    Cerca `SIMUI_I0_MAPA` (el mapa real és fora de git) o `disseny/cfast/i0/mapa.json`. Sempre es marca com a
-    `provisional (Fase 1 no aprovada)` (`I0_PROVISIONAL`). Si hi ha sha256 esperat (`SIMUI_I0_SHA256`, complet o
+    Cerca `SIMUI_I0_MAPA` (el mapa real és fora de git) o `disseny/cfast/i0/mapa.json`. L'estat provisional el
+    llegeix de neidet (`_i0_estat`, `ombra.json#provisional`), no el fixa. Si hi ha sha256 esperat (`SIMUI_I0_SHA256`, complet o
     prefix ≥ 16) i no coincideix, el mapa **no s'envia**; si no n'hi ha, es diu «no verificat». Un mapa que no passa
     el validador tampoc no s'envia. `index_R` s'ignora: el mapa és de l'espai, no d'una R.
     """
     ruta, rel = _i0_ruta()
-    base = {"rel": rel, "talls": list(I0_TALLS), "capes_contracte": list(I0_CAPES), "provisional": I0_PROVISIONAL}
+    base = {"rel": rel, "talls": list(I0_TALLS), "capes_contracte": list(I0_CAPES)}
     if not ruta.is_file():
+        base.update({"provisional": None, "provisional_marca": I0_ESTAT_NO_DECLARAT,
+                     "provisional_font": "no hi ha mapa"})
         return {**base, "hi_ha": False, "valid": None, "n": 0, "problemes": [],
-                "falten": [f"no hi ha {ruta}: el mapa I0 el genera neidet (provisional, branca agent/ESP3-DISS-F01, "
-                           f"fora de git) i no és on la UI el cerca. Passa'n el camí a `{I0_ENV_MAPA}` (i el sha256 "
+                "falten": [f"no hi ha {ruta}: el mapa I0 el genera neidet (mentre és provisional, a la branca "
+                           f"agent/ESP3-DISS-F01, fora de git) i no és on la UI el cerca. Passa'n el camí a `{I0_ENV_MAPA}` (i el sha256 "
                            f"que en cita neidet a `{I0_ENV_SHA256}`). {_on_buscar()}"]}
+    base.update(_i0_estat(ruta))
     esperat, bytes_esp, font_sha = _i0_esperat(ruta)
     st = ruta.stat()
     clau = (str(ruta), st.st_mtime_ns, st.st_size)
