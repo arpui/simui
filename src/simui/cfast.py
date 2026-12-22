@@ -186,9 +186,18 @@ I0_TALLS: Tuple[str, ...] = ("XY", "XZ", "YZ")
 I0_EIX_COORD = {"XY": "z", "XZ": "y", "YZ": "x"}
 #: Generadors d'**aleatoris** (no del dissenyador): el contracte els rebutja a `generador` i van a `rng`.
 I0_RNG_CONEGUTS = frozenset({"pcg64", "pcg64dxsm", "mt19937", "philox", "sfc64", "default_rng", "randomstate", "random"})
-#: La marca que el coordinador del núvol ha ordenat per a tot mapa I0 (21-12-2026) mentre la Fase 1 no s'aprovi.
-#: No és un camp del fitxer: es treu d'aquí quan l'aprovació arribi, no per cap deducció de la UI.
+#: El text de la marca que el coordinador del núvol ha ordenat (21-12-2026) per a un mapa I0 que neidet declara
+#: provisional. L'**estat** no el fixa la UI (22-12-2026): es llegeix de `ombra.json#provisional` (`_i0_estat`).
 I0_PROVISIONAL = "provisional (Fase 1 no aprovada)"
+I0_DEFINITIU = "definitiu (neidet ja no el declara provisional)"
+I0_ESTAT_NO_DECLARAT = "estat no declarat al meta de neidet"
+#: El mapa real (13 MB) és **fora de git**, al worktree de neidet; el seu camí i el seu sha256 els donarà el `meta`
+#: de neidet. Mentre no hi sigui, no s'endevina cap camp: la ruta i el sha256 esperat s'hi passen explícits.
+I0_ENV_MAPA = "SIMUI_I0_MAPA"
+I0_ENV_SHA256 = "SIMUI_I0_SHA256"
+I0_OMBRA = "ombra.json"   # el punter de neidet, al costat del mapa: `meta.fitxers.mapa_json.{path,bytes,sha256}`
+I0_SHA256_MIN = 16   # PLA_I0.md de neidet cita el sha256 amb 16 hexadecimals; no se n'accepten de més curts
+_I0_CACHE: Dict[Tuple[str, int, int], Dict[str, Any]] = {}
 
 def _arrel() -> Path:
     return DES.neudet_root() / CFAST_REL
@@ -1185,36 +1194,274 @@ def valida_mapa_i0(d: Any) -> List[str]:
     return err
 
 
-def i0(index_R: Optional[Any] = None) -> Dict[str, Any]:
-    """Mapa invers I0 · `disseny/cfast/i0/mapa.json`, validat contra el contracte i **mai** dibuixat si no el compleix.
+def _i0_ruta() -> Tuple[Path, str]:
+    """On és el mapa I0: `SIMUI_I0_MAPA` (camí explícit, fora de git) o `disseny/cfast/i0/mapa.json`."""
+    import os
+    ex = os.environ.get(I0_ENV_MAPA, "").strip()
+    if ex:
+        return Path(ex).expanduser(), f"${I0_ENV_MAPA}"
+    return _ruta(I0_REL), CFAST_REL + I0_REL
 
-    Si el fitxer no hi és (avui és així), `hi_ha` és fals i la vista segueix reservada. Si hi és, es marca com a
-    `provisional (Fase 1 no aprovada)` (`I0_PROVISIONAL`). Un mapa que no passa el validador no s'envia a la
-    pàgina: es mostren els problemes. `index_R` s'accepta i s'ignora: el mapa és de l'espai, no d'una R.
+
+def _i0_esperat(ruta: Path) -> Tuple[Optional[str], Optional[int], Optional[str]]:
+    """El sha256 (i els bytes) que s'espera del mapa, i d'on surt: `SIMUI_I0_SHA256` o, si no, el punter que neidet
+    escriu a `ombra.json#meta.fitxers.mapa_json` (al costat del mapa; `mapa.json` no porta el seu propi sha256)."""
+    import os
+    v = os.environ.get(I0_ENV_SHA256, "").strip().lower()
+    if v:
+        if not re.fullmatch(r"[0-9a-f]{%d,64}" % I0_SHA256_MIN, v):
+            raise Esp3Error(f"{I0_ENV_SHA256}={v!r}: ha de ser un sha256 hexadecimal de {I0_SHA256_MIN} a 64 "
+                            f"caràcters (el que neidet cita a `ombra.json#meta.fitxers`/PLA_I0.md).")
+        return v, None, f"${I0_ENV_SHA256}"
+    ombra = ruta.parent / I0_OMBRA
+    if not ombra.is_file():
+        return None, None, None
+    d = _carrega_json(ombra, "el punter del mapa I0 (ombra.json)")
+    ref = ((d.get("meta") or {}).get("fitxers") or {}).get("mapa_json") if isinstance(d, dict) else None
+    sha = ref.get("sha256") if isinstance(ref, dict) else None
+    if not (isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha)):
+        raise Esp3Error(f"{ombra}: `meta.fitxers.mapa_json.sha256` ha de ser un sha256 de 64 hexadecimals "
+                        f"(és {sha!r}); és el camp on neidet en cita el sha256 del mapa.")
+    nb = ref.get("bytes")
+    return sha, nb if isinstance(nb, int) and not isinstance(nb, bool) else None, f"{I0_OMBRA}#meta.fitxers.mapa_json"
+
+
+def _i0_estat(ruta: Path) -> Dict[str, Any]:
+    """L'estat «provisional» del mapa, **tal com neidet el declara**: `ombra.json#provisional` (booleà, al costat del
+    mapa). `True` → provisional; `False` → neidet ja no el marca; sense fitxer o sense la clau → `None` (no declarat:
+    no se suposa cap valor). Un valor que no és booleà s'atura. La UI no fixa mai aquest estat."""
+    ombra = ruta.parent / I0_OMBRA
+    if not ombra.is_file():
+        return {"provisional": None, "provisional_marca": I0_ESTAT_NO_DECLARAT,
+                "provisional_font": f"cap {I0_OMBRA} al costat del mapa ({ombra})"}
+    d = _carrega_json(ombra, "el punter del mapa I0 (ombra.json)")
+    v = d.get("provisional") if isinstance(d, dict) else None
+    if v is None:
+        return {"provisional": None, "provisional_marca": I0_ESTAT_NO_DECLARAT,
+                "provisional_font": f"{I0_OMBRA} no porta `provisional` (claus: "
+                                    f"{sorted(d) if isinstance(d, dict) else type(d).__name__})"}
+    if not isinstance(v, bool):
+        raise Esp3Error(f"{ombra}: `provisional` ha de ser un booleà (és {v!r}); és el camp on neidet marca "
+                        f"l'estat del mapa I0. La UI no l'endevina.")
+    return {"provisional": v, "provisional_marca": I0_PROVISIONAL if v else I0_DEFINITIU,
+            "provisional_font": f"{I0_OMBRA}#provisional"}
+
+
+def i0(index_R: Optional[Any] = None) -> Dict[str, Any]:
+    """Mapa invers I0, validat contra el contracte §9.2 i amb el **sha256 comprovat**; mai es dibuixa si no passa.
+
+    Cerca `SIMUI_I0_MAPA` (el mapa real és fora de git) o `disseny/cfast/i0/mapa.json`. L'estat provisional el
+    llegeix de neidet (`_i0_estat`, `ombra.json#provisional`), no el fixa. Si hi ha sha256 esperat (`SIMUI_I0_SHA256`, complet o
+    prefix ≥ 16) i no coincideix, el mapa **no s'envia**; si no n'hi ha, es diu «no verificat». Un mapa que no passa
+    el validador tampoc no s'envia. `index_R` s'ignora: el mapa és de l'espai, no d'una R.
     """
-    ruta = _ruta(I0_REL)
-    base = {"rel": CFAST_REL + I0_REL, "talls": list(I0_TALLS), "capes_contracte": list(I0_CAPES),
-            "provisional": I0_PROVISIONAL}
+    ruta, rel = _i0_ruta()
+    base = {"rel": rel, "talls": list(I0_TALLS), "capes_contracte": list(I0_CAPES)}
     if not ruta.is_file():
+        base.update({"provisional": None, "provisional_marca": I0_ESTAT_NO_DECLARAT,
+                     "provisional_font": "no hi ha mapa"})
         return {**base, "hi_ha": False, "valid": None, "n": 0, "problemes": [],
-                "falten": [f"no hi ha {ruta}: el mapa I0 el genera neidet (`contracte_s92.mapa_i0`, branca "
-                           f"ESP3-S92-CONTR) i encara no s'ha escrit. {_on_buscar()}"]}
-    d = _carrega_json(ruta, "el mapa invers I0")
-    prob = valida_mapa_i0(d)
+                "falten": [f"no hi ha {ruta}: el mapa I0 el genera neidet (mentre és provisional, a la branca "
+                           f"agent/ESP3-DISS-F01, fora de git) i no és on la UI el cerca. Passa'n el camí a `{I0_ENV_MAPA}` (i el sha256 "
+                           f"que en cita neidet a `{I0_ENV_SHA256}`). {_on_buscar()}"]}
+    base.update(_i0_estat(ruta))
+    esperat, bytes_esp, font_sha = _i0_esperat(ruta)
+    st = ruta.stat()
+    clau = (str(ruta), st.st_mtime_ns, st.st_size)
+    if clau not in _I0_CACHE:
+        _I0_CACHE.clear()
+        brut = ruta.read_bytes()
+        _I0_CACHE[clau] = {"sha": hashlib.sha256(brut).hexdigest(), "d": _carrega_json(ruta, "el mapa invers I0")}
+    sha, d = _I0_CACHE[clau]["sha"], _I0_CACHE[clau]["d"]
+    sha_ok = None if esperat is None else (sha.startswith(esperat) and bytes_esp in (None, st.st_size))
+    base.update({"sha256": sha, "sha256_esperat": esperat, "sha256_font": font_sha, "sha256_ok": sha_ok,
+                 "bytes": st.st_size})
     meta = d.get("meta") if isinstance(d.get("meta"), dict) else meta_de(ruta)
+    if sha_ok is False:
+        return {**base, "hi_ha": True, "valid": False, "n": 0, "meta": meta,
+                "problemes": [f"sha256 del fitxer {sha} ({st.st_size} bytes) ≠ l'esperat {esperat}"
+                              f"{'' if bytes_esp is None else f' ({bytes_esp} bytes)'}: no és el mapa que neidet cita"],
+                "falten": [f"{ruta} no coincideix amb el sha256 de {font_sha}; no es dibuixa. Demana a neidet "
+                           f"el fitxer i el sha256 vigents."]}
+    prob = valida_mapa_i0(d)
     if prob:
         return {**base, "hi_ha": True, "valid": False, "n": 0, "problemes": prob, "meta": meta,
                 "schema": d.get("schema") if isinstance(d, dict) else None,
                 "falten": [f"{ruta} no passa el validador del contracte §9.2 ({len(prob)} problemes); no es "
                            f"dibuixa. Qui l'escriu és `neudet.disseny.contracte_s92.mapa_i0`."]}
     presents = [c["nom"] for c in d["capes"]]
+    falten = []
+    if sha_ok is None:
+        falten.append(f"sha256 NO verificat: cap valor esperat (`{I0_ENV_SHA256}` ni `{I0_OMBRA}` al costat del mapa); el del fitxer és {sha}.")
+    if len(presents) < len(I0_CAPES):
+        falten.append(f"el mapa té {len(presents)} de les {len(I0_CAPES)} capes del contracte; falten "
+                      f"{[c for c in I0_CAPES if c not in presents]}.")
     return {**base, "hi_ha": True, "valid": True, "problemes": [], "schema": d["schema"],
             "eixos": d["eixos"], "energies_MeV": d["energies_MeV"], "capes": d["capes"], "n": len(d["capes"]),
             "capes_presents": presents, "capes_absents": [c for c in I0_CAPES if c not in presents],
             "hash_motor": d["hash_motor"], "generador": d["generador"], "metode": d["metode"],
-            "llavor": d["llavor"], "rng": d.get("rng"), "meta": meta,
-            "falten": [f"el mapa té {len(presents)} de les {len(I0_CAPES)} capes del contracte; falten "
-                       f"{[c for c in I0_CAPES if c not in presents]}."] if len(presents) < len(I0_CAPES) else []}
+            "llavor": d["llavor"], "rng": d.get("rng"), "meta": meta, "falten": falten}
+
+
+# ── talls I0 amb els tubs dels candidats del demo (LAB-CFAST-NIT5) ─────────────────────────────────────────
+#: On són els candidats: `SIMUI_DEMO_CAMPANYES` (carpeta explícita) o `NEUDET_ROOT/disseny/campanyes`. Mentre el demo
+#: ESP3-DISS-F01 no és a `main` de neudet, són al worktree de la branca `agent/ESP3-DISS-F01`.
+I0_ENV_DEMO = "SIMUI_DEMO_CAMPANYES"
+CAMPANYES_REL = "disseny/campanyes"
+#: Una campanya és «del demo» si el seu `campanya.yaml` ho declara al `resum` (comença per «DEMO»): la UI no en fixa els ids.
+I0_DEMO_MARCA = "DEMO"
+#: El candidat amb què comença la vista (ordre del coordinador del núvol, 22-12-2026); la resta, pel seu ordre natural.
+I0_CAND_INICIAL = "INV_B3_K4"
+#: «Els resultats del demo no són finals fins a la reavaluació a 2·10⁶» (coordinador del núvol, 22-12-2026). Cap fitxer de
+#: neudet no declara aquest N de referència: és una constant de la UI, escrita aquí amb la font, i es llista a `falten`.
+N_FINAL_DEMO = 2_000_000
+#: l'eix del tub quan el sidecar no el porta: contracte FLEX-O de `src/neudet/disseny/candidat.py` («per defecte z»).
+EIX_PER_DEFECTE = "z"
+EIX_FONT = "src/neudet/disseny/candidat.py (FLEX-O: `eix` x | y | z, per defecte z; el sidecar el porta només si no és z)"
+CAND_TUB_COTES = ("Rcan", "LMother", "Lactive", "Lpassive")
+_CAND_CACHE: Dict[Tuple[str, int, int], Dict[str, Any]] = {}
+
+
+def _demo_arrel() -> Tuple[Path, str]:
+    import os
+    ex = os.environ.get(I0_ENV_DEMO, "").strip()
+    if ex:
+        return Path(ex).expanduser(), f"${I0_ENV_DEMO}"
+    return DES.neudet_root() / CAMPANYES_REL, "NEUDET_ROOT/" + CAMPANYES_REL
+
+
+def _es_demo(yaml_: Path) -> bool:
+    """La campanya es declara del demo al `resum:` del seu yaml (lectura de text, sense interpretar res més)."""
+    try:
+        for línia in yaml_.read_text(encoding="utf-8").splitlines():
+            if línia.startswith("resum:"):
+                return línia.split(":", 1)[1].strip().strip("'\"").startswith(I0_DEMO_MARCA)
+    except OSError:
+        return False
+    return False
+
+
+def _domini_de(yaml_: Path, falten: List[str]) -> Optional[Dict[str, Any]]:
+    """`domini` del `campanya.yaml` (bloc, forat, restriccions, font): és el que neudet declara com a zona prohibida."""
+    try:
+        import yaml
+        d = yaml.safe_load(yaml_.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001 — es diu, no es calla
+        falten.append(f"{yaml_}: no s'ha pogut llegir el domini ({exc}); les zones prohibides no es dibuixen.")
+        return None
+    dom = d.get("domini") if isinstance(d, dict) else None
+    ok = (isinstance(dom, dict) and isinstance(dom.get("bloc"), dict)
+          and isinstance(dom["bloc"].get("mides_cm"), list) and len(dom["bloc"]["mides_cm"]) == 3
+          and all(_finit_i0(a) for a in dom["bloc"]["mides_cm"]))
+    if not ok:
+        falten.append(f"{yaml_}: `domini.bloc.mides_cm` ha de ser [x, y, z] finits; les zones prohibides no es dibuixen.")
+        return None
+    return {"bloc": dom["bloc"], "restriccions": dom.get("restriccions") or {}, "font": dom.get("font") or {},
+            "font_fitxer": str(yaml_)}
+
+
+def _cands_de(ruta: Path, camp: str, etapa: str, cat: Dict[str, Dict[str, Any]],
+              problemes: List[str]) -> List[Dict[str, Any]]:
+    """Els candidats d'un `resultats_tub.json`: només s'hi llegeix (x, y, z, tipus, eix, eps, sig, n); res no es calcula."""
+    st = ruta.stat()
+    clau = (str(ruta), st.st_mtime_ns, st.st_size)
+    if clau not in _CAND_CACHE:
+        if len(_CAND_CACHE) > 400:
+            _CAND_CACHE.clear()
+        _CAND_CACHE[clau] = _carrega_json(ruta, "els resultats d'un candidat")
+    d = _CAND_CACHE[clau]
+    E = d.get("energies_MeV") if isinstance(d, dict) else None
+    if not (isinstance(E, list) and E and all(_finit_i0(a) for a in E)) or not isinstance(d.get("candidats"), dict):
+        problemes.append(f"{ruta}: cal `energies_MeV` (llista de nombres finits) i `candidats` (objecte)")
+        return []
+    sortida = []
+    for h, c in d["candidats"].items():
+        tubs = c.get("tubs") if isinstance(c, dict) else None
+        n = c.get("n") if isinstance(c, dict) else None
+        if not (isinstance(tubs, list) and tubs and isinstance(n, int) and not isinstance(n, bool)):
+            problemes.append(f"{ruta}#{h}: cal `tubs` (llista no buida) i `n` (enter); és {n!r}")
+            continue
+        fets, mal = [], None
+        for t in tubs:
+            if not (isinstance(t, dict) and all(_finit_i0(t.get(k)) for k in ("x", "y", "z")) and isinstance(t.get("tipus"), str)
+                    and all(isinstance(t.get(k), list) and len(t[k]) == len(E) and all(_finit_i0(a) for a in t[k])
+                            for k in ("eps", "sig"))):
+                mal = f"{ruta}#{h}: tub {t.get('i') if isinstance(t, dict) else t!r}: calen x, y, z finits, `tipus` i `eps`/`sig` amb {len(E)} valors"
+                break
+            eix = t.get("eix")
+            if eix is not None and eix not in ("x", "y", "z"):
+                mal = f"{ruta}#{h}: tub {t.get('i')}: `eix` ha de ser x, y o z (és {eix!r})"
+                break
+            cot = cat.get(t["tipus"])
+            fets.append({"i": t.get("i"), "x": t["x"], "y": t["y"], "z": t["z"], "tipus": t["tipus"],
+                         "eix": eix or EIX_PER_DEFECTE, "eix_declarat": eix is not None,
+                         "he3_atm": t.get("he3_atm"), "eps": t["eps"], "sig": t["sig"],
+                         "cotes": None if cot is None else {k: cot[k] for k in CAND_TUB_COTES if k in cot}})
+        if mal:
+            problemes.append(mal)
+            continue
+        sortida.append({"id": f"{camp}/{etapa}/{h}", "campanya": camp, "etapa": etapa, "hash": h, "nom": c.get("nom"),
+                        "ronda": c.get("ronda"), "n": n, "pareto_rang": c.get("pareto_rang"), "robusta": c.get("robusta"),
+                        "energies_MeV": E, "font": d.get("font"), "motor": d.get("motor"), "tubs": fets,
+                        "rel": f"{camp}/etapes/{etapa}/resultats_tub.json"})
+    return sortida
+
+
+def i0_candidats(index_R: Optional[Any] = None) -> Dict[str, Any]:
+    """Els candidats del demo (tubs: x, y, z, tipus, eix, amb les cotes del catàleg i la N de cada figura), per
+    superposar-los als talls del mapa I0. **Només lectura**: res es calcula; el que falta es llista per a neudet.
+
+    Cerca `SIMUI_DEMO_CAMPANYES` o `NEUDET_ROOT/disseny/campanyes/<campanya>/etapes/<etapa>/resultats_tub.json`, només a les
+    campanyes que el seu `campanya.yaml` declara del demo (`resum` que comença per «DEMO»). `index_R` s'ignora.
+    """
+    arrel, font = _demo_arrel()
+    falten: List[str] = []
+    problemes: List[str] = []
+    patró = f"{arrel}/<campanya>/campanya.yaml (resum «{I0_DEMO_MARCA}…») + <campanya>/etapes/<etapa>/resultats_tub.json"
+    base: Dict[str, Any] = {"arrel": str(arrel), "arrel_font": font, "buscat": patró, "n_final": N_FINAL_DEMO,
+                            "n_final_font": "coordinador del núvol, 22-12-2026 (cap fitxer de neudet no declara l'N final)",
+                            "eix_font": EIX_FONT, "inicial": I0_CAND_INICIAL}
+    camps = sorted(p.parent for p in arrel.glob("*/campanya.yaml") if _es_demo(p)) if arrel.is_dir() else []
+    if not camps:
+        return {**base, "hi_ha": False, "n": 0, "candidats": [], "campanyes": {}, "problemes": [],
+                "falten": [f"cap candidat del demo: no hi ha {arrel} o cap `campanya.yaml` que hi declari `resum: '{I0_DEMO_MARCA}…'`. "
+                           f"Els candidats del demo ESP3-DISS-F01 són a la branca agent/ESP3-DISS-F01 (fora de main); passa'n la carpeta "
+                           f"`campanyes/` a `{I0_ENV_DEMO}`."]}
+    cat = _catalog_tubs(falten)
+    cands: List[Dict[str, Any]] = []
+    campanyes: Dict[str, Any] = {}
+    for cd in camps:
+        yaml_ = cd / "campanya.yaml"
+        resum = next((l.split(":", 1)[1].strip().strip("'\"") for l in yaml_.read_text(encoding="utf-8").splitlines()
+                      if l.startswith("resum:")), "")
+        ava = cd / "resultats" / "avaluacio.json"
+        avis = None
+        if ava.is_file():
+            a = _carrega_json(ava, "l'avaluació d'una campanya")
+            avis = a.get("avis") if isinstance(a, dict) else None
+        campanyes[cd.name] = {"resum": resum, "domini": _domini_de(yaml_, falten), "avis_avaluacio": avis}
+        for rt in sorted((cd / "etapes").glob("*/resultats_tub.json")):
+            cands += _cands_de(rt, cd.name, rt.parent.name, cat, problemes)
+    cands.sort(key=lambda c: (c["etapa"] != I0_CAND_INICIAL, c["campanya"], c["etapa"], c["hash"]))
+    sense_cotes = sorted({t["tipus"] for c in cands for t in c["tubs"] if t["cotes"] is None})
+    if sense_cotes:
+        falten.append(f"tipus de tub sense cotes al catàleg (es dibuixen com a punt): {sense_cotes}. Qui l'escriu és {CATALOG_REL} de neudet.")
+    if any(not t["eix_declarat"] for c in cands for t in c["tubs"]):
+        falten.append(f"els `resultats_tub.json` no porten `eix` per tub: s'hi llegeix «{EIX_PER_DEFECTE}» pel contracte ({EIX_FONT}). "
+                      f"Neudet hauria d'escriure'l explícit perquè la UI no l'hagi de suposar.")
+    falten.append("zones prohibides: el `campanya.yaml` dóna `bloc.mides_cm`, `forat_cm`, `marge_bloc_cm` i `r_min_font_cm`, però no el centre del bloc "
+                  "ni l'eix del forat: la UI dibuixa el bloc centrat a l'origen (com la graella del mapa) i el forat al llarg de z, amb radi "
+                  "`forat_cm` (la `meta.correccio` del mapa diu «forat_r = forat_cm»). Neudet hauria de declarar-ho.")
+    falten.append("`eps` i `sig` de `resultats_tub.json` no porten unitat ni definició (només `deteccio`, `sig_tipus`); la UI els mostra tal com són. "
+                  "`eps_mitja` del candidat no és al fitxer: no es mostra.")
+    falten.append("el mapa porta una sola posició per tall (`coord_cm`: XY z=0, XZ y=−0,5, YZ x=−0,5); el camp 3D és a `camp_mapa.npz` (fora del contracte §9.2): "
+                  "sense ell no hi ha selector de posició del tall. Neudet hauria de declarar-hi més posicions si es volen.")
+    falten.append("«el millor directe» no és a cap fitxer (`avaluacio.json#avis` diu «una llavor; no estableix quin mètode és millor»): la UI no en tria "
+                  "cap, el tries al selector de candidat.")
+    falten.append(f"l'N final de la reavaluació ({N_FINAL_DEMO:,}".replace(",", ".") + ") no és a cap fitxer de neudet: és una constant de la UI "
+                  "(ordre del coordinador, 22-12-2026). Neudet hauria de declarar-lo (p. ex. `n_final` al `campanya.yaml`).")
+    return {**base, "hi_ha": bool(cands), "n": len(cands), "candidats": cands, "campanyes": campanyes,
+            "problemes": problemes, "falten": falten}
 
 
 def pendents() -> Dict[str, Any]:
@@ -1261,7 +1508,7 @@ VISTES_LEVES = (("docs", docs), ("graella", graella), ("pendents", pendents), ("
 VISTES_GREUS = (("comptadors", comptadors), ("galeria", galeria), ("comptatge", comptatge),
                 ("suma_ponderacio", suma_ponderacio), ("pareto", pareto), ("transferencia", transferencia),
                 ("l2b", l2b), ("energia", energia), ("soroll", soroll),
-                ("cf4a", cf4a), ("cf4c", cf4c), ("i0", i0))
+                ("cf4a", cf4a), ("cf4c", cf4c), ("i0", i0), ("i0_candidats", i0_candidats))
 
 
 def tota(index_R: Optional[Any] = None) -> Dict[str, Any]:

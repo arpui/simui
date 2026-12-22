@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -537,19 +538,30 @@ def test_el_validador_refusa_cada_trencament_del_contracte(nom):
 
 
 def _contracte_s92():
-    """`contracte_s92.py` de neudet: de `NEUDET_ROOT` si ja és fusionat, o de la branca ESP3-S92-CONTR (només com a
-    **referència**: no és autoritat fins que es fusioni)."""
+    """`contracte_s92.py` de **`main` de neudet** (`NEUDET_ROOT`), l'únic lloc d'on es llegeix: ja és fusionat
+    (codi `ce4893df`) i cap branca de treball no fa d'autoritat. Si no hi és, el test falla dient on mirar."""
     pytest.importorskip("numpy")
-    cands = [_NEU / "src" / "neudet" / "disseny" / "contracte_s92.py"]
-    cands += sorted((Path.home() / "projects" / "wt").glob("neudet_ESP3*S92*CONTR*/src/neudet/disseny/contracte_s92.py"))
-    for f in cands:
-        if f.is_file():
-            spec = importlib.util.spec_from_file_location("contracte_s92_ref", f)
-            mod = importlib.util.module_from_spec(spec)
-            sys.modules["contracte_s92_ref"] = mod
-            spec.loader.exec_module(mod)
-            return mod
-    pytest.skip("neudet encara no té `contracte_s92.py` (ni fusionat ni a la branca ESP3-S92-CONTR)")
+    f = _NEU / "src" / "neudet" / "disseny" / "contracte_s92.py"
+    assert f.is_file(), (f"{f} no existeix: el contracte §9.2 és a `main` de neudet (ce4893df); comprova NEUDET_ROOT "
+                         f"({_NEU}) i que sigui el checkout de `main`")
+    spec = importlib.util.spec_from_file_location("contracte_s92_ref", f)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["contracte_s92_ref"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_bessó_el_contracte_es_llegeix_de_main_de_neudet_i_no_d_una_branca():
+    c = _contracte_s92()
+    f = Path(c.__file__).resolve()
+    assert f == (_NEU / "src" / "neudet" / "disseny" / "contracte_s92.py").resolve()
+    assert "/wt/" not in str(f)                                    # cap worktree de branca
+    if not (_NEU / ".git").exists():
+        pytest.skip("NEUDET_ROOT no és un checkout git")
+    r = subprocess.run(["git", "-C", str(_NEU), "ls-tree", "--name-only", "main", "src/neudet/disseny/contracte_s92.py"],
+                       capture_output=True, text=True)
+    assert r.returncode == 0 and r.stdout.strip() == "src/neudet/disseny/contracte_s92.py", \
+        f"el contracte no és a la branca `main` de {_NEU}: {r.stderr.strip() or r.stdout.strip()!r}"
 
 
 def test_bessó_les_capes_els_talls_i_els_rng_son_els_del_contracte_de_neudet():
@@ -578,21 +590,190 @@ def test_bessó_el_que_el_contracte_escriu_el_validador_ho_accepta_i_el_que_refu
             assert CF.valida_mapa_i0(d), f"{nom}: neudet ho refusa i la UI ho deixaria passar"
 
 
+@pytest.fixture(autouse=True)
+def _sense_env_i0(monkeypatch):
+    for k in (CF.I0_ENV_MAPA, CF.I0_ENV_SHA256):
+        monkeypatch.delenv(k, raising=False)
+
+
+def _mapa_i0_a(tmp_path, monkeypatch, d=None):
+    f = tmp_path / "fora_de_git" / "mapa.json"
+    f.parent.mkdir()
+    f.write_bytes(json.dumps(_mapa_i0() if d is None else d).encode())
+    monkeypatch.setenv(CF.I0_ENV_MAPA, str(f))
+    return f
+
+
+def test_i0_amb_el_sha256_esperat_el_verifica_i_amb_un_de_diferent_no_envia_res(tmp_path, monkeypatch):
+    f = _mapa_i0_a(tmp_path, monkeypatch)
+    sha = hashlib.sha256(f.read_bytes()).hexdigest()
+    monkeypatch.setenv(CF.I0_ENV_SHA256, sha[:16].upper())          # el prefix de 16 que cita neudet, en majúscules
+    v = CF.i0()
+    assert v["valid"] and v["sha256_ok"] is True and v["sha256"] == sha and v["rel"] == f"${CF.I0_ENV_MAPA}"
+    assert v["provisional"] is None and not any("NO verificat" in x for x in v["falten"])   # sense meta, no es suposa
+    monkeypatch.setenv(CF.I0_ENV_SHA256, ("0" if sha[0] != "0" else "1") * 16)
+    v = CF.i0()
+    assert v["hi_ha"] and v["valid"] is False and v["sha256_ok"] is False and "capes" not in v
+    assert "sha256" in v["problemes"][0] and v["sha256"] == sha
+
+
+def test_i0_sense_sha256_esperat_ho_diu_i_no_el_dona_per_bo(tmp_path, monkeypatch):
+    _mapa_i0_a(tmp_path, monkeypatch)
+    v = CF.i0()
+    assert v["valid"] and v["sha256_ok"] is None and v["sha256_esperat"] is None
+    assert any("sha256 NO verificat" in x for x in v["falten"])
+
+
+@pytest.mark.parametrize("dolent", ["abc", "xyz" * 6, "0" * 65])
+def test_i0_un_sha256_esperat_mal_format_s_atura(tmp_path, monkeypatch, dolent):
+    _mapa_i0_a(tmp_path, monkeypatch)
+    monkeypatch.setenv(CF.I0_ENV_SHA256, dolent)
+    with pytest.raises(CF.Esp3Error, match="sha256"):
+        CF.i0()
+
+
+def test_i0_si_el_fitxer_canvia_es_torna_a_llegir_i_a_verificar(tmp_path, monkeypatch):
+    f = _mapa_i0_a(tmp_path, monkeypatch)
+    sha = hashlib.sha256(f.read_bytes()).hexdigest()
+    monkeypatch.setenv(CF.I0_ENV_SHA256, sha)
+    assert CF.i0()["sha256_ok"] is True
+    d = _mapa_i0()
+    d["llavor"] += 1
+    f.write_bytes(json.dumps(d).encode())                           # mateix camí, altre contingut
+    assert CF.i0()["sha256_ok"] is False
+
+
+def test_i0_amb_la_ruta_explicita_que_no_existeix_ho_diu_amb_el_camp_i_l_env(tmp_path, monkeypatch):
+    monkeypatch.setenv(CF.I0_ENV_MAPA, str(tmp_path / "no_hi_es.json"))
+    v = CF.i0()
+    assert v["hi_ha"] is False and "no_hi_es.json" in v["falten"][0] and CF.I0_ENV_MAPA in v["falten"][0]
+
+
+def _ombra(f, sha, bytes_=None, clau="mapa_json"):
+    """El que neidet escriu a `ombra.json#meta.fitxers` (el punter del mapa, que no porta el seu propi sha256)."""
+    ref = {"path": str(f), "relatiu": "i0/mapa.json", "bytes": f.stat().st_size if bytes_ is None else bytes_,
+           "sha256": sha, "al_repo": False}
+    (f.parent / CF.I0_OMBRA).write_text(json.dumps({"meta": {"fitxers": {clau: ref}}}), encoding="utf-8")
+
+
+def _ombra_estat(f, **camps):
+    """`ombra.json` amb el que neidet hi declara (per a l'estat), més el punter del sha256 (que `i0()` també hi llegeix)."""
+    ref = {"bytes": f.stat().st_size, "sha256": hashlib.sha256(f.read_bytes()).hexdigest()}
+    (f.parent / CF.I0_OMBRA).write_text(json.dumps({**camps, "meta": {"fitxers": {"mapa_json": ref}}}), encoding="utf-8")
+
+
+def test_i0_l_estat_provisional_es_llegeix_del_meta_de_neudet_i_canvia_quan_ell_el_canvia(tmp_path, monkeypatch):
+    f = _mapa_i0_a(tmp_path, monkeypatch)
+    v = CF.i0()                                                              # sense ombra.json: no declarat
+    assert v["provisional"] is None and v["provisional_marca"] == CF.I0_ESTAT_NO_DECLARAT
+    assert "cap ombra.json" in v["provisional_font"]
+    _ombra_estat(f, schema="x")                                              # ombra.json sense la clau: no declarat
+    v = CF.i0()
+    assert v["provisional"] is None and "no porta `provisional`" in v["provisional_font"]
+    _ombra_estat(f, provisional=True)
+    v = CF.i0()
+    assert v["provisional"] is True and v["provisional_marca"] == CF.I0_PROVISIONAL == "provisional (Fase 1 no aprovada)"
+    assert v["provisional_font"] == "ombra.json#provisional" and v["valid"]
+    _ombra_estat(f, provisional=False)                                       # neudet l'aprova: la UI ho segueix
+    v = CF.i0()
+    assert v["provisional"] is False and v["provisional_marca"] == CF.I0_DEFINITIU and v["valid"]
+    assert "Fase 1 no aprovada" not in v["provisional_marca"]
+
+
+@pytest.mark.parametrize("valor", ["true", 1, 0, "provisional", [], {}])
+def test_i0_un_estat_provisional_que_no_es_boolea_s_atura_i_diu_on_mirar(tmp_path, monkeypatch, valor):
+    f = _mapa_i0_a(tmp_path, monkeypatch)
+    _ombra_estat(f, provisional=valor)
+    with pytest.raises(CF.Esp3Error, match=r"`provisional` ha de ser un booleà"):
+        CF.i0()
+
+
+def test_i0_l_estat_provisional_no_depen_de_l_env_del_sha256_ni_del_punter(tmp_path, monkeypatch):
+    f = _mapa_i0_a(tmp_path, monkeypatch)
+    sha = hashlib.sha256(f.read_bytes()).hexdigest()
+    (f.parent / CF.I0_OMBRA).write_text(json.dumps(
+        {"provisional": False, "meta": {"fitxers": {"mapa_json": {"bytes": f.stat().st_size, "sha256": sha}}}}),
+        encoding="utf-8")
+    v = CF.i0()
+    assert v["provisional"] is False and v["sha256_ok"] is True
+    monkeypatch.setenv(CF.I0_ENV_SHA256, sha[:20])
+    assert CF.i0()["provisional"] is False
+
+
+def test_i0_el_sha256_esperat_es_llegeix_del_punter_ombra_json_al_costat_del_mapa(tmp_path, monkeypatch):
+    f = _mapa_i0_a(tmp_path, monkeypatch)
+    sha = hashlib.sha256(f.read_bytes()).hexdigest()
+    _ombra(f, sha)
+    v = CF.i0()
+    assert v["valid"] and v["sha256_ok"] is True and v["sha256_font"] == "ombra.json#meta.fitxers.mapa_json"
+    assert v["sha256_esperat"] == sha
+    _ombra(f, "0" * 64)                                                     # el punter diu un altre fitxer
+    v = CF.i0()
+    assert v["valid"] is False and v["sha256_ok"] is False and "capes" not in v and "ombra.json" in v["falten"][0]
+    _ombra(f, sha, bytes_=f.stat().st_size + 1)                             # mateix sha, altra mida: tampoc
+    assert CF.i0()["sha256_ok"] is False
+    # l'env té prioritat sobre el punter
+    monkeypatch.setenv(CF.I0_ENV_SHA256, sha[:20])
+    v = CF.i0()
+    assert v["sha256_ok"] is True and v["sha256_font"] == f"${CF.I0_ENV_SHA256}"
+
+
+@pytest.mark.parametrize("ref", [None, {"sha256": "abc"}, {"path": "x"}])
+def test_i0_un_ombra_json_sense_el_camp_de_sha256_s_atura_i_diu_on_mirar(tmp_path, monkeypatch, ref):
+    f = _mapa_i0_a(tmp_path, monkeypatch)
+    (f.parent / CF.I0_OMBRA).write_text(json.dumps({"meta": {"fitxers": {"mapa_json": ref}}}), encoding="utf-8")
+    with pytest.raises(CF.Esp3Error, match=r"meta\.fitxers\.mapa_json\.sha256"):
+        CF.i0()
+
+
+_WT_I0 = Path.home() / "projects" / "wt" / "neudet_ESP3-DISS-F01" / "disseny" / "campanyes" / "dis_f0"
+
+
+def test_bessó_el_mapa_i0_real_verifica_el_sha256_i_en_llegeix_l_estat_del_meta_de_neudet(monkeypatch):
+    """El mapa real (22-12, branca agent/ESP3-DISS-F01, fora de git): el sha256 és el de
+    `ombra.json#meta.fitxers.mapa_json` (i el que `PLA_I0.md` cita); passa el validador i l'estat provisional és
+    el que neudet declara a `ombra.json#provisional` (avui `false`: ESP3-DISS-F01 el va deixar de marcar)."""
+    mapa = _WT_I0 / "i0" / "mapa.json"
+    if not (mapa.is_file() and (_WT_I0 / "i0" / CF.I0_OMBRA).is_file()):
+        pytest.skip(f"el mapa I0 provisional (i el seu ombra.json) no és al worktree de neudet ({mapa})")
+    monkeypatch.setenv(CF.I0_ENV_MAPA, str(mapa))
+    v = CF.i0()
+    assert v["sha256_font"] == "ombra.json#meta.fitxers.mapa_json"
+    assert v["sha256_ok"] is True, f"{v['sha256']} ≠ {v['sha256_esperat']}: neudet ha tornat a escriure el mapa?"
+    assert v["valid"] and v["problemes"] == [], v.get("problemes") or v["falten"]
+    declarat = json.loads((_WT_I0 / "i0" / CF.I0_OMBRA).read_text(encoding="utf-8"))["provisional"]
+    assert isinstance(declarat, bool), "neudet ha canviat el tipus de `ombra.json#provisional`"
+    assert v["provisional"] is declarat and v["provisional_font"] == "ombra.json#provisional"   # el que neudet diu
+    assert v["provisional_marca"] == (CF.I0_PROVISIONAL if declarat else CF.I0_DEFINITIU)
+    assert v["capes_absents"] == [] and v["n"] == 5 and len(v["energies_MeV"]) == 27
+    assert v["generador"] and v["generador"].strip().lower() not in CF.I0_RNG_CONEGUTS
+    assert v["sha256"] == hashlib.sha256(mapa.read_bytes()).hexdigest()
+    # PLA_I0.md, a `main` de neudet (corregit el 22-12): cita el sha256 vigent del mapa; la divergència (cita el de la
+    # primera versió) queda tancada, ja no es tolera cap sha anterior.
+    pla_main = _main_de_neudet("disseny/campanyes/dis_f0/PLA_I0.md")
+    if pla_main is None:
+        pytest.skip("main de neudet no té disseny/campanyes/dis_f0/PLA_I0.md")
+    cit = re.search(r"mapa\.json \(sha256 ([0-9a-f]{16,64})", pla_main.decode("utf-8"))
+    assert cit, "PLA_I0.md ja no cita el sha256 de mapa.json"
+    assert v["sha256"].startswith(cit.group(1)), f"PLA_I0.md cita {cit.group(1)}, i el mapa vigent és {v['sha256'][:16]}"
+
+
 def test_sense_mapa_la_vista_i0_ho_diu_i_no_inventa_res():
     v = CF.i0()
     mapa = CF.DES.neudet_root() / CF.CFAST_REL / CF.I0_REL
     assert v["hi_ha"] == mapa.is_file()
-    assert v["provisional"] == "provisional (Fase 1 no aprovada)"
+    assert v["provisional"] is None or isinstance(v["provisional"], bool)        # mai un valor fixat per la UI
     if not v["hi_ha"]:
+        assert v["provisional"] is None and v["provisional_marca"] == CF.I0_ESTAT_NO_DECLARAT
         assert v["valid"] is None and v["n"] == 0 and "capes" not in v
         assert "mapa.json" in v["falten"][0] and "NEUDET_ROOT" in v["falten"][0]
 
 
-def test_i0_amb_un_mapa_valid_el_llegeix_marcat_provisional(tmp_path, monkeypatch):
+def test_i0_amb_un_mapa_valid_el_llegeix_i_no_en_fixa_l_estat_provisional(tmp_path, monkeypatch):
     _arbre_amb(tmp_path, monkeypatch, {"disseny/cfast/i0/mapa.json": json.dumps(_mapa_i0()).encode()})
     v = CF.i0()
     assert v["hi_ha"] and v["valid"] and v["problemes"] == []
-    assert v["provisional"] == CF.I0_PROVISIONAL == "provisional (Fase 1 no aprovada)"
+    assert v["provisional"] is None and v["provisional_marca"] == CF.I0_ESTAT_NO_DECLARAT   # cap meta que ho digui
     assert v["n"] == 2 and v["capes_absents"] == list(CF.I0_CAPES[2:])
     assert v["capes"] == _mapa_i0()["capes"]            # tal qual, sense normalitzar res
     assert any("falten" in x for x in v["falten"])
@@ -701,6 +882,67 @@ def test_cf4a_a_l_index_sense_sha_o_amb_fitxer_absent_s_atura(tmp_path, monkeypa
         CF.index_cf4a()
 
 
+def _main_de_neudet(rel):
+    """Els bytes de `rel` a **`main` de neudet** (`git show main:rel`); `None` si `main` no el té. Mai al worktree."""
+    if not (_NEU / ".git").exists():
+        pytest.skip("NEUDET_ROOT no és un checkout git")
+    r = subprocess.run(["git", "-C", str(_NEU), "show", f"main:{rel}"], capture_output=True)
+    return r.stdout if r.returncode == 0 else None
+
+
+def _ref_cf4a_de_l_escriptor():
+    """Les claus de `cf4a_ref = dict(...)` que escriu `esp3_cfast_index.py` de **main** (llegit, mai executat)."""
+    src = _main_de_neudet("scripts/espectro/esp3_cfast_index.py")
+    assert src, "main de neudet no té `scripts/espectro/esp3_cfast_index.py`: qui escriu `index.json#cf4a` ha canviat"
+    m = re.search(r"cf4a_ref\s*=\s*dict\((.*?)\)\s*\n\s*meta\s*=", src.decode(), re.S)
+    assert m, "no trobo `cf4a_ref = dict(...)` a l'escriptor de main: el contracte de `index.json#cf4a` ha canviat"
+    return dict(re.findall(r"(\w+)\s*=\s*(\"[^\"]*\"|[^,]+(?:\([^)]*\))?)", m.group(1)))
+
+
+def test_bessó_cf4a_el_que_escriu_main_de_neudet_a_l_index_és_el_que_la_ui_llegeix(tmp_path, monkeypatch):
+    """Confirmació contra `main` (22-12, coordinador #4): les claus de `index.json#cf4a` que escriu l'escriptor de
+    main (`fitxer`, `meta`, `sha256`, `esquema`) són les que `index_cf4a()` consumeix; amb la referència construïda
+    com l'escriptor (sha256 de `cf4a/resum.json` **de main**), la UI la verifica i obre el resum."""
+    claus = _ref_cf4a_de_l_escriptor()
+    assert set(claus) == {"fitxer", "meta", "sha256", "esquema"}, f"l'escriptor de main escriu {sorted(claus)}"
+    assert 'esquema="cf4a_resum"' in _main_de_neudet("scripts/espectro/esp3_cfast_index.py").decode()
+    resum = _main_de_neudet(CF.CFAST_REL + "cf4a/resum.json")
+    assert resum and _main_de_neudet(CF.CFAST_REL + "cf4a/meta.json"), "main de neudet no té `cf4a/{resum,meta}.json`"
+    ref = {"fitxer": CF.CFAST_REL + "cf4a/resum.json", "meta": CF.CFAST_REL + "cf4a/meta.json",
+           "sha256": hashlib.sha256(resum).hexdigest(), "esquema": "cf4a_resum"}
+    ix = json.loads(_main_de_neudet(CF.CFAST_REL + "simui/" + CF.INDEX_REL))
+    ix["cf4a"] = ref                                        # el que l'escriptor afegeix, sobre l'índex real de main
+    _arbre_amb(tmp_path, monkeypatch, {CF.CFAST_REL + "simui/" + CF.INDEX_REL: json.dumps(ix).encode()})
+    if (_NEU / CF.CFAST_REL / "cf4a" / "resum.json").read_bytes() != resum:
+        pytest.skip("el checkout de NEUDET_ROOT no és el de main (cf4a/resum.json diferent): res a verificar")
+    v = CF.index_cf4a()
+    assert v["hi_ha"] and v["sha256_ok"] and v["fitxer"] == ref["fitxer"] and v["meta_rel"] == ref["meta"]
+    assert CF.cf4a()["index_cf4a"]["sha256_ok"]
+
+
+def test_bessó_cf4a_l_index_de_main_o_porta_la_clau_correcta_o_la_ui_diu_que_no_hi_és():
+    """Divergència fixada (22-12): el coordinador diu que CF.4a és a `index.json#cf4a` de main, però l'`index.json`
+    **versionat** a main (últim canvi `49def8c3`) encara no porta `cf4a`: l'escriptor hi és, l'índex no s'ha
+    regenerat. Mentre sigui així, la UI diu «no hi és» i on mirar; quan hi sigui, ha de ser la referència
+    de l'escriptor, amb el sha256 de `cf4a/resum.json` de main. Cap dels dos casos es dóna per bo en silenci."""
+    brut = _main_de_neudet(CF.CFAST_REL + "simui/" + CF.INDEX_REL)
+    assert brut, "main de neudet no té `disseny/cfast/simui/index.json`"
+    ix = json.loads(brut)
+    if "cf4a" not in ix:
+        assert sorted(ix) == ["E_MeV", "n_R", "n_fitxers", "n_hash", "pesos_sha256", "registres", "schema"]
+        if (_NEU / CF.CFAST_REL / "simui" / CF.INDEX_REL).read_bytes() != brut:
+            pytest.skip("el checkout de NEUDET_ROOT no és el de main: la UI llegiria un altre índex")
+        v = CF.index_cf4a()
+        assert v["hi_ha"] is False and "ESP3-S92-CONTR" in v["motiu"] and "cf4a/" in v["motiu"]
+        assert any("CF.4a dins de l'índex" in f["camp"] for f in CF.pendents()["falts"])
+        return
+    ref = ix["cf4a"]
+    assert set(ref) == {"fitxer", "meta", "sha256", "esquema"} and ref["esquema"] == "cf4a_resum"
+    assert ref["sha256"] == hashlib.sha256(_main_de_neudet(ref["fitxer"])).hexdigest(), \
+        "l'índex de main cita un sha256 que no és el de `cf4a/resum.json` de main"
+    assert CF.index_cf4a()["hi_ha"] is True
+
+
 # ── la pestanya I0 al navegador (node) ──────────────────────────────────────────────────────────────────
 @real
 @node
@@ -710,7 +952,7 @@ def test_la_pestanya_i0_sense_mapa_diu_que_no_n_hi_ha_i_no_dibuixa(tmp_path, tot
         pytest.skip("neudet ja té un mapa I0: aquest cas el cobreix el test amb mapa")
     html = _js("(CF_PAS = 'i0', CF_PINTA.i0())", {"tot": tot, "vistes": {"i0": v}, "selecció": []}, tmp_path)
     assert "Encara no hi ha cap mapa I0" in html and "<svg" not in html
-    assert "provisional (Fase 1 no aprovada)" in html
+    assert "amb l'estat que declari al meta" in html and "provisional (Fase 1 no aprovada)" not in html
 
 
 @real
@@ -718,15 +960,47 @@ def test_la_pestanya_i0_sense_mapa_diu_que_no_n_hi_ha_i_no_dibuixa(tmp_path, tot
 def test_la_pestanya_i0_pinta_el_mapa_valid_amb_la_marca_i_els_valors_del_fitxer(tmp_path, tot, monkeypatch):
     _arbre_amb(tmp_path, monkeypatch, {"disseny/cfast/i0/mapa.json": json.dumps(_mapa_i0()).encode()})
     v = CF.i0()
-    html = _js("(CF_PAS = 'i0', CF_PINTA.i0())", {"tot": tot, "vistes": {"i0": v}, "selecció": []}, tmp_path)
-    assert "provisional (Fase 1 no aprovada)" in html
-    assert html.count("<rect") == 3 * 4                    # tall XY: nx·ny cel·les, ni una de més
+    html = _js("(CF_PAS = 'i0', CF_I0.tall = 'XY', CF_PINTA.i0())", {"tot": tot, "vistes": {"i0": v}, "selecció": []}, tmp_path)
+    assert CF.I0_ESTAT_NO_DECLARAT in html and "provisional (Fase 1 no aprovada)" not in html   # no n'hi ha meta
+    assert html.count("<rect") == 3 * 4 + 1                # tall XY: nx·ny cel·les + el clipPath, ni una de més
     assert "resposta_absoluta" in html and "contrast_espectral" in html
     assert "complementarietat, incertesa, factibilitat" in html        # les capes que falten, dites
     assert "màxim = 1" in html                             # la normalització és la del fitxer
     # una cel·la porta el valor del fitxer tal qual: XY, i=2, j=3, e=0 de la capa 0 → 0.0+2+1.5+0
     assert "x = 2 cm · y = 3 cm · 3.5" in html
     assert "abc123" in html and "dissenyador_v1" in html   # procedència
+
+
+@real
+@node
+def test_la_pestanya_i0_pinta_l_estat_que_declara_neudet_provisional_definitiu_o_cap(tmp_path, tot, monkeypatch):
+    f = _mapa_i0_a(tmp_path, monkeypatch)
+    pinta = lambda: _js("(CF_PAS = 'i0', CF_PINTA.i0())", {"tot": tot, "vistes": {"i0": CF.i0()}, "selecció": []}, tmp_path)
+    _ombra_estat(f, provisional=True)
+    h = pinta()
+    assert "provisional (Fase 1 no aprovada)" in h and 't-wa' in h and "ombra.json#provisional" in h and "<svg" in h
+    _ombra_estat(f, provisional=False)
+    h = pinta()
+    assert CF.I0_DEFINITIU in h and "Fase 1 no aprovada" not in h and "<svg" in h
+    f.parent.joinpath(CF.I0_OMBRA).unlink()
+    h = pinta()
+    assert CF.I0_ESTAT_NO_DECLARAT in h and "Fase 1 no aprovada" not in h
+
+
+@real
+@node
+def test_la_pestanya_i0_diu_si_el_sha256_esta_verificat_no_verificat_o_no_coincideix(tmp_path, tot, monkeypatch):
+    f = _mapa_i0_a(tmp_path, monkeypatch)
+    sha = hashlib.sha256(f.read_bytes()).hexdigest()
+    pinta = lambda: _js("(CF_PAS = 'i0', CF_PINTA.i0())", {"tot": tot, "vistes": {"i0": CF.i0()}, "selecció": []}, tmp_path)
+    h = pinta()
+    assert "sha256 <b>no verificat</b>" in h and CF.I0_ESTAT_NO_DECLARAT in h and "<svg" in h
+    monkeypatch.setenv(CF.I0_ENV_SHA256, sha[:16])
+    h = pinta()
+    assert "sha256 <b>verificat</b>" in h and sha[:16] in h and "<svg" in h and "SIMUI_I0_SHA256" in h
+    monkeypatch.setenv(CF.I0_ENV_SHA256, ("0" if sha[0] != "0" else "1") * 16)
+    h = pinta()
+    assert "sha256 NO coincideix" in h and "<svg" not in h and "<rect" not in h
 
 
 @real
@@ -744,7 +1018,7 @@ def test_la_pestanya_i0_amb_un_mapa_invalid_no_dibuixa_res(tmp_path, tot, monkey
 
 @node
 def test_la_pestanya_i0_ja_no_es_reservat_i_demana_la_seva_vista(tmp_path):
-    assert "Talls I0 · reservat" not in INDEX and "i0: ['i0']" in INDEX
+    assert "Talls I0 · reservat" not in INDEX and "i0: ['i0', 'i0_candidats']" in INDEX
     assert "['i0', 'Talls I0']" in INDEX
 
 
@@ -790,3 +1064,158 @@ def test_la_galeria_accepta_tots_dos_noms_desquema():
     assert not CF._esquema_admes(None)
     # La divergència NO es tanca: neidet encara no ha exportat, i el test que la fixa hi queda.
     assert any(d["quin"] == "el nom de l'esquema" for d in CF.DIVERGENCIES)
+
+
+# ── talls I0 amb els tubs dels candidats del demo (LAB-CFAST-NIT5) ────────────────────────────────────
+_WT_CAMPANYES = _WT_I0.parent
+
+
+def _demo_amb(tmp_path, monkeypatch, tubs=None, extra=None, resum="DEMO de prova", n=200000, camp="dis_x"):
+    """Un arbre de campanyes mínim (`campanya.yaml` + `etapes/<e>/resultats_tub.json`), amb la forma del real."""
+    arrel = tmp_path / "campanyes"
+    cd = arrel / camp
+    (cd / "etapes" / "ETAPA_A").mkdir(parents=True, exist_ok=True)
+    (cd / "campanya.yaml").write_text(
+        f"resum: '{resum}'\ndomini:\n  bloc: {{material: PE, mides_cm: [50, 50, 70], forat_cm: 3.95}}\n"
+        "  restriccions: {marge_bloc_cm: 1.0, r_min_font_cm: 0.5}\n  font: {tipus: iso, pos_cm: [0, 0, 0]}\n", encoding="utf-8")
+    E = [0.1, 1.0]
+    tubs = tubs if tubs is not None else [{"i": 0, "x": 5.0, "y": 0.0, "z": 0.0, "tipus": "lnd_sk03412", "he3_atm": 8.0,
+                                           "eps": [0.1, 0.2], "sig": [0.01, 0.02]}]
+    d = {"versio": "1.1", "etapa": "ETAPA_A", "campanya": camp, "motor": "xarxa B1", "energies_MeV": E,
+         "font": {"tipus": "iso", "pos_cm": [0, 0, 0]}, "candidats": {"abc123": {"nom": "x", "ronda": 1, "n": n, "tubs": tubs}}}
+    d.update(extra or {})
+    (cd / "etapes" / "ETAPA_A" / "resultats_tub.json").write_text(json.dumps(d), encoding="utf-8")
+    monkeypatch.setenv(CF.I0_ENV_DEMO, str(arrel))
+    return arrel
+
+
+@real
+def test_sense_demo_la_vista_de_candidats_diu_on_ha_buscat_i_no_inventa_res(tmp_path, monkeypatch):
+    monkeypatch.setenv(CF.I0_ENV_DEMO, str(tmp_path / "no_hi_és"))
+    r = CF.i0_candidats()
+    assert r["hi_ha"] is False and r["candidats"] == [] and r["n"] == 0
+    txt = " ".join(r["falten"])
+    assert str(tmp_path / "no_hi_és") in txt and CF.I0_ENV_DEMO in txt and "agent/ESP3-DISS-F01" in txt
+
+
+@real
+def test_una_campanya_que_no_es_declara_del_demo_no_entra(tmp_path, monkeypatch):
+    _demo_amb(tmp_path, monkeypatch, resum="Dissenyador §9 Fase 0 (porta)")
+    assert CF.i0_candidats()["hi_ha"] is False
+
+
+@real
+def test_candidats_llegits_amb_eix_per_defecte_cotes_del_cataleg_i_n(tmp_path, monkeypatch):
+    _demo_amb(tmp_path, monkeypatch)
+    r = CF.i0_candidats()
+    assert r["hi_ha"] and r["n"] == 1 and r["problemes"] == []
+    c = r["candidats"][0]
+    t = c["tubs"][0]
+    assert c["n"] == 200000 and c["etapa"] == "ETAPA_A" and r["n_final"] == 2_000_000
+    assert t["eix"] == "z" and t["eix_declarat"] is False                      # sense `eix`: el del contracte FLEX-O
+    cat = CF._catalog_tubs([])["lnd_sk03412"]
+    assert t["cotes"] == {k: cat[k] for k in CF.CAND_TUB_COTES}                # cotes del catàleg, mai ×2
+    txt = " ".join(r["falten"])
+    assert "no porten `eix`" in txt and "2.000.000" in txt and "una sola posició per tall" in txt   # llistat per a neudet
+    assert r["campanyes"]["dis_x"]["domini"]["bloc"]["mides_cm"] == [50, 50, 70]
+
+
+@real
+def test_un_tub_sense_cotes_al_cataleg_es_diu_i_un_fitxer_mal_format_es_llista(tmp_path, monkeypatch):
+    _demo_amb(tmp_path, monkeypatch, tubs=[{"i": 0, "x": 1.0, "y": 0.0, "z": 0.0, "tipus": "tub_que_no_hi_és",
+                                            "eps": [0.1, 0.2], "sig": [0.01, 0.02], "eix": "x"}])
+    r = CF.i0_candidats()
+    t = r["candidats"][0]["tubs"][0]
+    assert t["cotes"] is None and t["eix"] == "x" and t["eix_declarat"] is True
+    assert "tub_que_no_hi_és" in " ".join(r["falten"])
+    _demo_amb(tmp_path, monkeypatch, tubs=[{"i": 0, "x": 1.0, "y": 0.0, "z": 0.0, "tipus": "lnd_sk03412", "eps": [0.1], "sig": [0.1]}])
+    r = CF.i0_candidats()
+    assert r["candidats"] == [] and "eps" in " ".join(r["problemes"])         # no s'amaga: el problema es diu
+    _demo_amb(tmp_path, monkeypatch, tubs=[{"i": 0, "x": 1.0, "y": 0.0, "z": 0.0, "tipus": "lnd_sk03412", "eps": [0.1, 0.2],
+                                            "sig": [0.1, 0.2], "eix": "w"}])
+    assert "`eix` ha de ser x, y o z" in " ".join(CF.i0_candidats()["problemes"])
+
+
+@real
+def test_el_candidat_inicial_va_primer(tmp_path, monkeypatch):
+    arrel = _demo_amb(tmp_path, monkeypatch)
+    ed = arrel / "dis_x" / "etapes" / CF.I0_CAND_INICIAL
+    ed.mkdir()
+    (ed / "resultats_tub.json").write_text((arrel / "dis_x" / "etapes" / "ETAPA_A" / "resultats_tub.json").read_text(), encoding="utf-8")
+    assert [c["etapa"] for c in CF.i0_candidats()["candidats"]][0] == CF.I0_CAND_INICIAL
+
+
+@real
+def test_bessó_l_eix_per_defecte_del_tub_es_el_del_contracte_flex_o_de_neudet():
+    src = (_NEU / "src" / "neudet" / "disseny" / "candidat.py").read_text(encoding="utf-8")
+    assert "`eix` (x | y | z, per defecte z)" in src and CF.EIX_PER_DEFECTE == "z", \
+        "neudet ha canviat l'eix per defecte del tub: cal revisar `cfast.EIX_PER_DEFECTE` i el dibuix dels talls"
+    assert "candidat.py" in CF.EIX_FONT and "FLEX-O" in CF.EIX_FONT
+
+
+def _demo_real_o_skip(monkeypatch):
+    if not (_WT_CAMPANYES / "dis_f3_invers" / "etapes" / "INV_B3_K4" / "resultats_tub.json").is_file():
+        pytest.skip(f"el demo ESP3-DISS-F01 no és al worktree ({_WT_CAMPANYES})")
+    monkeypatch.setenv(CF.I0_ENV_DEMO, str(_WT_CAMPANYES))
+    monkeypatch.setenv(CF.I0_ENV_MAPA, str(_WT_I0 / "i0" / "mapa.json"))
+
+
+@real
+def test_bessó_els_candidats_reals_del_demo_comencen_per_inv_b3_k4_amb_cotes_i_energies_del_mapa(monkeypatch):
+    _demo_real_o_skip(monkeypatch)
+    r, m = CF.i0_candidats(), CF.i0()
+    assert r["hi_ha"] and r["problemes"] == [], r["problemes"]
+    c = r["candidats"][0]
+    assert c["etapa"] == "INV_B3_K4" and c["hash"] == "58d5fa5a096d" and c["n"] == 200000 and len(c["tubs"]) == 4
+    assert c["energies_MeV"] == m["energies_MeV"]                                # mateixes energies que el mapa: cap interpolació
+    assert all(t["cotes"] and t["cotes"]["Rcan"] == 1.27 and t["cotes"]["LMother"] == 40.9 for t in c["tubs"])
+    assert {t["tipus"] for t in c["tubs"]} == {"lnd_sk03412"}
+    assert "dis_f0" not in r["campanyes"]                                        # el demo, no les campanyes que no ho declaren
+    assert all(x["n"] < r["n_final"] for x in r["candidats"])                    # cap xifra del demo és final
+    d3 = r["campanyes"]["dis_f3_invers"]["domini"]
+    assert d3["bloc"]["forat_cm"] == 3.95 and d3["restriccions"]["marge_bloc_cm"] == 1.0
+    assert any("millor directe" in x for x in r["falten"])                       # neudet no el declara: no el tria la UI
+
+
+@real
+@node
+def test_la_pestanya_i0_amb_el_mapa_real_pinta_els_tres_talls_i_els_tubs_d_inv_b3_k4(tmp_path, tot, monkeypatch):
+    _demo_real_o_skip(monkeypatch)
+    pl = {"tot": tot, "vistes": {"i0": CF.i0(), "i0_candidats": CF.i0_candidats()}, "selecció": []}
+    h = _js("(CF_PAS = 'i0', CF_PINTA.i0())", pl, tmp_path)
+    assert "sha256 <b>verificat</b>" in h and "definitiu" in h
+    assert h.count("<svg") == 6                                     # 3 talls del mapa (sense tubs) + 3 del candidat A
+    assert "<u>sense tubs</u>" in h and "Candidat A" in h and "INV_B3_K4" in h
+    assert "Escala de color (comuna" in h and "unitat de la capa" in h and "resposta_absoluta" in h
+    assert h.count("tallen el pla") == 3 and "0 tubs tallen el pla · 4 en projecció" in h       # XZ: cap tub talla y = −0,5
+    assert "4 tubs tallen el pla · 0 en projecció" in h                                           # XY: els 4 tubs són paral·lels a z
+    assert "NO talla el pla: projecció" in h and "talla el pla" in h
+    assert "no és final" in h or "demo, no final" in h
+    assert "200.000" in h and "2.000.000" in h                       # la N de cada xifra i la de referència
+    assert "Cel·les sense dades: <b>0</b>" in h and "zona prohibida" in h
+    assert "Què falta per a neudet" in h
+    # la mateixa escala per a tots: l'extrem de l'escala es calcula un cop (capa × energia × talls), no per tall
+    assert h.count("Escala de color (comuna") == 1
+
+
+@real
+@node
+def test_comparar_dos_candidats_manté_una_sola_escala_i_pinta_els_dos(tmp_path, tot, monkeypatch):
+    _demo_real_o_skip(monkeypatch)
+    r = CF.i0_candidats()
+    b = next(c for c in r["candidats"] if c["etapa"].startswith("BASE_"))
+    pl = {"tot": tot, "vistes": {"i0": CF.i0(), "i0_candidats": r}, "selecció": []}
+    h = _js(f"(CF_PAS = 'i0', CF_I0.tall = 'XY', CF_I0.b = {json.dumps(b['id'])}, CF_PINTA.i0())", pl, tmp_path)
+    assert "Candidat A" in h and "Candidat B" in h and b["etapa"] in h
+    assert h.count("<svg") == 3                                     # mapa + A + B, un tall cadascun
+    assert h.count("Escala de color (comuna") == 1
+
+
+@real
+@node
+def test_la_pestanya_i0_sense_candidats_diu_on_s_ha_buscat(tmp_path, tot, monkeypatch):
+    monkeypatch.setenv(CF.I0_ENV_DEMO, str(tmp_path / "res"))
+    f = _mapa_i0_a(tmp_path, monkeypatch)
+    pl = {"tot": tot, "vistes": {"i0": CF.i0(), "i0_candidats": CF.i0_candidats()}, "selecció": []}
+    h = _js("(CF_PAS = 'i0', CF_PINTA.i0())", pl, tmp_path)
+    assert "Cap candidat del demo" in h and str(tmp_path / "res") in h and "<svg" in h      # el mapa es pinta igualment
