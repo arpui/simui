@@ -2353,7 +2353,7 @@ const CF_PASSOS = [['banc', 'Banc'], ['geo', 'Geometria i resposta'], ['comptatg
 // `/api/cfast`, així que aquí només hi ha el que cal demanar amb la selecció.
 const CF_PAS_VISTES = {banc: ['comptadors'], geo: ['galeria'], comptatge: ['comptatge', 'suma_ponderacio', 'cf4c'],
   validacio: ['pareto', 'transferencia', 'l2b'], energia: ['energia', 'soroll'],
-  finestres: ['cf4a'], i0: ['i0']};
+  finestres: ['cf4a'], i0: ['i0', 'i0_candidats']};
 
 function cfVista(nom){ return CF_V[nom] || null; }
 function cfErrDe(nom){ return CF_VERR[nom] || null; }
@@ -2973,53 +2973,130 @@ function cfFinestres(){
 // només es pinta. **Cap valor no es calcula**: la normalització és la del fitxer, i l'escala de colors és de
 // pantalla (mínim–màxim del tall mostrat, escrit al peu). Un mapa que no passa el validador no es dibuixa: es
 // llisten els problemes. L'estat «provisional» el declara neidet (`ombra.json#provisional`): la pestanya el llegeix, no el fixa.
-let CF_I0 = {capa: null, tall: 'XY', e: '0'};
+let CF_I0 = {capa: null, tall: 'tots', e: '0', a: null, b: ''};
 const CF_I0_EIX = {XY: ['x', 'y', 'z'], XZ: ['x', 'z', 'y'], YZ: ['y', 'z', 'x']};
+const CF_I0_TALLS = ['XY', 'XZ', 'YZ'];
 function cfI0Color(t){   // t ∈ [0,1] → rampa seqüencial clara→fosca (només presentació)
   const u = Math.max(0, Math.min(1, t));
   return `hsl(${Math.round(210 - 20 * u)} ${Math.round(30 + 55 * u)}% ${Math.round(96 - 70 * u)}%)`;
 }
-function cfI0Mapa(m, capa, tall, ie){
+const cfI0N = n => Number(n).toLocaleString('ca');   // enters (N) amb separador de milers
+const cfI0F = v => (Math.abs(v) >= 100 ? String(Math.round(v)) : String(+v.toPrecision(3)));
+// Escala de color **comuna**: mínim–màxim de la capa a l'energia triada sobre els talls que es mostren (així els
+// tres talls i els dos candidats es llegeixen amb la mateixa escala). Només presentació.
+function cfI0Escala(capa, talls, ie){
+  let lo = Infinity, hi = -Infinity, zeros = 0, total = 0, sensedades = 0;
+  for(const t of talls) for(const fila of capa.talls[t].mides) for(const c of fila){
+    const x = c[ie]; total++;
+    if(!Number.isFinite(x)){ sensedades++; continue; }
+    if(x === 0) zeros++;
+    if(x < lo) lo = x; if(x > hi) hi = x;
+  }
+  return {lo, hi, zeros, total, sensedades};
+}
+// Geometria d'un tub sobre un tall (només dibuix, res no es calcula): l'eix és el del tub (per defecte z), el centre
+// (x,y,z) és el del forat del catàleg i les cotes són Rcan (radi) i LMother (llargada del forat) del catàleg.
+function cfI0Tub(t, tall, c0){
+  const [a, b, n] = CF_I0_EIX[tall], R = t.cotes && t.cotes.Rcan, L = t.cotes && t.cotes.LMother;
+  if(!(R > 0 && L > 0)) return {marca: true, ca: t[a], cb: t[b], talla: Math.abs(c0 - t[n]) < 1e-9};
+  const mig = ax => (ax === t.eix ? L / 2 : R);        // semiextensió del tub segons cada eix
+  const talla = Math.abs(c0 - t[n]) <= mig(n);
+  return {marca: false, talla, cercle: t.eix === n, ca: t[a], cb: t[b], ha: mig(a), hb: mig(b), R};
+}
+function cfI0Zones(dom, tall, c0){
+  if(!dom) return [];
+  const [a, b, n] = CF_I0_EIX[tall], m = dom.bloc.mides_cm, mid = {x: m[0], y: m[1], z: m[2]}, z = [];
+  const r = dom.restriccions || {}, f = dom.font || {}, pos = {x: (f.pos_cm || [0, 0, 0])[0], y: (f.pos_cm || [0, 0, 0])[1], z: (f.pos_cm || [0, 0, 0])[2]};
+  z.push({nom: 'bloc', tipus: 'rect', a0: -mid[a] / 2, a1: mid[a] / 2, b0: -mid[b] / 2, b1: mid[b] / 2});
+  if(r.marge_bloc_cm > 0) z.push({nom: 'marge del bloc', tipus: 'rect', a0: -mid[a] / 2 + r.marge_bloc_cm, a1: mid[a] / 2 - r.marge_bloc_cm,
+    b0: -mid[b] / 2 + r.marge_bloc_cm, b1: mid[b] / 2 - r.marge_bloc_cm});
+  if(dom.bloc.forat_cm > 0){   // forat al llarg de z, radi = forat_cm (meta.correccio del mapa)
+    const Rf = dom.bloc.forat_cm;
+    z.push(n === 'z' ? {nom: 'forat', tipus: 'cercle', ca: 0, cb: 0, r: Rf}
+      : {nom: 'forat', tipus: 'rect', a0: a === 'z' ? -mid.z / 2 : -Rf, a1: a === 'z' ? mid.z / 2 : Rf, b0: b === 'z' ? -mid.z / 2 : -Rf, b1: b === 'z' ? mid.z / 2 : Rf});
+  }
+  if(r.r_min_font_cm > 0 && Math.abs(c0 - pos[n]) <= r.r_min_font_cm)
+    z.push({nom: 'exclusió de la font', tipus: 'cercle', ca: pos[a], cb: pos[b], r: Math.sqrt(r.r_min_font_cm ** 2 - (c0 - pos[n]) ** 2)});
+  return z;
+}
+// Un tall del mapa; si `cand` hi és, hi dibuixa a sobre els tubs (cert = traç ple; projecció = traç discontinu i desdibuixat).
+function cfI0Mapa(m, capa, tall, ie, esc, dom, cand, ident){
   const dades = capa.talls[tall], a = CF_I0_EIX[tall][0], b = CF_I0_EIX[tall][1], zc = CF_I0_EIX[tall][2];
-  const xs = m.eixos[a], ys = m.eixos[b], M = dades.mides;
-  let lo = Infinity, hi = -Infinity;
+  const xs = m.eixos[a], ys = m.eixos[b], M = dades.mides, c0 = dades.coord_cm;
+  const W = 360, H = 300, ml = 44, mb = 30, mr = 8, mt = 8, cw = (W - ml - mr) / xs.length, ch = (H - mb - mt) / ys.length, cel = [];
+  const pa = x => ml + (x - (xs[0] - (xs[1] - xs[0]) / 2)) / (xs[xs.length - 1] - xs[0] + (xs[1] - xs[0])) * (W - ml - mr);
+  const pb = y => H - mb - (y - (ys[0] - (ys[1] - ys[0]) / 2)) / (ys[ys.length - 1] - ys[0] + (ys[1] - ys[0])) * (H - mb - mt);
+  const sx = (W - ml - mr) / (xs[xs.length - 1] - xs[0] + (xs[1] - xs[0])), sy = (H - mb - mt) / (ys[ys.length - 1] - ys[0] + (ys[1] - ys[0]));
   for(let i = 0; i < xs.length; i++) for(let k = 0; k < ys.length; k++){
-    const v = M[i][k][ie]; if(v < lo) lo = v; if(v > hi) hi = v;
+    const v = M[i][k][ie], buit = !Number.isFinite(v);
+    cel.push(`<rect x="${(ml + i * cw).toFixed(1)}" y="${(H - mb - (k + 1) * ch).toFixed(1)}" width="${(cw + .4).toFixed(1)}" ` +
+      `height="${(ch + .4).toFixed(1)}" fill="${buit ? 'none' : cfI0Color(esc.hi > esc.lo ? (v - esc.lo) / (esc.hi - esc.lo) : 0)}"` +
+      `${buit ? ' stroke="#c00" stroke-dasharray="2 2"' : ''}><title>${a} = ${xs[i]} cm · ${b} = ${ys[k]} cm · ${buit ? 'SENSE DADES' : v}</title></rect>`);
   }
-  const W = 360, H = 300, ml = 44, mb = 30, cw = (W - ml - 8) / xs.length, ch = (H - mb - 8) / ys.length, cel = [];
-  for(let i = 0; i < xs.length; i++) for(let k = 0; k < ys.length; k++){
-    const v = M[i][k][ie];
-    cel.push(`<rect x="${(ml + i * cw).toFixed(1)}" y="${(H - mb - (k + 1) * ch).toFixed(1)}" ` +
-      `width="${(cw + .4).toFixed(1)}" height="${(ch + .4).toFixed(1)}" ` +
-      `fill="${cfI0Color(hi > lo ? (v - lo) / (hi - lo) : 0)}"><title>${a} = ${xs[i]} cm · ${b} = ${ys[k]} cm · ` +
-      `${v}</title></rect>`);
+  const clip = `clip${ident}`, sup = [];
+  for(const z of cfI0Zones(dom, tall, c0)){
+    const estil = z.nom === 'bloc' ? 'stroke="currentColor" stroke-width="1.2"' : 'stroke="#b00020" stroke-width="1" stroke-dasharray="4 3"';
+    sup.push(z.tipus === 'rect'
+      ? `<rect x="${pa(z.a0).toFixed(1)}" y="${pb(z.b1).toFixed(1)}" width="${((z.a1 - z.a0) * sx).toFixed(1)}" height="${((z.b1 - z.b0) * sy).toFixed(1)}" fill="none" ${estil}><title>${z.nom}</title></rect>`
+      : `<ellipse cx="${pa(z.ca).toFixed(1)}" cy="${pb(z.cb).toFixed(1)}" rx="${(z.r * sx).toFixed(1)}" ry="${(z.r * sy).toFixed(1)}" fill="rgba(176,0,32,.12)" ${estil}><title>${z.nom}</title></ellipse>`);
   }
-  const f = v => (Math.abs(v) >= 100 ? String(Math.round(v)) : String(+v.toPrecision(3)));
-  const marques = [`<text x="${ml}" y="${H - 14}" font-size="10" fill="currentColor">${f(xs[0])}</text>`,
-    `<text x="${W - 8}" y="${H - 14}" font-size="10" text-anchor="end" fill="currentColor">${f(xs[xs.length - 1])}</text>`,
-    `<text x="${ml + (W - ml - 8) / 2}" y="${H - 2}" font-size="10" text-anchor="middle" fill="currentColor">${a} (cm)</text>`,
-    `<text x="${ml - 4}" y="${H - mb}" font-size="10" text-anchor="end" fill="currentColor">${f(ys[0])}</text>`,
-    `<text x="${ml - 4}" y="16" font-size="10" text-anchor="end" fill="currentColor">${f(ys[ys.length - 1])}</text>`,
-    `<text x="10" y="${(H - mb) / 2}" font-size="10" text-anchor="middle" fill="currentColor" ` +
-      `transform="rotate(-90 10 ${(H - mb) / 2})">${b} (cm)</text>`];
-  return `<svg viewBox="0 0 ${W} ${H}" style="max-width:420px;width:100%;height:auto" role="img" ` +
-    `aria-label="tall ${escD(tall)} de la capa ${escD(capa.nom)}">${cel.join('')}${marques.join('')}</svg>` +
-    `<div class="hint">Tall ${escD(tall)} a ${zc} = <b>${e3K(dades.coord_cm)}</b> cm · E = <b>${e3K(m.energies_MeV[ie])}</b> MeV · ` +
-    `escala de pantalla: ${e3K(lo)} → ${e3K(hi)} (mínim–màxim d'aquest tall; la normalització de la capa és ` +
-    `<code>${escD(capa.normalitzacio)}</code>, la del fitxer).</div>`;
+  let talla = 0, proj = 0;
+  if(cand) for(const t of cand.tubs){
+    const g = cfI0Tub(t, tall, c0), tit = `tub ${t.i} · ${t.tipus} · centre (${t.x}, ${t.y}, ${t.z}) cm · eix ${t.eix}${t.eix_declarat ? '' : ' (per defecte)'} · ` +
+      (g.talla ? 'talla el pla' : 'NO talla el pla: projecció');
+    g.talla ? talla++ : proj++;
+    const estil = g.talla ? 'stroke="#0a5" stroke-width="1.6" fill="rgba(0,160,80,.25)"' : 'stroke="#0a5" stroke-width="1.2" stroke-dasharray="3 2" fill="none" opacity=".55"';
+    if(g.marca) sup.push(`<path d="M${(pa(g.ca) - 4).toFixed(1)} ${(pb(g.cb) - 4).toFixed(1)}l8 8m0-8l-8 8" stroke="#0a5" stroke-width="2" ${g.talla ? '' : 'opacity=".55"'}><title>${tit} · sense cotes al catàleg</title></path>`);
+    else if(g.cercle) sup.push(`<ellipse cx="${pa(g.ca).toFixed(1)}" cy="${pb(g.cb).toFixed(1)}" rx="${(g.R * sx).toFixed(1)}" ry="${(g.R * sy).toFixed(1)}" ${estil}><title>${tit}</title></ellipse>`);
+    else sup.push(`<rect x="${pa(g.ca - g.ha).toFixed(1)}" y="${pb(g.cb + g.hb).toFixed(1)}" width="${(2 * g.ha * sx).toFixed(1)}" height="${(2 * g.hb * sy).toFixed(1)}" ${estil}><title>${tit}</title></rect>`);
+    sup.push(`<text x="${pa(g.ca).toFixed(1)}" y="${(pb(g.cb) + 3).toFixed(1)}" font-size="9" text-anchor="middle" fill="#064" ${g.talla ? '' : 'opacity=".6"'}>${t.i}</text>`);
+  }
+  const marques = [`<text x="${ml}" y="${H - 14}" font-size="10" fill="currentColor">${cfI0F(xs[0])}</text>`,
+    `<text x="${W - mr}" y="${H - 14}" font-size="10" text-anchor="end" fill="currentColor">${cfI0F(xs[xs.length - 1])}</text>`,
+    `<text x="${ml + (W - ml - mr) / 2}" y="${H - 2}" font-size="10" text-anchor="middle" fill="currentColor">${a} (cm)</text>`,
+    `<text x="${ml - 4}" y="${H - mb}" font-size="10" text-anchor="end" fill="currentColor">${cfI0F(ys[0])}</text>`,
+    `<text x="${ml - 4}" y="16" font-size="10" text-anchor="end" fill="currentColor">${cfI0F(ys[ys.length - 1])}</text>`,
+    `<text x="10" y="${(H - mb) / 2}" font-size="10" text-anchor="middle" fill="currentColor" transform="rotate(-90 10 ${(H - mb) / 2})">${b} (cm)</text>`];
+  const resum = cand ? `${talla} tubs tallen el pla · ${proj} en projecció` : 'sense tubs';
+  return `<div style="display:inline-block;vertical-align:top;margin:0 8px 8px 0"><b>${tall}</b> (${zc} = ${e3K(c0)} cm) · <span class="hint">${resum}</span><br>` +
+    `<svg viewBox="0 0 ${W} ${H}" style="max-width:360px;width:100%;height:auto" role="img" aria-label="tall ${escD(tall)} de la capa ${escD(capa.nom)}">` +
+    `<clipPath id="${clip}"><rect x="${ml}" y="${mt}" width="${W - ml - mr}" height="${H - mb - mt}"/></clipPath>${cel.join('')}<g clip-path="url(#${clip})">${sup.join('')}</g>${marques.join('')}</svg></div>`;
+}
+function cfI0Llegenda(capa, esc, ie, m){
+  const graus = [0, .25, .5, .75, 1].map(u => `<span style="display:inline-block;width:28px;height:12px;background:${cfI0Color(u)};border:1px solid #8884"></span>`).join('');
+  return `<div class="hint" style="margin:6px 0">Escala de color (comuna a tots els talls i candidats): ${cfI0F(esc.lo)} ${graus} ${cfI0F(esc.hi)} · ` +
+    `unitat de la capa <b>${escD(capa.nom)}</b>: <code>${escD(capa.normalitzacio)}</code> · E = <b>${e3K(m.energies_MeV[ie])}</b> MeV. ` +
+    `La rampa és de pantalla (mínim–màxim de la capa a aquesta energia sobre els talls mostrats); els valors són els del fitxer.<br>` +
+    `<span style="color:#b00020">▭ traç vermell = zona prohibida declarada per neudet (<code>domini</code> del <code>campanya.yaml</code>)</span> · ` +
+    `<span style="color:#0a5">▭ verd ple = tub que talla el pla</span> · <span style="color:#0a5;opacity:.6">┄ verd discontinu = projecció (no talla el pla)</span> · ` +
+    `<span style="color:#0a5">✕ = tub sense cotes al catàleg</span> · negre = bloc.</div>`;
+}
+function cfI0Resposta(cand, ie, mE, d){
+  const iE = cand.energies_MeV.findIndex(x => x === mE);
+  const nTxt = `N = <b>${cfI0N(cand.n)}</b> per figura` + (cand.n < d.n_final ? ` · <b>no és final</b>: el demo no és definitiu fins a la reavaluació a ${cfI0N(d.n_final)} (${escD(d.n_final_font)})` : '');
+  const cap = `<h4>Resposta transportada · <code>${escD(cand.etapa)}</code> <span class="hint">(${escD(cand.campanya)} · ${escD(cand.motor || '?')} · ronda ${escD(String(cand.ronda))} · hash ${escD(cand.hash)})</span></h4>` +
+    `<div class="hint">${nTxt}</div>`;
+  if(iE < 0) return cap + `<div class="panel warn">L'energia del mapa (${e3K(mE)} MeV) no és a les <code>energies_MeV</code> d'aquest candidat: no hi ha resposta a mostrar.</div>`;
+  const mx = Math.max(...cand.tubs.map(t => t.eps[iE] + t.sig[iE]), 1e-300);
+  return cap + cfTaula(['tub', 'tipus', 'centre (x, y, z) cm', 'eix', 'He-3 (atm)', 'ε a aquesta E', 'σ', 'catàleg (Rcan · LMother, cm)', ''], cand.tubs,
+    t => `<tr><td>${escD(String(t.i))}</td><td><code>${escD(t.tipus)}</code></td><td>${t.x}, ${t.y}, ${t.z}</td><td>${t.eix}${t.eix_declarat ? '' : ' <span class="hint">(per defecte)</span>'}</td>` +
+      `<td>${t.he3_atm ?? '—'}</td><td>${e3K(t.eps[iE])}</td><td>±${e3K(t.sig[iE])}</td>` +
+      `<td>${t.cotes ? `${t.cotes.Rcan} · ${t.cotes.LMother}` : '<b>no és al catàleg</b>'}</td>` +
+      `<td><span style="display:inline-block;height:8px;width:${(100 * t.eps[iE] / mx).toFixed(1)}px;background:#0a5"></span></td></tr>`) +
+    '<div class="hint">ε i σ tal com els dona <code>resultats_tub.json</code> (xarxa B1); la barra és relativa al tub més alt d\'aquest candidat. La UI no en calcula res.</div>';
 }
 function cfI0(){
   const v = cfVista('i0'), err = cfErrDe('i0'), p = (CF_TOT.vistes || {}).pendents || {}, c92 = p.contracte_92 || {};
   const out = [];
   if(err) return `<div class="panel bad pre">${escD(err)}</div>`;
   if(!v) return '<div class="hint">carregant el mapa I0…</div>';
-  // l'estat el declara neidet al meta (`provisional_font`); la UI només el pinta: true → avís, false → neutre, null → no declarat
+  // l'estat el declara neudet al meta (`provisional_font`); la UI només el pinta: true → avís, false → neutre, null → no declarat
   const marca = `<span class="tag ${v.provisional === true ? 't-wa' : v.provisional === false ? 't-ok' : 't-no'}" ` +
     `title="${escD(v.provisional_font || '')}">${escD(v.provisional_marca)}</span>`;
   if(!v.hi_ha){
     out.push('<div class="panel warn"><b>Encara no hi ha cap mapa I0.</b> La pestanya llegeix ' +
       `<code>${escD(v.rel)}</code> amb el validador del contracte §9.2 (${v.capes_contracte.length} capes, talls ` +
-      `${v.talls.map(escD).join(', ')}); el dia que neidet el generi apareixerà aquí amb l'estat que declari al meta.</div>`);
+      `${v.talls.map(escD).join(', ')}); el dia que neudet el generi apareixerà aquí amb l'estat que declari al meta.</div>`);
     out.push(`<div class="hint pre">${(v.falten || []).map(escD).join('\n')}</div>`);
     out.push(cfCitacions(c92, 'talls', 'capes'));
     out.push('<h4>Què demana el contracte §9.2 per al mapa</h4>' +
@@ -3037,18 +3114,53 @@ function cfI0(){
     return out.join('');
   }
   const capes = v.capes, capa = capes.find(c => c.nom === CF_I0.capa) || capes[0];
-  if(!capa.talls[CF_I0.tall]) CF_I0.tall = Object.keys(capa.talls)[0];
+  const tallsCapa = Object.keys(capa.talls);
+  const talls = CF_I0.tall === 'tots' ? tallsCapa : tallsCapa.includes(CF_I0.tall) ? [CF_I0.tall] : tallsCapa;
   const ie = Math.min(+CF_I0.e || 0, v.energies_MeV.length - 1);
+  const dc = cfVista('i0_candidats'), dce = cfErrDe('i0_candidats'), cands = (dc && dc.candidats) || [];
+  const cA = cands.find(c => c.id === CF_I0.a) || cands.find(c => c.etapa === dc.inicial) || cands[0] || null;
+  const cB = cands.find(c => c.id === CF_I0.b) || null;
   const sel = (clau, valor, opcions) => `<select data-cfi0="${clau}">` + opcions.map(([k, t]) =>
     `<option value="${escD(k)}"${String(k) === String(valor) ? ' selected' : ''}>${escD(t)}</option>`).join('') + '</select>';
+  const optC = c => [c.id, `${c.etapa} (${c.campanya}, N=${c.n})`];
   out.push('<div class="row" style="gap:10px;flex-wrap:wrap;margin:8px 0">' +
     '<label>capa ' + sel('capa', capa.nom, capes.map(c => [c.nom, c.nom])) + '</label>' +
-    '<label>tall ' + sel('tall', CF_I0.tall, Object.keys(capa.talls).map(t => [t, t])) + '</label>' +
-    '<label>energia ' + sel('e', ie, v.energies_MeV.map((x, i) => [i, `${fmtNum(x)} MeV`])) + '</label></div>');
-  out.push(cfI0Mapa(v, capa, CF_I0.tall, ie));
+    '<label>energia ' + sel('e', ie, v.energies_MeV.map((x, i) => [i, `${fmtNum(x)} MeV`])) + '</label>' +
+    '<label>tall ' + sel('tall', CF_I0.tall, [['tots', 'XY · XZ · YZ'], ...tallsCapa.map(t => [t, t])]) + '</label>' +
+    (cA ? '<label>candidat ' + sel('a', cA.id, cands.map(optC)) + '</label>' +
+      '<label>comparar amb ' + sel('b', cB ? cB.id : '', [['', '— cap —'], ...cands.filter(c => c.id !== cA.id).map(optC)]) + '</label>' : '') + '</div>');
+  out.push('<div class="hint">Posició del tall: ' + talls.map(t => `${t} a ${CF_I0_EIX[t][2]} = <b>${e3K(capa.talls[t].coord_cm)}</b> cm`).join(' · ') +
+    ' — és l\'única posició que el mapa porta per tall (no n\'hi ha selector: vegeu «Què falta per a neudet»).</div>');
+  const esc = cfI0Escala(capa, talls, ie);
+  out.push(cfI0Llegenda(capa, esc, ie, v));
+  const ex = (v.meta || {}).extra || {}, nMapa = ex.n_lot && ex.lots ? ex.n_lot * ex.lots : null;
+  const dom = cA && (dc.campanyes[cA.campanya] || {}).domini || null;
+  // 1. el mapa tal com és: sonda virtual, bloc buit, SENSE tubs
+  out.push(`<h4>Mapa I0 · sonda virtual He-3 al bloc buit, <u>sense tubs</u></h4><div class="hint">${escD(v.generador)} · ${escD(v.metode)}` +
+    `${nMapa ? ` · N = <b>${cfI0N(nMapa)}</b> (${cfI0N(ex.n_lot)} × ${cfI0N(ex.lots)} lots) per energia` : ''}.</div>`);
+  out.push(talls.map((t, k) => cfI0Mapa(v, capa, t, ie, esc, dom, null, `m${k}`)).join(''));
+  out.push(`<div class="hint">Cel·les sense dades: <b>${esc.sensedades}</b> de ${e3K(esc.total)} (el validador del contracte §9.2 exigeix nombres finits; ` +
+    `si n'hi hagués, es marcarien en vermell discontinu). Cel·les amb valor exactament 0: <b>${e3K(esc.zeros)}</b> — el mapa no declara si un 0 vol dir «sense senyal», «prohibit» o «no calculat»; es pinten com a valor.</div>`);
+  // 2. els tubs dels candidats sobre el mateix mapa, i la seva resposta transportada
+  if(dce) out.push(`<div class="panel bad pre">${escD(dce)}</div>`);
+  else if(!dc) out.push('<div class="hint">carregant els candidats del demo…</div>');
+  else if(!dc.hi_ha) out.push(`<div class="panel warn"><b>Cap candidat del demo.</b> S'ha buscat a <code>${escD(dc.arrel)}</code> (${escD(dc.arrel_font)}): <code>${escD(dc.buscat)}</code>.<br>${(dc.falten || []).map(escD).join('<br>')}</div>`);
+  else for(const [c, lletra] of [[cA, 'A'], [cB, 'B']]){
+    if(!c) continue;
+    const domC = (dc.campanyes[c.campanya] || {}).domini || null;
+    out.push(`<h3 style="margin-top:14px">Candidat ${lletra} · <code>${escD(c.etapa)}</code> sobre el mapa (mateixa escala)</h3>` +
+      `<div class="hint">${escD((dc.campanyes[c.campanya] || {}).resum || '')} · N = <b>${cfI0N(c.n)}</b>` +
+      `${c.n < dc.n_final ? ` — <b>demo, no final</b> (reavaluació a ${cfI0N(dc.n_final)})` : ''}. Els tubs són una superposició al mapa de la sonda virtual: el mapa no els inclou.</div>`);
+    out.push(talls.map((t, k) => cfI0Mapa(v, capa, t, ie, esc, domC, c, `${lletra}${k}`)).join(''));
+    out.push(cfI0Resposta(c, ie, v.energies_MeV[ie], dc));
+  }
+  if(dc && dc.hi_ha && (dc.problemes || []).length)
+    out.push(`<div class="panel warn"><b>Candidats descartats per fitxers mal formats:</b><ul>${dc.problemes.map(x => `<li>${escD(x)}</li>`).join('')}</ul></div>`);
   if((v.capes_absents || []).length)
     out.push(`<div class="hint">El mapa porta ${v.n} de les ${v.capes_contracte.length} capes del contracte; falten: ` +
       `<b>${v.capes_absents.map(escD).join(', ')}</b>.</div>`);
+  const falten = [...(v.falten || []), ...((dc && dc.falten) || [])];
+  if(falten.length) out.push('<details class="fold"><summary>Què falta per a neudet (' + falten.length + ')</summary><div class="hint pre">' + falten.map(escD).join('\n') + '</div></details>');
   out.push('<h4>Procedència</h4>' + cfTaula(['clau', 'valor'], [
     ['schema', v.schema], ['sha256 del fitxer', v.sha256], ['hash del motor', v.hash_motor], ['generador', v.generador], ['mètode', v.metode],
     ['llavor', v.llavor], ['rng', v.rng]].map(([clau, valor]) => ({clau, valor}))));

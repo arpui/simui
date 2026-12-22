@@ -733,7 +733,7 @@ def test_bessó_el_mapa_i0_real_verifica_el_sha256_i_en_llegeix_l_estat_del_meta
     """El mapa real (22-12, branca agent/ESP3-DISS-F01, fora de git): el sha256 és el de
     `ombra.json#meta.fitxers.mapa_json` (i el que `PLA_I0.md` cita); passa el validador i l'estat provisional és
     el que neudet declara a `ombra.json#provisional` (avui `false`: ESP3-DISS-F01 el va deixar de marcar)."""
-    mapa, pla = _WT_I0 / "i0" / "mapa.json", _WT_I0 / "PLA_I0.md"
+    mapa = _WT_I0 / "i0" / "mapa.json"
     if not (mapa.is_file() and (_WT_I0 / "i0" / CF.I0_OMBRA).is_file()):
         pytest.skip(f"el mapa I0 provisional (i el seu ombra.json) no és al worktree de neudet ({mapa})")
     monkeypatch.setenv(CF.I0_ENV_MAPA, str(mapa))
@@ -748,14 +748,14 @@ def test_bessó_el_mapa_i0_real_verifica_el_sha256_i_en_llegeix_l_estat_del_meta
     assert v["capes_absents"] == [] and v["n"] == 5 and len(v["energies_MeV"]) == 27
     assert v["generador"] and v["generador"].strip().lower() not in CF.I0_RNG_CONEGUTS
     assert v["sha256"] == hashlib.sha256(mapa.read_bytes()).hexdigest()
-    if pla.is_file():                                                       # el document de neudet cita el mateix
-        cit = re.search(r"mapa\.json \(sha256 ([0-9a-f]{16,64})", pla.read_text(encoding="utf-8"))
-        assert cit, "PLA_I0.md ja no cita el sha256 de mapa.json"
-        # DIVERGÈNCIA (22-12): el mapa es va tornar a escriure en deixar de ser provisional (ombra.json, que quadra amb
-        # el fitxer, diu 125794…) i PLA_I0.md encara cita el de la primera versió (460bff37…). Mana el punter, que és
-        # el que `i0()` verifica; quan neudet corregeixi PLA_I0.md, la primera branca passa i aquesta ja no cal.
-        assert v["sha256"].startswith(cit.group(1)) or cit.group(1) == "460bff3792808766", \
-            f"PLA_I0.md cita {cit.group(1)}, ni el vigent ({v['sha256'][:16]}) ni el de la primera versió"
+    # PLA_I0.md, a `main` de neudet (corregit el 22-12): cita el sha256 vigent del mapa; la divergència (cita el de la
+    # primera versió) queda tancada, ja no es tolera cap sha anterior.
+    pla_main = _main_de_neudet("disseny/campanyes/dis_f0/PLA_I0.md")
+    if pla_main is None:
+        pytest.skip("main de neudet no té disseny/campanyes/dis_f0/PLA_I0.md")
+    cit = re.search(r"mapa\.json \(sha256 ([0-9a-f]{16,64})", pla_main.decode("utf-8"))
+    assert cit, "PLA_I0.md ja no cita el sha256 de mapa.json"
+    assert v["sha256"].startswith(cit.group(1)), f"PLA_I0.md cita {cit.group(1)}, i el mapa vigent és {v['sha256'][:16]}"
 
 
 def test_sense_mapa_la_vista_i0_ho_diu_i_no_inventa_res():
@@ -939,9 +939,9 @@ def test_la_pestanya_i0_sense_mapa_diu_que_no_n_hi_ha_i_no_dibuixa(tmp_path, tot
 def test_la_pestanya_i0_pinta_el_mapa_valid_amb_la_marca_i_els_valors_del_fitxer(tmp_path, tot, monkeypatch):
     _arbre_amb(tmp_path, monkeypatch, {"disseny/cfast/i0/mapa.json": json.dumps(_mapa_i0()).encode()})
     v = CF.i0()
-    html = _js("(CF_PAS = 'i0', CF_PINTA.i0())", {"tot": tot, "vistes": {"i0": v}, "selecció": []}, tmp_path)
+    html = _js("(CF_PAS = 'i0', CF_I0.tall = 'XY', CF_PINTA.i0())", {"tot": tot, "vistes": {"i0": v}, "selecció": []}, tmp_path)
     assert CF.I0_ESTAT_NO_DECLARAT in html and "provisional (Fase 1 no aprovada)" not in html   # no n'hi ha meta
-    assert html.count("<rect") == 3 * 4                    # tall XY: nx·ny cel·les, ni una de més
+    assert html.count("<rect") == 3 * 4 + 1                # tall XY: nx·ny cel·les + el clipPath, ni una de més
     assert "resposta_absoluta" in html and "contrast_espectral" in html
     assert "complementarietat, incertesa, factibilitat" in html        # les capes que falten, dites
     assert "màxim = 1" in html                             # la normalització és la del fitxer
@@ -997,7 +997,7 @@ def test_la_pestanya_i0_amb_un_mapa_invalid_no_dibuixa_res(tmp_path, tot, monkey
 
 @node
 def test_la_pestanya_i0_ja_no_es_reservat_i_demana_la_seva_vista(tmp_path):
-    assert "Talls I0 · reservat" not in INDEX and "i0: ['i0']" in INDEX
+    assert "Talls I0 · reservat" not in INDEX and "i0: ['i0', 'i0_candidats']" in INDEX
     assert "['i0', 'Talls I0']" in INDEX
 
 
@@ -1043,3 +1043,158 @@ def test_la_galeria_accepta_tots_dos_noms_desquema():
     assert not CF._esquema_admes(None)
     # La divergència NO es tanca: neidet encara no ha exportat, i el test que la fixa hi queda.
     assert any(d["quin"] == "el nom de l'esquema" for d in CF.DIVERGENCIES)
+
+
+# ── talls I0 amb els tubs dels candidats del demo (LAB-CFAST-NIT5) ────────────────────────────────────
+_WT_CAMPANYES = _WT_I0.parent
+
+
+def _demo_amb(tmp_path, monkeypatch, tubs=None, extra=None, resum="DEMO de prova", n=200000, camp="dis_x"):
+    """Un arbre de campanyes mínim (`campanya.yaml` + `etapes/<e>/resultats_tub.json`), amb la forma del real."""
+    arrel = tmp_path / "campanyes"
+    cd = arrel / camp
+    (cd / "etapes" / "ETAPA_A").mkdir(parents=True, exist_ok=True)
+    (cd / "campanya.yaml").write_text(
+        f"resum: '{resum}'\ndomini:\n  bloc: {{material: PE, mides_cm: [50, 50, 70], forat_cm: 3.95}}\n"
+        "  restriccions: {marge_bloc_cm: 1.0, r_min_font_cm: 0.5}\n  font: {tipus: iso, pos_cm: [0, 0, 0]}\n", encoding="utf-8")
+    E = [0.1, 1.0]
+    tubs = tubs if tubs is not None else [{"i": 0, "x": 5.0, "y": 0.0, "z": 0.0, "tipus": "lnd_sk03412", "he3_atm": 8.0,
+                                           "eps": [0.1, 0.2], "sig": [0.01, 0.02]}]
+    d = {"versio": "1.1", "etapa": "ETAPA_A", "campanya": camp, "motor": "xarxa B1", "energies_MeV": E,
+         "font": {"tipus": "iso", "pos_cm": [0, 0, 0]}, "candidats": {"abc123": {"nom": "x", "ronda": 1, "n": n, "tubs": tubs}}}
+    d.update(extra or {})
+    (cd / "etapes" / "ETAPA_A" / "resultats_tub.json").write_text(json.dumps(d), encoding="utf-8")
+    monkeypatch.setenv(CF.I0_ENV_DEMO, str(arrel))
+    return arrel
+
+
+@real
+def test_sense_demo_la_vista_de_candidats_diu_on_ha_buscat_i_no_inventa_res(tmp_path, monkeypatch):
+    monkeypatch.setenv(CF.I0_ENV_DEMO, str(tmp_path / "no_hi_és"))
+    r = CF.i0_candidats()
+    assert r["hi_ha"] is False and r["candidats"] == [] and r["n"] == 0
+    txt = " ".join(r["falten"])
+    assert str(tmp_path / "no_hi_és") in txt and CF.I0_ENV_DEMO in txt and "agent/ESP3-DISS-F01" in txt
+
+
+@real
+def test_una_campanya_que_no_es_declara_del_demo_no_entra(tmp_path, monkeypatch):
+    _demo_amb(tmp_path, monkeypatch, resum="Dissenyador §9 Fase 0 (porta)")
+    assert CF.i0_candidats()["hi_ha"] is False
+
+
+@real
+def test_candidats_llegits_amb_eix_per_defecte_cotes_del_cataleg_i_n(tmp_path, monkeypatch):
+    _demo_amb(tmp_path, monkeypatch)
+    r = CF.i0_candidats()
+    assert r["hi_ha"] and r["n"] == 1 and r["problemes"] == []
+    c = r["candidats"][0]
+    t = c["tubs"][0]
+    assert c["n"] == 200000 and c["etapa"] == "ETAPA_A" and r["n_final"] == 2_000_000
+    assert t["eix"] == "z" and t["eix_declarat"] is False                      # sense `eix`: el del contracte FLEX-O
+    cat = CF._catalog_tubs([])["lnd_sk03412"]
+    assert t["cotes"] == {k: cat[k] for k in CF.CAND_TUB_COTES}                # cotes del catàleg, mai ×2
+    txt = " ".join(r["falten"])
+    assert "no porten `eix`" in txt and "2.000.000" in txt and "una sola posició per tall" in txt   # llistat per a neudet
+    assert r["campanyes"]["dis_x"]["domini"]["bloc"]["mides_cm"] == [50, 50, 70]
+
+
+@real
+def test_un_tub_sense_cotes_al_cataleg_es_diu_i_un_fitxer_mal_format_es_llista(tmp_path, monkeypatch):
+    _demo_amb(tmp_path, monkeypatch, tubs=[{"i": 0, "x": 1.0, "y": 0.0, "z": 0.0, "tipus": "tub_que_no_hi_és",
+                                            "eps": [0.1, 0.2], "sig": [0.01, 0.02], "eix": "x"}])
+    r = CF.i0_candidats()
+    t = r["candidats"][0]["tubs"][0]
+    assert t["cotes"] is None and t["eix"] == "x" and t["eix_declarat"] is True
+    assert "tub_que_no_hi_és" in " ".join(r["falten"])
+    _demo_amb(tmp_path, monkeypatch, tubs=[{"i": 0, "x": 1.0, "y": 0.0, "z": 0.0, "tipus": "lnd_sk03412", "eps": [0.1], "sig": [0.1]}])
+    r = CF.i0_candidats()
+    assert r["candidats"] == [] and "eps" in " ".join(r["problemes"])         # no s'amaga: el problema es diu
+    _demo_amb(tmp_path, monkeypatch, tubs=[{"i": 0, "x": 1.0, "y": 0.0, "z": 0.0, "tipus": "lnd_sk03412", "eps": [0.1, 0.2],
+                                            "sig": [0.1, 0.2], "eix": "w"}])
+    assert "`eix` ha de ser x, y o z" in " ".join(CF.i0_candidats()["problemes"])
+
+
+@real
+def test_el_candidat_inicial_va_primer(tmp_path, monkeypatch):
+    arrel = _demo_amb(tmp_path, monkeypatch)
+    ed = arrel / "dis_x" / "etapes" / CF.I0_CAND_INICIAL
+    ed.mkdir()
+    (ed / "resultats_tub.json").write_text((arrel / "dis_x" / "etapes" / "ETAPA_A" / "resultats_tub.json").read_text(), encoding="utf-8")
+    assert [c["etapa"] for c in CF.i0_candidats()["candidats"]][0] == CF.I0_CAND_INICIAL
+
+
+@real
+def test_bessó_l_eix_per_defecte_del_tub_es_el_del_contracte_flex_o_de_neudet():
+    src = (_NEU / "src" / "neudet" / "disseny" / "candidat.py").read_text(encoding="utf-8")
+    assert "`eix` (x | y | z, per defecte z)" in src and CF.EIX_PER_DEFECTE == "z", \
+        "neudet ha canviat l'eix per defecte del tub: cal revisar `cfast.EIX_PER_DEFECTE` i el dibuix dels talls"
+    assert "candidat.py" in CF.EIX_FONT and "FLEX-O" in CF.EIX_FONT
+
+
+def _demo_real_o_skip(monkeypatch):
+    if not (_WT_CAMPANYES / "dis_f3_invers" / "etapes" / "INV_B3_K4" / "resultats_tub.json").is_file():
+        pytest.skip(f"el demo ESP3-DISS-F01 no és al worktree ({_WT_CAMPANYES})")
+    monkeypatch.setenv(CF.I0_ENV_DEMO, str(_WT_CAMPANYES))
+    monkeypatch.setenv(CF.I0_ENV_MAPA, str(_WT_I0 / "i0" / "mapa.json"))
+
+
+@real
+def test_bessó_els_candidats_reals_del_demo_comencen_per_inv_b3_k4_amb_cotes_i_energies_del_mapa(monkeypatch):
+    _demo_real_o_skip(monkeypatch)
+    r, m = CF.i0_candidats(), CF.i0()
+    assert r["hi_ha"] and r["problemes"] == [], r["problemes"]
+    c = r["candidats"][0]
+    assert c["etapa"] == "INV_B3_K4" and c["hash"] == "58d5fa5a096d" and c["n"] == 200000 and len(c["tubs"]) == 4
+    assert c["energies_MeV"] == m["energies_MeV"]                                # mateixes energies que el mapa: cap interpolació
+    assert all(t["cotes"] and t["cotes"]["Rcan"] == 1.27 and t["cotes"]["LMother"] == 40.9 for t in c["tubs"])
+    assert {t["tipus"] for t in c["tubs"]} == {"lnd_sk03412"}
+    assert "dis_f0" not in r["campanyes"]                                        # el demo, no les campanyes que no ho declaren
+    assert all(x["n"] < r["n_final"] for x in r["candidats"])                    # cap xifra del demo és final
+    d3 = r["campanyes"]["dis_f3_invers"]["domini"]
+    assert d3["bloc"]["forat_cm"] == 3.95 and d3["restriccions"]["marge_bloc_cm"] == 1.0
+    assert any("millor directe" in x for x in r["falten"])                       # neudet no el declara: no el tria la UI
+
+
+@real
+@node
+def test_la_pestanya_i0_amb_el_mapa_real_pinta_els_tres_talls_i_els_tubs_d_inv_b3_k4(tmp_path, tot, monkeypatch):
+    _demo_real_o_skip(monkeypatch)
+    pl = {"tot": tot, "vistes": {"i0": CF.i0(), "i0_candidats": CF.i0_candidats()}, "selecció": []}
+    h = _js("(CF_PAS = 'i0', CF_PINTA.i0())", pl, tmp_path)
+    assert "sha256 <b>verificat</b>" in h and "definitiu" in h
+    assert h.count("<svg") == 6                                     # 3 talls del mapa (sense tubs) + 3 del candidat A
+    assert "<u>sense tubs</u>" in h and "Candidat A" in h and "INV_B3_K4" in h
+    assert "Escala de color (comuna" in h and "unitat de la capa" in h and "resposta_absoluta" in h
+    assert h.count("tallen el pla") == 3 and "0 tubs tallen el pla · 4 en projecció" in h       # XZ: cap tub talla y = −0,5
+    assert "4 tubs tallen el pla · 0 en projecció" in h                                           # XY: els 4 tubs són paral·lels a z
+    assert "NO talla el pla: projecció" in h and "talla el pla" in h
+    assert "no és final" in h or "demo, no final" in h
+    assert "200.000" in h and "2.000.000" in h                       # la N de cada xifra i la de referència
+    assert "Cel·les sense dades: <b>0</b>" in h and "zona prohibida" in h
+    assert "Què falta per a neudet" in h
+    # la mateixa escala per a tots: l'extrem de l'escala es calcula un cop (capa × energia × talls), no per tall
+    assert h.count("Escala de color (comuna") == 1
+
+
+@real
+@node
+def test_comparar_dos_candidats_manté_una_sola_escala_i_pinta_els_dos(tmp_path, tot, monkeypatch):
+    _demo_real_o_skip(monkeypatch)
+    r = CF.i0_candidats()
+    b = next(c for c in r["candidats"] if c["etapa"].startswith("BASE_"))
+    pl = {"tot": tot, "vistes": {"i0": CF.i0(), "i0_candidats": r}, "selecció": []}
+    h = _js(f"(CF_PAS = 'i0', CF_I0.tall = 'XY', CF_I0.b = {json.dumps(b['id'])}, CF_PINTA.i0())", pl, tmp_path)
+    assert "Candidat A" in h and "Candidat B" in h and b["etapa"] in h
+    assert h.count("<svg") == 3                                     # mapa + A + B, un tall cadascun
+    assert h.count("Escala de color (comuna") == 1
+
+
+@real
+@node
+def test_la_pestanya_i0_sense_candidats_diu_on_s_ha_buscat(tmp_path, tot, monkeypatch):
+    monkeypatch.setenv(CF.I0_ENV_DEMO, str(tmp_path / "res"))
+    f = _mapa_i0_a(tmp_path, monkeypatch)
+    pl = {"tot": tot, "vistes": {"i0": CF.i0(), "i0_candidats": CF.i0_candidats()}, "selecció": []}
+    h = _js("(CF_PAS = 'i0', CF_PINTA.i0())", pl, tmp_path)
+    assert "Cap candidat del demo" in h and str(tmp_path / "res") in h and "<svg" in h      # el mapa es pinta igualment
