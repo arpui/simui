@@ -190,6 +190,7 @@ I0_PROVISIONAL = "provisional (Fase 1 no aprovada)"
 #: de neidet. Mentre no hi sigui, no s'endevina cap camp: la ruta i el sha256 esperat s'hi passen explícits.
 I0_ENV_MAPA = "SIMUI_I0_MAPA"
 I0_ENV_SHA256 = "SIMUI_I0_SHA256"
+I0_OMBRA = "ombra.json"   # el punter de neidet, al costat del mapa: `meta.fitxers.mapa_json.{path,bytes,sha256}`
 I0_SHA256_MIN = 16   # PLA_I0.md de neidet cita el sha256 amb 16 hexadecimals; no se n'accepten de més curts
 _I0_CACHE: Dict[Tuple[str, int, int], Dict[str, Any]] = {}
 
@@ -1194,15 +1195,27 @@ def _i0_ruta() -> Tuple[Path, str]:
     return _ruta(I0_REL), CFAST_REL + I0_REL
 
 
-def _i0_sha_esperat() -> Optional[str]:
+def _i0_esperat(ruta: Path) -> Tuple[Optional[str], Optional[int], Optional[str]]:
+    """El sha256 (i els bytes) que s'espera del mapa, i d'on surt: `SIMUI_I0_SHA256` o, si no, el punter que neidet
+    escriu a `ombra.json#meta.fitxers.mapa_json` (al costat del mapa; `mapa.json` no porta el seu propi sha256)."""
     import os
     v = os.environ.get(I0_ENV_SHA256, "").strip().lower()
-    if not v:
-        return None
-    if not re.fullmatch(r"[0-9a-f]{%d,64}" % I0_SHA256_MIN, v):
-        raise Esp3Error(f"{I0_ENV_SHA256}={v!r}: ha de ser un sha256 hexadecimal de {I0_SHA256_MIN} a 64 caràcters "
-                        f"(el que neidet cita al `meta`/PLA_I0.md).")
-    return v
+    if v:
+        if not re.fullmatch(r"[0-9a-f]{%d,64}" % I0_SHA256_MIN, v):
+            raise Esp3Error(f"{I0_ENV_SHA256}={v!r}: ha de ser un sha256 hexadecimal de {I0_SHA256_MIN} a 64 "
+                            f"caràcters (el que neidet cita a `ombra.json#meta.fitxers`/PLA_I0.md).")
+        return v, None, f"${I0_ENV_SHA256}"
+    ombra = ruta.parent / I0_OMBRA
+    if not ombra.is_file():
+        return None, None, None
+    d = _carrega_json(ombra, "el punter del mapa I0 (ombra.json)")
+    ref = ((d.get("meta") or {}).get("fitxers") or {}).get("mapa_json") if isinstance(d, dict) else None
+    sha = ref.get("sha256") if isinstance(ref, dict) else None
+    if not (isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha)):
+        raise Esp3Error(f"{ombra}: `meta.fitxers.mapa_json.sha256` ha de ser un sha256 de 64 hexadecimals "
+                        f"(és {sha!r}); és el camp on neidet en cita el sha256 del mapa.")
+    nb = ref.get("bytes")
+    return sha, nb if isinstance(nb, int) and not isinstance(nb, bool) else None, f"{I0_OMBRA}#meta.fitxers.mapa_json"
 
 
 def i0(index_R: Optional[Any] = None) -> Dict[str, Any]:
@@ -1220,7 +1233,7 @@ def i0(index_R: Optional[Any] = None) -> Dict[str, Any]:
                 "falten": [f"no hi ha {ruta}: el mapa I0 el genera neidet (provisional, branca agent/ESP3-DISS-F01, "
                            f"fora de git) i no és on la UI el cerca. Passa'n el camí a `{I0_ENV_MAPA}` (i el sha256 "
                            f"que en cita neidet a `{I0_ENV_SHA256}`). {_on_buscar()}"]}
-    esperat = _i0_sha_esperat()
+    esperat, bytes_esp, font_sha = _i0_esperat(ruta)
     st = ruta.stat()
     clau = (str(ruta), st.st_mtime_ns, st.st_size)
     if clau not in _I0_CACHE:
@@ -1228,14 +1241,16 @@ def i0(index_R: Optional[Any] = None) -> Dict[str, Any]:
         brut = ruta.read_bytes()
         _I0_CACHE[clau] = {"sha": hashlib.sha256(brut).hexdigest(), "d": _carrega_json(ruta, "el mapa invers I0")}
     sha, d = _I0_CACHE[clau]["sha"], _I0_CACHE[clau]["d"]
-    sha_ok = None if esperat is None else sha.startswith(esperat)
-    base.update({"sha256": sha, "sha256_esperat": esperat, "sha256_ok": sha_ok, "bytes": st.st_size})
+    sha_ok = None if esperat is None else (sha.startswith(esperat) and bytes_esp in (None, st.st_size))
+    base.update({"sha256": sha, "sha256_esperat": esperat, "sha256_font": font_sha, "sha256_ok": sha_ok,
+                 "bytes": st.st_size})
     meta = d.get("meta") if isinstance(d.get("meta"), dict) else meta_de(ruta)
     if sha_ok is False:
         return {**base, "hi_ha": True, "valid": False, "n": 0, "meta": meta,
-                "problemes": [f"sha256 del fitxer {sha} ≠ l'esperat {esperat}: no és el mapa que neidet cita"],
-                "falten": [f"{ruta} té un sha256 que no coincideix amb {I0_ENV_SHA256}; no es dibuixa. Demana a "
-                           f"neidet el fitxer i el sha256 vigents."]}
+                "problemes": [f"sha256 del fitxer {sha} ({st.st_size} bytes) ≠ l'esperat {esperat}"
+                              f"{'' if bytes_esp is None else f' ({bytes_esp} bytes)'}: no és el mapa que neidet cita"],
+                "falten": [f"{ruta} no coincideix amb el sha256 de {font_sha}; no es dibuixa. Demana a neidet "
+                           f"el fitxer i el sha256 vigents."]}
     prob = valida_mapa_i0(d)
     if prob:
         return {**base, "hi_ha": True, "valid": False, "n": 0, "problemes": prob, "meta": meta,
@@ -1245,7 +1260,7 @@ def i0(index_R: Optional[Any] = None) -> Dict[str, Any]:
     presents = [c["nom"] for c in d["capes"]]
     falten = []
     if sha_ok is None:
-        falten.append(f"sha256 NO verificat: cap valor esperat (`{I0_ENV_SHA256}`); el del fitxer és {sha}.")
+        falten.append(f"sha256 NO verificat: cap valor esperat (`{I0_ENV_SHA256}` ni `{I0_OMBRA}` al costat del mapa); el del fitxer és {sha}.")
     if len(presents) < len(I0_CAPES):
         falten.append(f"el mapa té {len(presents)} de les {len(I0_CAPES)} capes del contracte; falten "
                       f"{[c for c in I0_CAPES if c not in presents]}.")

@@ -3024,8 +3024,8 @@ function cfI0(){
       cfTaula(['clau'], (c92.mapa || []).map(x => ({clau: x}))));
     return out.join('');
   }
-  const shaTxt = v.sha256_ok === true ? `sha256 <b>verificat</b> (${escD(v.sha256.slice(0, 16))}…)`
-    : v.sha256_ok === false ? `<b>sha256 NO coincideix</b>: fitxer ${escD(String(v.sha256).slice(0, 16))}…, esperat ${escD(v.sha256_esperat)}`
+  const shaTxt = v.sha256_ok === true ? `sha256 <b>verificat</b> (${escD(v.sha256.slice(0, 16))}…, segons <code>${escD(v.sha256_font)}</code>)`
+    : v.sha256_ok === false ? `<b>sha256 NO coincideix</b>: fitxer ${escD(String(v.sha256).slice(0, 16))}…, esperat ${escD(v.sha256_esperat)} (<code>${escD(v.sha256_font)}</code>)`
     : `sha256 <b>no verificat</b> (cap valor esperat; el del fitxer és ${escD(String(v.sha256 || '?').slice(0, 16))}…)`;
   out.push(`<div class="panel warn">${marca} <code>${escD(v.rel)}</code> · ${shaTxt}</div>`);
   if(!v.valid){
