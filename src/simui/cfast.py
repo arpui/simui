@@ -1420,7 +1420,7 @@ def i0_candidats(index_R: Optional[Any] = None) -> Dict[str, Any]:
     patró = f"{arrel}/<campanya>/campanya.yaml (resum «{I0_DEMO_MARCA}…») + <campanya>/etapes/<etapa>/resultats_tub.json"
     base: Dict[str, Any] = {"arrel": str(arrel), "arrel_font": font, "buscat": patró, "n_final": N_FINAL_DEMO,
                             "n_final_font": "coordinador del núvol, 22-12-2026 (cap fitxer de neudet no declara l'N final)",
-                            "eix_font": EIX_FONT, "inicial": I0_CAND_INICIAL}
+                            "eix_font": EIX_FONT, "inicial": I0_CAND_INICIAL, "inicial_final": None}
     camps = sorted(p.parent for p in arrel.glob("*/campanya.yaml") if _es_demo(p)) if arrel.is_dir() else []
     if not camps:
         return {**base, "hi_ha": False, "n": 0, "candidats": [], "campanyes": {}, "problemes": [],
@@ -1442,6 +1442,15 @@ def i0_candidats(index_R: Optional[Any] = None) -> Dict[str, Any]:
         campanyes[cd.name] = {"resum": resum, "domini": _domini_de(yaml_, falten), "avis_avaluacio": avis}
         for rt in sorted((cd / "etapes").glob("*/resultats_tub.json")):
             cands += _cands_de(rt, cd.name, rt.parent.name, cat, problemes)
+    # «cerca» o «reavaluació»: ho diu la N de la figura contra l'N de referència, no el nom de la campanya.
+    # Quan arribi una campanya de Geant4 del demo (N=400k) no és una xifra «no final» de la xarxa, és un altre
+    # motor: s'etiquetarà pel `motor`, no per N (fila al TAULER, 22-12-2026).
+    for c in cands:
+        c["fase"] = "reavaluació" if c["n"] >= N_FINAL_DEMO else "cerca"
+    # La reavaluació de l'inicial és la del demo que acaba per l'etapa inicial i ja ha arribat a l'N de
+    # referència (avui `dis_f4_reserva/RES2_INV_B3_K4`); neudet no ho declara, ho dedueix la UI per suffix.
+    inicial_final = next((c["id"] for c in cands
+                          if c["etapa"].endswith(I0_CAND_INICIAL) and c["fase"] == "reavaluació"), None)
     cands.sort(key=lambda c: (c["etapa"] != I0_CAND_INICIAL, c["campanya"], c["etapa"], c["hash"]))
     sense_cotes = sorted({t["tipus"] for c in cands for t in c["tubs"] if t["cotes"] is None})
     if sense_cotes:
@@ -1460,8 +1469,11 @@ def i0_candidats(index_R: Optional[Any] = None) -> Dict[str, Any]:
                   "cap, el tries al selector de candidat.")
     falten.append(f"l'N final de la reavaluació ({N_FINAL_DEMO:,}".replace(",", ".") + ") no és a cap fitxer de neudet: és una constant de la UI "
                   "(ordre del coordinador, 22-12-2026). Neudet hauria de declarar-lo (p. ex. `n_final` al `campanya.yaml`).")
-    return {**base, "hi_ha": bool(cands), "n": len(cands), "candidats": cands, "campanyes": campanyes,
-            "problemes": problemes, "falten": falten}
+    falten.append("quin candidat és la reavaluació de l'inicial no ho declara cap fitxer: la UI ho dedueix per "
+                  f"suffix (`{I0_CAND_INICIAL}`) i N ≥ {N_FINAL_DEMO:,}".replace(",", ".") + ". Neudet hauria de declarar-ho "
+                  "(p. ex. `reavaluacio_de` al `resultats_tub.json`).")
+    return {**base, "inicial_final": inicial_final, "hi_ha": bool(cands), "n": len(cands), "candidats": cands,
+            "campanyes": campanyes, "problemes": problemes, "falten": falten}
 
 
 def pendents() -> Dict[str, Any]:

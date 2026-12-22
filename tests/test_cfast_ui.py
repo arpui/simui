@@ -1171,7 +1171,8 @@ def test_bessó_els_candidats_reals_del_demo_comencen_per_inv_b3_k4_amb_cotes_i_
     assert all(t["cotes"] and t["cotes"]["Rcan"] == 1.27 and t["cotes"]["LMother"] == 40.9 for t in c["tubs"])
     assert {t["tipus"] for t in c["tubs"]} == {"lnd_sk03412"}
     assert "dis_f0" not in r["campanyes"]                                        # el demo, no les campanyes que no ho declaren
-    assert all(x["n"] < r["n_final"] for x in r["candidats"])                    # cap xifra del demo és final
+    finals = {x["campanya"] for x in r["candidats"] if x["n"] >= r["n_final"]}
+    assert finals <= {"dis_f4_reserva"}      # només la reavaluació és final; la cerca (200k) no ho és mai
     d3 = r["campanyes"]["dis_f3_invers"]["domini"]
     assert d3["bloc"]["forat_cm"] == 3.95 and d3["restriccions"]["marge_bloc_cm"] == 1.0
     assert any("millor directe" in x for x in r["falten"])                       # neudet no el declara: no el tria la UI
@@ -1181,7 +1182,8 @@ def test_bessó_els_candidats_reals_del_demo_comencen_per_inv_b3_k4_amb_cotes_i_
 @node
 def test_la_pestanya_i0_amb_el_mapa_real_pinta_els_tres_talls_i_els_tubs_d_inv_b3_k4(tmp_path, tot, monkeypatch):
     _demo_real_o_skip(monkeypatch)
-    pl = {"tot": tot, "vistes": {"i0": CF.i0(), "i0_candidats": CF.i0_candidats()}, "selecció": []}
+    dc = CF.i0_candidats()
+    pl = {"tot": tot, "vistes": {"i0": CF.i0(), "i0_candidats": dc}, "selecció": []}
     h = _js("(CF_PAS = 'i0', CF_PINTA.i0())", pl, tmp_path)
     assert "sha256 <b>verificat</b>" in h and "definitiu" in h
     assert h.count("<svg") == 6                                     # 3 talls del mapa (sense tubs) + 3 del candidat A
@@ -1190,8 +1192,13 @@ def test_la_pestanya_i0_amb_el_mapa_real_pinta_els_tres_talls_i_els_tubs_d_inv_b
     assert h.count("tallen el pla") == 3 and "0 tubs tallen el pla · 4 en projecció" in h       # XZ: cap tub talla y = −0,5
     assert "4 tubs tallen el pla · 0 en projecció" in h                                           # XY: els 4 tubs són paral·lels a z
     assert "NO talla el pla: projecció" in h and "talla el pla" in h
-    assert "no és final" in h or "demo, no final" in h
-    assert "200.000" in h and "2.000.000" in h                       # la N de cada xifra i la de referència
+    # ordre: la reavaluació a l'N de referència de l'inicial surt com a Candidat A; la de cerca es queda al
+    # selector, marcada «cerca» (planificador, 22-12-2026)
+    assert dc["inicial_final"], dc["buscat"]
+    assert dc["inicial_final"].rsplit("/", 1)[-1] in h               # la reavaluació de l'inicial, com a A
+    assert "reavaluació" in h and "ja a l'N de referència" in h
+    assert "cerca" in h and "200.000" in h                           # la xifra de cerca, al selector
+    assert "2.000.000" in h                                          # la N de referència
     assert "Cel·les sense dades: <b>0</b>" in h and "zona prohibida" in h
     assert "Què falta per a neudet" in h
     # la mateixa escala per a tots: l'extrem de l'escala es calcula un cop (capa × energia × talls), no per tall

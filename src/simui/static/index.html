@@ -3086,7 +3086,9 @@ function cfI0Llegenda(capa, esc, ie, m){
 }
 function cfI0Resposta(cand, ie, mE, d){
   const iE = cand.energies_MeV.findIndex(x => x === mE);
-  const nTxt = `N = <b>${cfI0N(cand.n)}</b> per figura` + (cand.n < d.n_final ? ` · <b>no és final</b>: el demo no és definitiu fins a la reavaluació a ${cfI0N(d.n_final)} (${escD(d.n_final_font)})` : '');
+  const nTxt = `N = <b>${cfI0N(cand.n)}</b> per figura · <b>${escD(cand.fase || '?')}</b>`
+    + (cand.n < d.n_final ? ` · <b>no és final</b>: el demo no és definitiu fins a la reavaluació a ${cfI0N(d.n_final)} (${escD(d.n_final_font)})`
+                          : ` · ja a l'N de referència (${escD(d.n_final_font)})`);
   const cap = `<h4>Resposta transportada · <code>${escD(cand.etapa)}</code> <span class="hint">(${escD(cand.campanya)} · ${escD(cand.motor || '?')} · ronda ${escD(String(cand.ronda))} · hash ${escD(cand.hash)})</span></h4>` +
     `<div class="hint">${nTxt}</div>`;
   if(iE < 0) return cap + `<div class="panel warn">L'energia del mapa (${e3K(mE)} MeV) no és a les <code>energies_MeV</code> d'aquest candidat: no hi ha resposta a mostrar.</div>`;
@@ -3131,11 +3133,13 @@ function cfI0(){
   const talls = CF_I0.tall === 'tots' ? tallsCapa : tallsCapa.includes(CF_I0.tall) ? [CF_I0.tall] : tallsCapa;
   const ie = Math.min(+CF_I0.e || 0, v.energies_MeV.length - 1);
   const dc = cfVista('i0_candidats'), dce = cfErrDe('i0_candidats'), cands = (dc && dc.candidats) || [];
-  const cA = cands.find(c => c.id === CF_I0.a) || cands.find(c => c.etapa === dc.inicial) || cands[0] || null;
+  // Per defecte, la reavaluació a l'N de referència de l'inicial si existeix; la de cerca es queda al selector.
+  const cA = cands.find(c => c.id === CF_I0.a) || cands.find(c => c.id === dc.inicial_final)
+    || cands.find(c => c.etapa === dc.inicial) || cands[0] || null;
   const cB = cands.find(c => c.id === CF_I0.b) || null;
   const sel = (clau, valor, opcions) => `<select data-cfi0="${clau}">` + opcions.map(([k, t]) =>
     `<option value="${escD(k)}"${String(k) === String(valor) ? ' selected' : ''}>${escD(t)}</option>`).join('') + '</select>';
-  const optC = c => [c.id, `${c.etapa} (${c.campanya}, N=${c.n})`];
+  const optC = c => [c.id, `${c.etapa} (${c.campanya}, N=${cfI0N(c.n)} · ${escD(c.fase || '?')})`];
   out.push('<div class="row" style="gap:10px;flex-wrap:wrap;margin:8px 0">' +
     '<label>capa ' + sel('capa', capa.nom, capes.map(c => [c.nom, c.nom])) + '</label>' +
     '<label>energia ' + sel('e', ie, v.energies_MeV.map((x, i) => [i, `${fmtNum(x)} MeV`])) + '</label>' +
@@ -3163,7 +3167,8 @@ function cfI0(){
     const domC = (dc.campanyes[c.campanya] || {}).domini || null;
     out.push(`<h3 style="margin-top:14px">Candidat ${lletra} · <code>${escD(c.etapa)}</code> sobre el mapa (mateixa escala)</h3>` +
       `<div class="hint">${escD((dc.campanyes[c.campanya] || {}).resum || '')} · N = <b>${cfI0N(c.n)}</b>` +
-      `${c.n < dc.n_final ? ` — <b>demo, no final</b> (reavaluació a ${cfI0N(dc.n_final)})` : ''}. Els tubs són una superposició al mapa de la sonda virtual: el mapa no els inclou.</div>`);
+      ` · <b>${escD(c.fase || '?')}</b>${c.n < dc.n_final ? ` — <b>demo, no final</b> (reavaluació a ${cfI0N(dc.n_final)})`
+        : ` — ja a l'N de referència (${escD(dc.n_final_font)})`}. Els tubs són una superposició al mapa de la sonda virtual: el mapa no els inclou.</div>`);
     out.push(talls.map((t, k) => cfI0Mapa(v, capa, t, ie, esc, domC, c, `${lletra}${k}`)).join(''));
     out.push(cfI0Resposta(c, ie, v.energies_MeV[ie], dc));
   }
