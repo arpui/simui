@@ -292,10 +292,10 @@ CLAUS_ETAPA = {"nom", "motor", "etapa_pla", "pla", "resposta", "candidats_csv", 
 
 
 def test_el_cens_porta_el_mateix_joc_de_claus_que_el_flux():
-    """Divergència tancada: el cens ja no és minimal. Sobre els 163 manifests reals (els 162 mesurats el 20-12 a
-    neudet `d8b71e43` i `c_d3c` afegit el 21-12 amb `1b8bc52e`: els 30 de `06de072` —entre ells `mb10a_01` i
-    `mb_01_10`, que abans es comptaven a part—, els 31 posteriors de `DESPRES_DE_06DE072` i els 102 del 3-12 al
-    21-12 de `DESPRES_DE_MB10A_D01`), cada entrada de cens porta
+    """Divergència tancada: el cens ja no és minimal. Sobre els 164 manifests reals (els 162 mesurats el 20-12 a
+    neudet `d8b71e43` i `c_d3c` el 21-12 amb `1b8bc52e` i `dis_f0` el 22-12 amb `f4ca4eaa`: els 30 de `06de072` —entre ells `mb10a_01` i
+    `mb_01_10`, que abans es comptaven a part—, els 31 posteriors de `DESPRES_DE_06DE072` i els 103 del 3-12 al
+    22-12 de `DESPRES_DE_MB10A_D01`), cada entrada de cens porta
     el joc de 23 claus d'una entrada de flux (16 + les 4 additives de MAN-FORAT `6d06c41b` + les 3 de N5 `ab1e47cf`)
     — com a molt una de més, `motiu_aturada` (additiva, decret `7585843`) — i `anterior: null` sempre.
     Neudet se'n fixa el mateix a `test_v127_no_decl.py:46-51`."""
@@ -319,8 +319,8 @@ def test_el_cens_porta_el_mateix_joc_de_claus_que_el_flux():
         "mb10a_C03": "3e324866 (3-12, C03/C03d)", "mb10a_C03d": "3e324866",
         "mb10a_D01": "7ac21736 (D01, 3-12)",
     }
-    # Els 102 manifests que neudet ha afegit entre el 3-12 i el 21-12 (101 mesurats el 20-12 a `d8b71e43`
-    # i `c_d3c` afegit el 21-12, amb `git log --diff-filter=A -- disseny/**/campanya_ui.json`): mateixa
+    # Els 103 manifests que neudet ha afegit entre el 3-12 i el 22-12 (101 mesurats el 20-12 a `d8b71e43`,
+    # `c_d3c` el 21-12 i `dis_f0` el 22-12, amb `git log --diff-filter=A -- disseny/**/campanya_ui.json`): mateixa
     # regla, cada un amb la seva comissió.
     DESPRES_DE_MB10A_D01 = {
         # 12-03 (3 campanyes: 3987de03 · 402bc566 · da76751c)
@@ -395,13 +395,16 @@ def test_el_cens_porta_el_mateix_joc_de_claus_que_el_flux():
         # 12-21 (1 campanya: 1b8bc52e) — LAB-D3C: la primera que llista geometries (`geometries.json`)
         # en comptes de congelar ids per canal (`agrupacions.json`)
             "c_d3c": "1b8bc52e",
+        # 12-22 (1 campanya: f4ca4eaa) — ESP3-DISS-F01: Fase 0 tancada (`dis_f0`; `dis_f0n` no publica
+        # manifest de UI, només el seu directori)
+            "dis_f0": "f4ca4eaa (22-12)",
     }
     conesgut = set(DESPRES_DE_06DE072) | set(DESPRES_DE_MB10A_D01)
     noms = {d.name for d in ds}
     assert set(DESPRES_DE_06DE072) <= noms and len(DESPRES_DE_06DE072) == 31, set(DESPRES_DE_06DE072) - noms
-    assert set(DESPRES_DE_MB10A_D01) <= noms and len(DESPRES_DE_MB10A_D01) == 102, set(DESPRES_DE_MB10A_D01) - noms
-    assert len(ds) == 163, f"són {len(ds)} manifests, no 163 (30 de `06de072` + 31 de DESPRES_DE_06DE072 + " \
-                           f"102 de DESPRES_DE_MB10A_D01): ({len(noms - conesgut)} fora de la llista); si n'hi ha " \
+    assert set(DESPRES_DE_MB10A_D01) <= noms and len(DESPRES_DE_MB10A_D01) == 103, set(DESPRES_DE_MB10A_D01) - noms
+    assert len(ds) == 164, f"són {len(ds)} manifests, no 164 (30 de `06de072` + 31 de DESPRES_DE_06DE072 + " \
+                           f"103 de DESPRES_DE_MB10A_D01): ({len(noms - conesgut)} fora de la llista); si n'hi ha " \
                            f"de nous, afegeix-los amb la seva comissió a la llista que els toqui"
     n_cens = 0
     for d in ds:
