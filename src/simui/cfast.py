@@ -109,11 +109,14 @@ FALTS: Tuple[Dict[str, str], ...] = (
      "on_buscar": "sí que hi ha `meta.json` amb `git`, `inputs`, `runtime` i `warnings`; el que no hi és és cap "
                   "segons consumits i cap `id_demanda`",
      "per_què": "es poden datar i citar, però no dir quant van costar ni de quina demanda surten."},
-    {"camp": "CF.4a dins de l'índex vivent `cfast_galeria_v1`",
-     "on_buscar": "`disseny/cfast/cf4a/` hi és i és citable (commit neudet `7a937a89ce22`), però **no** és a "
-                  "`disseny/cfast/simui/index.json`",
-     "per_què": "la UI el llegeix pel seu camí (`cf4a()`), però un candidat nou del dissenyador que només surti "
-                "a CF.4a no hi serà; entrar-hi és un canvi de format i ho decideix el coordinador."},
+    {"camp": "CF.4a per candidat a les files de `registres`",
+     "on_buscar": "l'índex vivent `disseny/cfast/simui/index.json` **ja** porta la clau `cf4a` (neudet `438b53ab`) "
+                  "amb `fitxer`, `meta`, `sha256` i `esquema`, i `index_cf4a()` en comprova el `sha256` contra el "
+                  "fitxer; el que no hi és és cap camp de CF.4a **dins de cada fila** de `registres`",
+     "per_què": "el resum de CF.4a és del banc sencer, no per candidat: les files de `registres` porten "
+                "`campanya, clau_L1b, etapa, fitxer, font, hash, index_R, llindar_keV, mateix_hash, motor, n_tubs, "
+                "nom, tipus_tubs` i cap de CF.4a. Els candidats del demo hi entraran quan neudet els exporti; la vista "
+                "llegeix el que hi hagi i no n'espera cap."},
 )
 
 #: On el contracte de neidet es diu una cosa i l'altra diu una altra. No es trien: es mostren les dues i es
@@ -973,8 +976,9 @@ def cf4a(index_R: Optional[Any] = None, hash_: Optional[Any] = None,
     manda la selecció de la pàgina a les vistes del detector.
     """
     falten: List[str] = []
-    # Quan l'índex porta `cf4a` (neudet ESP3-S92-CONTR) el resum es llegeix d'allà i se'n comprova el sha256;
-    # mentrestant, pel seu camí de sempre. `registres` no té mai cap entrada de CF.4a.
+    # L'índex porta `cf4a` des del 22-12-2026 (ESP3-DISS-F01): el resum es llegeix d'allà i se'n comprova
+    # el sha256; si la clau desapareix, pel seu camí de sempre. `registres` no té cap entrada de CF.4a per
+    # candidat (les seves files són per geometria i resposta).
     ix, e_ix = _tenta(index_cf4a)
     if e_ix:
         falten.append(e_ix)
@@ -1056,8 +1060,9 @@ def cf4c(index_R: Optional[Any] = None, hash_: Optional[Any] = None,
 def index_cf4a() -> Dict[str, Any]:
     """`disseny/cfast/simui/index.json#cf4a`: la referència de neidet a `cf4a/resum.json` (fitxer, meta, `sha256`).
 
-    Quan neudet fusioni ESP3-S92-CONTR, CF.4a es llegeix **d'aquí** (no de `registres`, on no hi és). Mentre
-    la clau no hi sigui, `hi_ha` és fals i el motiu diu on mirar: CF.4a segueix llegint-se pel seu camí.
+    La clau hi és des del 22-12-2026 (neudet `438b53ab`, ESP3-DISS-F01): CF.4a es llegeix **d'aquí** (no de
+    `registres`, on no hi és per candidat). Si un dia deixa d'ho ser, `hi_ha` és fals i el motiu diu on mirar:
+    CF.4a torna a llegir-se pel seu camí.
     El `sha256` es comprova contra el fitxer: si no quadra, ho diu (el resum pot ser d'una altra versió).
     """
     ruta = _ruta("simui/" + INDEX_REL)
@@ -1068,8 +1073,9 @@ def index_cf4a() -> Dict[str, Any]:
     ref = d.get("cf4a")
     if ref is None:
         return {"hi_ha": False, "ref": None,
-                "motiu": f"{ruta} encara no porta `cf4a` (claus: {sorted(d)}); es fusiona amb ESP3-S92-CONTR de "
-                         f"neidet. Mentrestant CF.4a es llegeix directament de `disseny/cfast/cf4a/`."}
+                "motiu": f"{ruta} no porta `cf4a` (claus: {sorted(d)}): el resum de CF.4a es llegeix "
+                         f"directament de `disseny/cfast/cf4a/`. Qui escriu la clau és "
+                         f"`scripts/espectro/esp3_cfast_index.py` de neudet."}
     manca = [k for k in ("fitxer", "sha256") if not isinstance(ref, dict) or not isinstance(ref.get(k), str)]
     if manca:
         raise Esp3Error(f"cfast: `cf4a` de {ruta} no porta {manca} com a cadena (hi ha "
@@ -1229,8 +1235,7 @@ def pendents() -> Dict[str, Any]:
         fitsxers = sorted(str(p.relative_to(arrel)) for p in base.glob("**/*") if p.is_file())
         trobats.append({"pendent": nom, "patró": patró, "què": què, "fitsxers": fitsxers,
                         "hi_ha": base.is_dir() and bool(fitsxers)})
-    ix, _ = _tenta(index_cf4a)
-    falts = [f for f in FALTS if not (ix and ix["hi_ha"] and f["camp"].startswith("CF.4a dins de l'índex"))]
+    falts = list(FALTS)
     return {"pendents": trobats, "falts": falts, "divergencies": list(DIVERGENCIES),
             "contracte_92": {"candidat": list(CONTRACTE_92_CANDIDAT), "mapa": list(CONTRACTE_92_MAPA),
                              "capes": list(CONTRACTE_92_CAPES), "esquemes_banc": list(ESQUEMES_BANC),

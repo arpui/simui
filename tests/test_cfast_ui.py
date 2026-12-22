@@ -626,13 +626,33 @@ def _index_real():
 
 
 @real
-def test_cf4a_a_l_index_real_avui_no_hi_es_i_diu_on_mirar():
+def test_cf4a_a_l_index_real_es_llegeix_i_el_sha256_quadra():
     ix = _index_real()
     v = CF.index_cf4a()
     assert v["hi_ha"] == ("cf4a" in ix)
-    if not v["hi_ha"]:
-        assert "ESP3-S92-CONTR" in v["motiu"] and "cf4a/" in v["motiu"]
-        assert any("CF.4a dins de l'índex" in f["camp"] for f in CF.pendents()["falts"])
+    if v["hi_ha"]:
+        assert v["fitxer"] == ix["cf4a"]["fitxer"] and v["sha256_ok"], v["motiu"]
+        c = CF.cf4a()
+        assert c["index_cf4a"]["sha256_ok"] and not any("CF.4a" in f for f in c["falten"])
+    else:
+        assert "cf4a/" in v["motiu"] and "esp3_cfast_index.py" in v["motiu"], v["motiu"]
+    # El que encara falta és **per candidat**: cap fila de `registres` porta camps de CF.4a, i el FALT ho diu.
+    camps = {k for fila in (ix.get("registres") or []) for k in fila}
+    assert not any("4a" in k for k in camps), sorted(camps)
+    assert any(f["camp"].startswith("CF.4a per candidat") for f in CF.pendents()["falts"])
+
+
+@real
+@node
+def test_el_pas_finestres_diu_d_on_surt_el_resum_de_cf4a(tmp_path, tot, vistes):
+    """El pas pinta la procedència que dóna el lector (índex, camí, `sha256`), no una cadena escrita aquí."""
+    ix = vistes["cf4a"]["index_cf4a"]
+    html = _js("CF_PINTA['finestres']()", {"tot": tot, "vistes": {"cf4a": vistes["cf4a"]}, "selecció": []}, tmp_path)
+    if ix and ix["hi_ha"]:
+        assert "index.json#cf4a" in html and ix["fitxer"] in html
+        assert ("comprovat contra el fitxer" in html) is ix["sha256_ok"]
+    else:
+        assert "no és referenciat per l'índex vivent" in html
 
 
 @real
@@ -649,7 +669,8 @@ def test_cf4a_es_llegeix_de_l_index_quan_hi_es_i_es_comprova_el_sha256(tmp_path,
     assert v["hi_ha"] and v["sha256_ok"] and v["fitxer"] == ix["cf4a"]["fitxer"]
     c = CF.cf4a()
     assert c["index_cf4a"]["sha256_ok"] and not any("sha256" in f for f in c["falten"])
-    assert not any("CF.4a dins de l'índex" in f["camp"] for f in CF.pendents()["falts"])   # el FALT es tanca
+    # El FALT de CF.4a **per candidat** queda: l'índex porta la clau, però `registres` no té files per candidat.
+    assert any(f["camp"].startswith("CF.4a per candidat") for f in CF.pendents()["falts"])
     # amb un sha que no és el del fitxer, ho diu (no es calla ni s'amaga el resum)
     ix["cf4a"]["sha256"] = "0" * 64
     (tmp_path / "neudet_fals" / "disseny/cfast/simui/index.json").write_text(json.dumps(ix), encoding="utf-8")

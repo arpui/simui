@@ -2868,6 +2868,19 @@ function cfEnergia(){
 // ── CF.4a · les dues finestres (lectura additiva) ──────────────────────────────────────────────────────
 // `cf4a/finestres.csv.gz` en té 156.780: la payload només porta recomptes i una mostra. Els percentils i les
 // aggregates per família els escriu neidet a `cf4a/resum.json`; aquí es llegeixen, no se'n recalcula cap.
+// Qui referenciaix el resum ho diu l'índex vivent (`index.json#cf4a`): es mostra el camí i el `sha256` que hi ha,
+// i si el `sha256` no quadra amb el fitxer es diu, no s'amaga el resum.
+function cfProcedenciaCf4a(ix){
+  if(!ix) return '';
+  if(!ix.hi_ha) return `<div class="hint">El resum de CF.4a no és referenciat per l'índex vivent ` +
+    `<code>index.json</code>: ${escD(ix.motiu || 'el lector no en dona motiu')}</div>`;
+  const sha = String(ix.sha256 || '').slice(0, 12);
+  return `<div class="hint">Les xifres per família i els percentils són de <code>${escD(ix.fitxer)}</code>, ` +
+    `referenciat per l'índex vivent <code>index.json#cf4a</code>` +
+    (ix.sha256_ok ? `, sha256 <code>${escD(sha)}…</code> comprovat contra el fitxer`
+                  : ` · <b>el sha256 del fitxer (${escD(sha)}…) no quadra amb el de l'índex</b>: el resum pot ser ` +
+                    `d'una altra versió`) + `.</div>`;
+}
 function cfCf4a(){
   const v = cfVista('cf4a'), out = [];
   out.push('<h3>CF.4a · les dues finestres <span class="hint">([0,0001,b) i [b,8] MeV)</span></h3>');
@@ -2875,8 +2888,8 @@ function cfCf4a(){
   out.push(`<div class="hint">${e3K(v.n_files && v.n_files.finestres)} files a ` +
     `<code>${escD((v.finestres || {}).rel || '?')}</code> · ` +
     `${e3K(((v.finestres || {}).columnes || []).length)} columnes · voras b = ${escD((v.voras_MeV || []).join(', '))} MeV ` +
-    `· lectures: ${escD((v.lectures || []).join(', '))}. ` +
-    `Les xifres per família i els percentils són de <code>cf4a/resum.json</code>.</div>` +
+    `· lectures: ${escD((v.lectures || []).join(', '))}.</div>` +
+    cfProcedenciaCf4a(v.index_cf4a) +
     cfDet(v.n, v.n_tria) + cfPanes(v.falten) + cfMeta(v.meta));
   out.push('<h4>Definicions de cada columna <span class="hint">(les escriu neidet)</span></h4>' +
     cfTaula(['columna', 'definició'],
