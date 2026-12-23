@@ -704,6 +704,10 @@ def _eixos(y: Dict[str, Any], columnes: Sequence[str]) -> Tuple[Optional[List[Di
         par = (y.get("objectius") or {}).get("pareto")
     if par is None:
         return None, "campanya.yaml no té objectius.pareto"
+    if nou is None and par == [] and (y.get("objectius") or {}).get("regla_de_seleccio"):
+        #: L'objectiu és una regla de selecció (p. ex. `finestres_v1` de fin_caixa_01), no un pla de Pareto: llista buida AMB
+        #: regla és vàlida; sense regla, `pareto: []` continua sent un error.
+        return None, "l'objectiu és la regla de selecció: no hi ha pla de Pareto"
     if nou is None and isinstance(par, list) and len(par) == 1:
         #: Cicle llegat amb un sol objectiu: no és un format dolent, és una campanya sense pla de Pareto (com al nou).
         p = par[0]

@@ -3,7 +3,7 @@
 Què es fixa
 -----------
 - **Test bessó:** es llegeixen els fitxers reals de `fin_caixa_01` (`NEUDET_ROOT/disseny/campanyes/fin_caixa_01/passos/`):
-  set passos, estats `fet×4, pendent×3` (neudet 70e3ebd9: la cerca ja és feta), s'obre el darrer que no és pendent (el 4t), procedència neta.
+  set passos, estats `fet×4, pendent×3` (neudet 1b2d7358: la cerca ja és feta), s'obre el darrer que no és pendent (el 4t), procedència neta.
 - **La UI no calcula res:** el lector només passa el que hi ha a les fitxes. La mida del tub surt del catàleg de neudet
   (`Rcan`), i el `radi` de la geometria és el de la **corona** (distància a la font), no el del tub: divergència fixada.
 - **Les altres campanyes no canvien:** només surten les que tenen `passos/index.json`.

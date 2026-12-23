@@ -1,4 +1,4 @@
-"""test_perfil_finestres_ui.py — Laboratori · «Perfil de capacitat» amb els perfils reals de finestres (neudet 70e3ebd9).
+"""test_perfil_finestres_ui.py — Laboratori · «Perfil de capacitat» amb els perfils reals de finestres (neudet 1b2d7358).
 
 Què es fixa
 -----------
@@ -41,7 +41,7 @@ _FIN = _NEU / PF.BASE
 real = pytest.mark.skipif(not (_NEU / PF.PERFILS / "index.json").is_file()
                           or not (_NEU / PF.PREVISIO / "index.json").is_file()
                           or not (_NEU / PF.JUDICI).is_file(),
-                          reason="no hi ha neudet amb disseny/finestres/perfils (branca claude/task-6jn58g, mínim 70e3ebd9)")
+                          reason="no hi ha neudet amb disseny/finestres/perfils (branca claude/task-6jn58g, mínim 1b2d7358)")
 node = pytest.mark.skipif(shutil.which("node") is None, reason="cal node")
 
 NOMS = ["B3", "cleanA", "C1 caixa", "PORTA_0", "c_d3c G01", "c_d3c G02", "A", "I"]

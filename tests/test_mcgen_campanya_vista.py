@@ -524,3 +524,39 @@ def test_campanyes_reals_amb_un_sol_parell_s_obren(camp):
     v = V.vista(d)
     assert v["pareto"]["eixos"] is None and "un sol objectiu" in v["pareto"]["motiu"]
     assert v["etapes"], "la vista porta les etapes declarades"
+
+
+# ── `_eixos` amb regla de selecció: l'objectiu és una regla (finestres_v1 de fin_caixa_01), no un pla de Pareto ─────
+
+_MOTIU_REGLA = "l'objectiu és la regla de selecció: no hi ha pla de Pareto"
+
+
+def test_eixos_amb_regla_de_seleccio_i_pareto_buit_no_peta_i_diu_el_motiu():
+    y = {"objectius": {"pareto": [], "regla_de_seleccio": {"nom": "finestres_v1", "text": "u"}}}
+    for columnes in ([], ["u", "n"]):
+        assert V._eixos(y, columnes) == (None, _MOTIU_REGLA)
+
+
+@pytest.mark.parametrize("obj", [
+    {"pareto": []},                                              # llista buida sense regla: continua fallant
+    {"pareto": [], "regla_de_seleccio": None},                   # regla declarada però buida
+    {"pareto": [], "regla_de_seleccio": {}},
+    {"pareto": [["u", "min"], ["cv", "cap"]], "regla_de_seleccio": {"nom": "x"}},   # amb parells, la regla no tapa un format dolent
+    {"pareto": ["u"], "regla_de_seleccio": {"nom": "x"}},        # llista no buida mal escrita
+])
+def test_eixos_pareto_buit_sense_regla_o_amb_format_dolent_continua_petant(obj):
+    with pytest.raises(V.CampanyaError):
+        V._eixos({"objectius": obj}, ["u", "cv"])
+
+
+def test_campanya_real_fin_caixa_01_s_obre_com_a_proposta_amb_les_etapes_i_sense_objectiu_d_eficiencia():
+    """Prova real contra neudet (claude/task-6jn58g, mínim 1b2d7358): `objectius.pareto: []` + `regla_de_seleccio: finestres_v1`."""
+    try:
+        d = V.dir_de("fin_caixa_01")
+    except V.CampanyaError as e:
+        pytest.skip(str(e))
+    v = V.vista(d)
+    assert v["pareto"] == {"eixos": None, "motiu": _MOTIU_REGLA}
+    assert [e["nom"] for e in v["etapes"]] == ["R1_A", "R1_I"]
+    assert v["estat_yaml"] == "proposta" and v["estat"] == "draft"        # proposta no confirmada
+    assert v["metriques"] == [] and v["pareto"]["eixos"] is None           # cap objectiu d'eficiència (ni eixos ni mètriques)
