@@ -4,6 +4,10 @@ from simphy.mcgen import design
 
 PAGES = {
     "atles": "atles.html",
+    "unitat": "unitat.html",
+    "informe-unitat": "UNITAT.md",
+    "protocol-unitat": "PROTOCOL_UNITAT.md",
+    "inventari-cp2": "INVENTARI_CP2.md",
     "forma": "forma.html",
     "informe-forma": "FORMA.md",
     "protocol-forma": "PROTOCOL_FORMA.md",
