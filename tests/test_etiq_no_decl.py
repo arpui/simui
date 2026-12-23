@@ -401,8 +401,13 @@ def test_el_cens_porta_el_mateix_joc_de_claus_que_el_flux():
     conesgut = set(DESPRES_DE_06DE072) | set(DESPRES_DE_MB10A_D01)
     noms = {d.name for d in ds}
     assert set(DESPRES_DE_06DE072) <= noms and len(DESPRES_DE_06DE072) == 31, set(DESPRES_DE_06DE072) - noms
-    assert set(DESPRES_DE_MB10A_D01) <= noms and len(DESPRES_DE_MB10A_D01) == 103, set(DESPRES_DE_MB10A_D01) - noms
-    assert len(ds) == 164, f"són {len(ds)} manifests, no 164 (30 de `06de072` + 31 de DESPRES_DE_06DE072 + " \
+    # Divergència fixada (23-12): `dis_f0` surt de l'energia mitjana i neudet la retira a `claude/task-6jn58g`;
+    # un neudet sense la campanya no és un neudet trencat: el cens en perd una i ho diu.
+    opcionals = {"dis_f0"}
+    assert set(DESPRES_DE_MB10A_D01) - opcionals <= noms and len(DESPRES_DE_MB10A_D01) == 103, \
+        set(DESPRES_DE_MB10A_D01) - opcionals - noms
+    esperats = 164 - len(opcionals - noms)
+    assert len(ds) == esperats, f"són {len(ds)} manifests, no {esperats} (30 de `06de072` + 31 de DESPRES_DE_06DE072 + " \
                            f"103 de DESPRES_DE_MB10A_D01): ({len(noms - conesgut)} fora de la llista); si n'hi ha " \
                            f"de nous, afegeix-los amb la seva comissió a la llista que els toqui"
     n_cens = 0

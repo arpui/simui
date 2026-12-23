@@ -667,7 +667,7 @@ def cfast_vista(nom: str, index_R: str = "", forma: str = "", id_espectre: str =
     if nom not in _cfast_greus():
         raise Esp3Error(f"cfast: {nom!r} no és una vista del laboratori; en surten {list(_cfast_greus())}.")
     kwargs: Dict[str, Any] = {"index_R": CFA.sel_de(index_R)}
-    # `forma` només arriba a comptatge i suma_ponderacio. A cf4a i cf4c la columna `forma` de neidet és la
+    # `forma` només arriba a comptatge i suma_ponderacio. A cf4a la columna `forma` de neidet és la
     # **font** (C_AmBe, S_U235_Al27, …), no la forma del detector que tria la pàgina: mandar-li-la buidaria
     # les dues taules en silenci. El filtre que les vistes de la font accepten és `index_R`.
     if nom in ("comptatge", "suma_ponderacio"):

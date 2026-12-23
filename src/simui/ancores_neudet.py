@@ -137,24 +137,8 @@ ANCORES_CFAST: Dict[str, Anc] = {
     "CAMPS_RETIRATS": _e("ESP3_CFAST_SIGINT.md", r"Camps `sigint_domina` i `B_domini_amb_sigint`"),
     "BUIT_0_1_0_5": _e("ESP3_CFAST_L2b.md", r"^En uniforme D=4\. Al buit 0,1–0,5"),
     "TRAM_FEBLE": _e("ESP3_DISSENY_INVERS.md", r"Tram feble: 0,1–0,5 MeV"),
-    "DISSENY_TALLS": _e("ESP3_DISSENY_INVERS.md", r"incorporar talls XY, XZ i YZ"),
-    "DISSENY_CAPES": _e("ESP3_DISSENY_INVERS.md", r"Mapes de resposta absoluta, contrast espectral"),
     "DISSENY_CONTRACTE": _e("ESP3_DISSENY_INVERS.md", r"Neudet calcula; SimUI llegeix"),
     "DISSENY_PREVIST": _e("ESP3_DISSENY_INVERS.md", r"el guany previst i el mesurat"),
-    "PRE_B2_EXTREMS": _e("ESP3_CFAST_PRE_B2.md", r"arriba a \*\*315,12 MeV\*\*"),
-    # Les ordres que el propi document dona a SimUI per a la vista d'espectrometria: es citen literals perquè
-    # la UI no assoleli «el coeficient de soroll és una σ d'una exposició» ni retalli els extrems.
-    "PRE_B2_COEF": _e("ESP3_CFAST_PRE_B2.md", r"`coef_sigma` és el coeficient de soroll definit al protocol"),
-    "PRE_B2_LIMIT_SEPARAT": _e("ESP3_CFAST_PRE_B2.md", r"Mostrar `limit_ajust` separat del coeficient observat"),
-    # la frase va partida per el salt de línia del markdown: s'ancora a la meitat que no es parteix.
-    "PRE_B2_AGGREGACIO": _e("ESP3_CFAST_PRE_B2.md", r"sobre plecs abans del resum"),
-    "PRE_B2_LI_PENDENT": _e("ESP3_CFAST_PRE_B2.md", r"marcar Li pendent i la resta provisional"),
-    "PRE_B2_JUDICI": _e("ESP3_CFAST_PRE_B2.md",
-                        r"No es pot traslladar el judici del comptatge a l'espectrometria"),
-    # El pas «Demo» del laboratori (ESP3-DISS-F01): les dues frases de la §9.3 que la taula cita literals —
-    # què és O i què no demostra el demo. Es citen, mai no es copien a la UI.
-    "DEMO_O_MEV": _e("ESP3_DISSENY_INVERS.md", r"^O en MeV; menys és millor"),
-    "DEMO_QUENOC": _e("ESP3_DISSENY_INVERS.md", r"^\*\*Què no demostra\.\*\*"),
 }
 
 

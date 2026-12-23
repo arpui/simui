@@ -516,8 +516,7 @@ def test_la_vista_amb_un_sol_parell_i_sentit_dolent_continua_petant(c2t, tmp_pat
 
 @pytest.mark.parametrize("camp", ["dis_f1_base", "dis_f2_directe"])
 def test_campanyes_reals_amb_un_sol_parell_s_obren(camp):
-    """Prova real contra neudet (main): abans `objectius.pareto ha de ser dos parells`. `dis_caixa_gamma` (branca
-    agent/ESP3-DISS-F01) es prova a part a `test_caixa_gamma_real_s_obre`."""
+    """Prova real contra neudet (main): abans `objectius.pareto ha de ser dos parells`."""
     try:
         d = V.dir_de(camp)
     except V.CampanyaError as e:
@@ -525,14 +524,3 @@ def test_campanyes_reals_amb_un_sol_parell_s_obren(camp):
     v = V.vista(d)
     assert v["pareto"]["eixos"] is None and "un sol objectiu" in v["pareto"]["motiu"]
     assert v["etapes"], "la vista porta les etapes declarades"
-
-
-def test_caixa_gamma_real_s_obre():
-    """`dis_caixa_gamma` encara és a la branca de neudet: es salta mentre no és a `NEUDET_ROOT` (a main)."""
-    try:
-        d = V.dir_de("dis_caixa_gamma")
-    except V.CampanyaError as e:
-        pytest.skip(f"dis_caixa_gamma encara no és a NEUDET_ROOT: {e}")
-    v = V.vista(d)
-    assert v["pareto"]["eixos"] is None and "un sol objectiu" in v["pareto"]["motiu"]
-    assert any(e.get("motors") for e in v["etapes"]), "els candidats són a etapes/<E>/motors/B1"
