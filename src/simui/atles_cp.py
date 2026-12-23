@@ -4,6 +4,9 @@ from simphy.mcgen import design
 
 PAGES = {
     "atles": "atles.html",
+    "trajectories": "trajectories.html",
+    "informe-k": "TRAJECTORIES.md",
+    "protocol-k": "PROTOCOL_K.md",
     "pilot": "pilot.html",
     "informe-pilot": "PILOT.md",
     "protocol-camp": "PROTOCOL_CAMP.md",
