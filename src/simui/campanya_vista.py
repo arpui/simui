@@ -704,6 +704,14 @@ def _eixos(y: Dict[str, Any], columnes: Sequence[str]) -> Tuple[Optional[List[Di
         par = (y.get("objectius") or {}).get("pareto")
     if par is None:
         return None, "campanya.yaml no té objectius.pareto"
+    if nou is None and isinstance(par, list) and len(par) == 1:
+        #: Cicle llegat amb un sol objectiu: no és un format dolent, és una campanya sense pla de Pareto (com al nou).
+        p = par[0]
+        if not (isinstance(p, list) and len(p) == 2 and isinstance(p[0], str)):
+            raise CampanyaError("campanya.yaml: objectius.pareto ha de ser dos parells [metrica, max|min]")
+        if p[1] not in ("max", "min"):
+            raise CampanyaError(f"campanya.yaml: el sentit «{p[1]}» de objectius.pareto no és max ni min")
+        return None, "objectius.pareto té un sol objectiu: no hi ha pla de Pareto"
     if not (isinstance(par, list) and len(par) == 2 and all(isinstance(p, list) and len(p) == 2 for p in par)):
         raise CampanyaError("campanya.yaml: objectius.pareto ha de ser dos parells [metrica, max|min]")
     eixos = []

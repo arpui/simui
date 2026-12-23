@@ -427,3 +427,112 @@ def test_vista_c02_cd_2grups_pinta(c02):
     for html in (etapes, no_decl):
         assert "NaN" not in html and "Infinity" not in html and "undefined" not in html
         assert "null" not in html
+
+
+# ── `_eixos` al cicle llegat: un sol parell no és un format dolent, és una campanya sense pla de Pareto ──────────
+
+def _y_pareto(par):
+    return {"objectius": {"pareto": par}}
+
+
+def test_eixos_llegat_amb_un_sol_parell_valid_no_peta_i_diu_el_motiu():
+    """`dis_f1_base`, `dis_f2_directe` i `dis_caixa_gamma` declaren `pareto: [[eps_mitja, max]]` (com el format nou:
+    un sol objectiu → `None` i el motiu; la resta de la vista s'obre)."""
+    for sentit in ("max", "min"):
+        eix, motiu = V._eixos(_y_pareto([["eps_mitja", sentit]]), ["eps_mitja"])
+        assert eix is None
+        assert motiu == "objectius.pareto té un sol objectiu: no hi ha pla de Pareto"
+    # sense columnes (cap candidats.csv encara) també: no hi ha eixos que comprovar
+    assert V._eixos(_y_pareto([["eps_mitja", "max"]]), [])[0] is None
+
+
+@pytest.mark.parametrize("par,cap", [
+    ([], "dos parells"),                                  # cap parell
+    ([["eps_mitja"]], "dos parells"),                     # parell mal escrit (només la mètrica)
+    ([["eps_mitja", "max", "x"]], "dos parells"),         # parell mal escrit (massa llarg)
+    (["eps_mitja"], "dos parells"),                       # un sol objectiu sense parell
+    ([[3, "max"]], "dos parells"),                        # mètrica que no és text
+    ([["eps_mitja", "cap"]], "cap"),                      # sentit que no és max/min, amb un sol parell
+    ([["eps_mitja", "cap"], ["cv", "min"]], "cap"),       # i amb dos
+    ([["eps_mitja", "max"], ["cv", "min"], ["F_5", "max"]], "dos parells"),   # tres: no és l'ús de la UI
+    ("eps_mitja", "dos parells"),                         # ni tan sols una llista
+])
+def test_eixos_llegat_amb_formats_dolents_continua_petant(par, cap):
+    with pytest.raises(V.CampanyaError, match=cap):
+        V._eixos(_y_pareto(par), ["eps_mitja", "cv", "F_5"])
+
+
+def test_eixos_llegat_amb_dos_parells_no_canvia():
+    eix, motiu = V._eixos(_y_pareto([["eps_mitja", "max"], ["cv", "min"]]), ["eps_mitja", "cv"])
+    assert eix == [{"metrica": "eps_mitja", "sentit": "max"}, {"metrica": "cv", "sentit": "min"}] and motiu is None
+
+
+def _un_sol_parell(c2t: Path, tmp_path: Path) -> Path:
+    dst = tmp_path / "c0_2t0611"
+    shutil.copytree(c2t, dst)
+    y = dst / "campanya.yaml"
+    txt = y.read_text(encoding="utf-8")
+    assert "  - [cv, min]\n" in txt
+    y.write_text(txt.replace("  - [cv, min]\n", ""), encoding="utf-8")
+    return dst
+
+
+def test_la_vista_s_obre_amb_un_sol_parell_i_porta_etapes_i_candidats_sense_pareto(c2t, tmp_path):
+    dst = _un_sol_parell(c2t, tmp_path)
+    v = V.vista(dst)
+    assert v["pareto"] == {"eixos": None, "motiu": "objectius.pareto té un sol objectiu: no hi ha pla de Pareto"}
+    assert v["etapes"] and all(e["nom"] for e in v["etapes"])
+    assert sum(len(e["candidats"]) for e in v["etapes"]) > 0
+    # el mateix que amb dos parells (la resta de la vista no canvia)
+    v2 = V.vista(c2t)
+    assert [e["nom"] for e in v["etapes"]] == [e["nom"] for e in v2["etapes"]]
+    assert [len(e["candidats"]) for e in v["etapes"]] == [len(e["candidats"]) for e in v2["etapes"]]
+
+
+def test_la_vista_amb_un_sol_parell_porta_els_candidats_a_motors_B1(c2t, tmp_path):
+    """Com `dis_caixa_gamma`: l'etapa no té candidats.csv propi; són a `etapes/<E>/motors/B1/` i el manifest els declara."""
+    dst = _un_sol_parell(c2t, tmp_path)
+    vd = dst / "etapes" / "S1" / "motors" / "B1"
+    vd.mkdir(parents=True)
+    shutil.copyfile(dst / "etapes" / "S1" / "candidats.csv", vd / "candidats.csv")
+    mf = dst / "campanya_ui.json"
+    m = json.loads(mf.read_text(encoding="utf-8"))
+    s1 = next(e for e in m["etapes"] if e["nom"] == "S1")
+    s1["motors"] = [{"nom": "B1", "motor": "xarxa B1", "candidats_csv": "etapes/S1/motors/B1/candidats.csv"}]
+    mf.write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
+    v = V.vista(dst)
+    assert v["pareto"]["eixos"] is None and "un sol objectiu" in v["pareto"]["motiu"]
+    e = next(x for x in v["etapes"] if x["nom"] == "S1")
+    assert [mv["motor"] for mv in e["motors"]] == ["B1"] and len(e["motors"][0]["candidats"]) > 0
+
+
+def test_la_vista_amb_un_sol_parell_i_sentit_dolent_continua_petant(c2t, tmp_path):
+    dst = _un_sol_parell(c2t, tmp_path)
+    y = dst / "campanya.yaml"
+    y.write_text(y.read_text(encoding="utf-8").replace("- [eps_mitja, max]", "- [eps_mitja, cap]"), encoding="utf-8")
+    with pytest.raises(V.CampanyaError, match="cap"):
+        V.vista(dst)
+
+
+@pytest.mark.parametrize("camp", ["dis_f1_base", "dis_f2_directe"])
+def test_campanyes_reals_amb_un_sol_parell_s_obren(camp):
+    """Prova real contra neudet (main): abans `objectius.pareto ha de ser dos parells`. `dis_caixa_gamma` (branca
+    agent/ESP3-DISS-F01) es prova a part a `test_caixa_gamma_real_s_obre`."""
+    try:
+        d = V.dir_de(camp)
+    except V.CampanyaError as e:
+        pytest.skip(str(e))
+    v = V.vista(d)
+    assert v["pareto"]["eixos"] is None and "un sol objectiu" in v["pareto"]["motiu"]
+    assert v["etapes"], "la vista porta les etapes declarades"
+
+
+def test_caixa_gamma_real_s_obre():
+    """`dis_caixa_gamma` encara és a la branca de neudet: es salta mentre no és a `NEUDET_ROOT` (a main)."""
+    try:
+        d = V.dir_de("dis_caixa_gamma")
+    except V.CampanyaError as e:
+        pytest.skip(f"dis_caixa_gamma encara no és a NEUDET_ROOT: {e}")
+    v = V.vista(d)
+    assert v["pareto"]["eixos"] is None and "un sol objectiu" in v["pareto"]["motiu"]
+    assert any(e.get("motors") for e in v["etapes"]), "els candidats són a etapes/<E>/motors/B1"
