@@ -88,6 +88,36 @@ border-radius:4px;font-size:11.5px;line-height:1.4;overflow:auto;max-height:340p
 .tag{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:4px;white-space:nowrap}
 .t-ok{background:#e2efe7;color:var(--good)}.t-wa{background:#f6ecd9;color:var(--warn)}
 .t-no{background:#f4e2df;color:var(--bad)}.t-nt{background:var(--panel);color:var(--muted)}
+.ps-wrap{display:grid;grid-template-columns:230px 1fr;gap:18px;margin-top:10px}
+@media (max-width:760px){.ps-wrap{grid-template-columns:1fr}}
+.ps-wrap>*{min-width:0}.ps-vista{overflow-x:auto}
+.ps-linia{list-style:none;margin:0;padding:0 0 0 14px;border-left:2px solid var(--line)}
+.ps-linia li{margin:0 0 6px;position:relative}
+.ps-node{display:flex;gap:8px;align-items:flex-start;width:100%;text-align:left;background:#fff;color:var(--ink);
+border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:12.5px;font-weight:400}
+.ps-node.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.ps-node.ps-pendent{color:var(--muted)}
+.ps-num{flex:none;width:20px;height:20px;border-radius:50%;background:var(--panel);text-align:center;line-height:20px;font-weight:700;font-size:11.5px}
+.ps-fet .ps-num{background:#e2efe7;color:var(--good)}.ps-en_curs .ps-num{background:#f6ecd9;color:var(--warn)}
+.ps-cap{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.ps-cap h4{margin:0}
+.ps-pregunta{border-left:4px solid var(--accent);font-size:14px;margin:8px 0}
+.ps-h{margin:14px 0 4px;font-size:13px}.ps-ul{margin:2px 0 0;padding-left:20px;font-size:13px}
+.ps-vista{margin:12px 0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:#fff}
+.ps-vtit{margin:0;font-size:13px}.ps-mires{font-size:12px;color:var(--muted);margin:2px 0 6px}
+.ps-llegenda{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11.5px;margin-top:4px}
+.ps-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+.ps-anterior-seguent{margin-top:14px;display:flex;gap:8px}
+.ps-capcalera{margin:4px 0}.ps-seg{font-size:13px}.ps-fonts{margin-top:10px}
+.pf-barra{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.pf-barra label{font-size:12.5px}.pf-barra input[type=number]{width:84px}.pf-barra input[type=range]{width:240px;vertical-align:middle}
+.pf-grup{margin:14px 0 4px}.pf-cartes{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
+.pf-carta{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fff;min-width:0}.pf-carta h5{margin:0 0 4px;font-size:14px}
+.pf-prova{background:#f6ecd9;color:#8a5a00;border:1px dashed #c58a1c;font-weight:600}.pf-estat{font-style:italic}
+.pf-fig{position:relative;margin:8px 0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;overflow-x:auto}
+.pf-marca{position:absolute;right:10px;top:6px;font-size:11px}
+.pf-vistes{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.pf-vistes button.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.pf-lim{background:#fdf3d8}.pf-corr td{text-align:center;min-width:54px}.pf-nota{font-size:12px;color:var(--muted);margin:4px 0}
+.pf-frontera{display:inline-flex;gap:4px;align-items:center;margin-right:14px;font-size:12.5px}
 .t-in{background:#e6ecf5;color:#3b5a8c}      /* estat intermedi: interpretada/aprovada/confirmada */
 .bar{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
 .bar .note{color:var(--muted);font-size:12.5px}
@@ -629,6 +659,8 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
     <button data-sub="lab">Resposta</button>
     <button data-sub="galeria" id="e-sub-galeria" hidden>Galeria</button>
     <button data-sub="cfast" id="e-sub-cfast" hidden>C-FAST</button>
+    <button data-sub="passos" id="e-sub-passos" hidden>Campanya pas a pas</button>
+    <button data-sub="perfil" id="e-sub-perfil" hidden>Perfil de capacitat</button>
     <button data-sub="funcionals" aria-controls="e-funcionals">Funcionals</button>
   </div>
   <div class="panel" id="e-selbar" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:10px 0">
@@ -663,6 +695,14 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
   <article class="card" data-e-sub="cfast" hidden>
     <header><h3>C-FAST · espectrometria de neutrons</h3><span class="hint" id="e-cf-comte"></span></header>
     <div id="e-cfast" style="padding:4px 14px 14px"></div>
+  </article>
+  <article class="card" data-e-sub="passos" hidden>
+    <header><h3>Campanya pas a pas</h3><span class="hint" id="e-ps-comte"></span></header>
+    <div id="e-passos" style="padding:4px 14px 14px"></div>
+  </article>
+  <article class="card" data-e-sub="perfil" hidden>
+    <header><h3>Perfil de capacitat espectromètrica</h3><span class="hint" id="e-pf-comte"></span></header>
+    <div id="e-perfil" style="padding:4px 14px 14px"></div>
   </article>
   <article class="card" data-e-sub="funcionals" hidden>
     <header><h3>Funcionals · ESP-3F</h3><span class="hint">Només lectura · esquema provisional i exploratori</span></header>
@@ -852,7 +892,8 @@ let E3_SUB = 'metode', E3_V = null, E3_FI = null;
 function e3SubActiva(name){
   E3_SUB = name;
   Q('#e-fun-info').hidden = name !== 'funcionals';
-  for(const id of ['#e-esp3-info','#e-avis','#e-selbar']) Q(id).hidden = name === 'funcionals';
+  // les vistes pròpies (funcionals, campanya pas a pas) no depenen de la demanda/finestra triades a dalt
+  for(const id of ['#e-esp3-info','#e-avis','#e-selbar']) Q(id).hidden = name === 'funcionals' || name === 'passos' || name === 'perfil';
   QA('#e-sub button').forEach(b => b.classList.toggle('on', b.dataset.sub === name));
   QA('#pg-esp3 .card[data-e-sub]').forEach(c => { c.hidden = c.dataset.eSub !== name; });
 }
@@ -1006,6 +1047,8 @@ async function e3Inicia(){
   if(selD.value) e3DemandaCarrega(selD.value).catch(e => Q('#e-demanda').innerHTML = `<div class="panel bad pre">${escD(e.message)}</div>`);
   else Q('#e-demanda').innerHTML = `<div class="panel bad pre">No s'han pogut llistar les demandes: ${escD(llistat.error || 'cap fitxer')}</div>`;
   cfBoto(true);
+  psBoto();
+  pfBoto();
   await e3OriOmple();
   e3SubActiva(E3_SUB);
 }
@@ -1018,6 +1061,10 @@ function e3SubObre(s){
   if(s === 'galeria') return E3_GAL || E3_GAL_ERR ? e3GaleriaPinta() : e3GalCarrega();
   // El banc C-FAST: primer el resum (una sola lectura), després les vistes del pas obert.
   if(s === 'cfast') return cfCarrega().then(cfCarregaVista).then(cfOmpleSel).then(cfPinta);
+  // La campanya pas a pas llegeix les fitxes de neudet (`passos/`): no passa per la campanya seleccionada.
+  if(s === 'passos') return psCarrega();
+  // El perfil de capacitat llegeix `disseny/finestres/representatius/` de neudet: tampoc no passa per la campanya triada.
+  if(s === 'perfil') return pfCarrega();
   if(E3_CREF) return e3CrefPinta();
   if(s === 'recerca') return e3RecCarrega();
   if(s === 'lab') return e3LabCarrega();
@@ -2988,6 +3035,699 @@ function cfCampanyaBarra(vis){
   }
 }
 // ESP3-UI-END
+// ── LABORATORI · CAMPANYA PAS A PAS (contracte `neudet_passos_v1`) ───────────────────────────────────────
+// Tot el que es pinta surt de `/api/passos?id=` (fitxes de `disseny/campanyes/<id>/passos/`): cap xifra es calcula
+// aquí. Un tipus de vista o un schema desconegut surt amb un avís amb el seu nom i la resta de la fitxa es veu igual.
+// PASSOS-UI-BEGIN  (el tros pur: `tests/test_passos_ui.py` l'executa amb node sobre les fitxes reals de neudet)
+const PS_COL = ['#4e79a7', '#f28e2b', '#59a14f', '#e15759', '#b07aa1', '#76b7b2', '#edc949', '#9c755f'];
+const PS_ESTAT_CLS = {fet: 't-ok', en_curs: 't-wa', pendent: 't-nt'};
+let PS = {llista: null, id: null, d: null, i: 0, err: null};
+function psCela(x){
+  return (x === null || x === undefined || x === '') ? '<span class="hint">sense dada a la fitxa</span>' : escD(x);
+}
+function psTaula(v){
+  const cols = v.columnes || [], files = v.files || [];
+  if(!files.length) return '<div class="panel warn">La taula no porta cap fila.</div>';
+  return '<div class="tblwrap"><table class="tbl"><thead><tr>' + cols.map(c => `<th>${escD(c)}</th>`).join('') +
+    '</tr></thead><tbody>' + files.map(r => '<tr>' + r.map(x => `<td>${psCela(x)}</td>`).join('') + '</tr>').join('') +
+    '</tbody></table></div>';
+}
+// Marques d'eix: potències de 10 en log, valors rodons en lineal (posicions de dibuix, no és cap càlcul).
+function psMarques(lo, hi, log){
+  if(log){
+    const a = Math.floor(Math.log10(lo)), b = Math.ceil(Math.log10(hi)), t = [];
+    for(let k = a; k <= b; k++) t.push(Math.pow(10, k));
+    return t;
+  }
+  const raw = (hi - lo) / 5, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+  const st = (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * mag, t = [];
+  for(let v = Math.ceil(lo / st - 1e-9) * st; v <= hi + st * 1e-9; v += st) t.push(Number(v.toPrecision(12)));
+  return t;
+}
+const PS_SUP = {'-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹'};
+// etiqueta d'una marca d'eix: 10ᵏ en log (potència exacta), el nombre tal com és en lineal
+function psTick(a, log){
+  if(!log) return fmtNum(a);
+  const k = Math.round(Math.log10(a));
+  return '10' + String(k).split('').map(c => PS_SUP[c]).join('');
+}
+function psEix(e){ return e ? `${e.nom || ''}${e.unitat ? ' (' + e.unitat + ')' : ''}` : ''; }
+// Corbes: `series[]` {nom, x, y, punts?: [[x, y]…]} (els punts són dades simulades i es pinten com a marques).
+// `ratlles_x` / `ratlles_y` són línies de referència; `opts.marca_y` posa text a una ratlla (p. ex. la tolerància).
+function psCorbes(v, opts){
+  opts = opts || {};
+  const xl = (v.x || {}).escala === 'log', yl = (v.y || {}).escala === 'log';
+  const xs = [], ys = [];
+  for(const s of v.series || []){
+    (s.x || []).forEach(a => xs.push(a)); (s.y || []).forEach(a => ys.push(a));
+    for(const p of s.punts || []){ xs.push(p[0]); ys.push(p[1]); }
+  }
+  (v.ratlles_x || []).forEach(a => xs.push(a)); (v.ratlles_y || []).forEach(a => ys.push(a));
+  const ok = (a, l) => typeof a === 'number' && isFinite(a) && (!l || a > 0);
+  const fx = xs.filter(a => ok(a, xl)), fy = ys.filter(a => ok(a, yl));
+  if(!fx.length || !fy.length) return '<div class="panel warn">La figura no porta cap punt dibuixable.</div>';
+  const lim = (arr, l) => {
+    let lo = Math.min(...arr), hi = Math.max(...arr);
+    if(l) return [Math.pow(10, Math.floor(Math.log10(lo))), Math.pow(10, Math.ceil(Math.log10(hi)))];
+    const pad = (hi - lo || Math.abs(hi) || 1) * 0.05;
+    return [lo - pad, hi + pad];
+  };
+  const [x0, x1] = lim(fx, xl), [y0, y1] = lim(fy, yl);
+  const W = 680, H = 330, L = 64, R = 34, T = 14, B = 46;
+  const t = (a, lo, hi, l) => l ? (Math.log10(a) - Math.log10(lo)) / (Math.log10(hi) - Math.log10(lo)) : (a - lo) / (hi - lo);
+  const px = a => L + t(a, x0, x1, xl) * (W - L - R), py = a => H - B - t(a, y0, y1, yl) * (H - T - B);
+  let g = '';
+  for(const a of psMarques(x0, x1, xl)){
+    if(a < x0 * (1 - 1e-9) || a > x1 * (1 + 1e-9)) continue;
+    g += `<line x1="${px(a).toFixed(1)}" y1="${T}" x2="${px(a).toFixed(1)}" y2="${H - B}" stroke="var(--grid)" stroke-width=".5"></line>` +
+      `<text x="${px(a).toFixed(1)}" y="${H - B + 14}" font-size="10" text-anchor="middle" fill="var(--muted)">${escD(opts.tick_x ? opts.tick_x(a) : psTick(a, xl))}</text>`;
+  }
+  for(const a of psMarques(y0, y1, yl)){
+    if(a < y0 * (1 - 1e-9) && !(a >= y0 - 1e-12) || a > y1 * (1 + 1e-9)) continue;
+    g += `<line x1="${L}" y1="${py(a).toFixed(1)}" x2="${W - R}" y2="${py(a).toFixed(1)}" stroke="var(--grid)" stroke-width=".5"></line>` +
+      `<text x="${L - 6}" y="${(py(a) + 3).toFixed(1)}" font-size="10" text-anchor="end" fill="var(--muted)">${escD(psTick(a, yl))}</text>`;
+  }
+  g += `<rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="none" stroke="var(--line)"></rect>`;
+  for(const a of v.ratlles_x || []) if(ok(a, xl))
+    g += `<line x1="${px(a).toFixed(1)}" y1="${T}" x2="${px(a).toFixed(1)}" y2="${H - B}" stroke="var(--dest)" stroke-dasharray="5 3"></line>` +
+      `<text x="${px(a).toFixed(1)}" y="${T + 10}" font-size="10" fill="var(--dest)" dx="3">${escD(opts.marca_x ? opts.marca_x(a) : fmtNum(a))}</text>`;
+  for(const a of v.ratlles_y || []) if(ok(a, yl))
+    g += `<line x1="${L}" y1="${py(a).toFixed(1)}" x2="${W - R}" y2="${py(a).toFixed(1)}" stroke="var(--dest)" stroke-dasharray="5 3"></line>` +
+      `<text x="${W - R}" y="${(py(a) - 3).toFixed(1)}" font-size="10" fill="var(--dest)" text-anchor="end">${escD(opts.marca_y || fmtNum(a))}</text>`;
+  const llegenda = [];
+  (v.series || []).forEach((s, k) => {
+    const c = (s.color || PS_COL[k % PS_COL.length]);
+    const pts = (s.x || []).map((a, j) => [a, (s.y || [])[j]]).filter(p => ok(p[0], xl) && ok(p[1], yl));
+    if(pts.length) g += `<polyline fill="none" stroke="${c}" stroke-width="1.8" ${s.discontinua ? 'stroke-dasharray="6 3"' : ''} ` +
+      `points="${pts.map(p => px(p[0]).toFixed(1) + ',' + py(p[1]).toFixed(1)).join(' ')}"><title>${escD(s.nom)}</title></polyline>`;
+    for(const p of s.punts || []) if(ok(p[0], xl) && ok(p[1], yl))
+      g += `<circle cx="${px(p[0]).toFixed(1)}" cy="${py(p[1]).toFixed(1)}" r="2.8" fill="${c}" fill-opacity=".55" stroke="${c}"><title>${escD(s.nom)} · ${escD(opts.titol_punt || 'simulat')}</title></circle>`;
+    llegenda.push(`<span class="ps-leg"><i style="background:${c}"></i>${escD(s.nom)}${(s.punts || []).length ? ` <span class="hint">${escD(opts.llegenda_punts || '(línia: mapa · marques: simulat)')}</span>` : ''}</span>`);
+  });
+  g += `<text x="${(L + W - R) / 2}" y="${H - 6}" font-size="11" text-anchor="middle" fill="var(--ink)">${escD(psEix(v.x))}${xl ? ' · escala log' : ''}</text>` +
+    `<text transform="translate(13 ${(T + H - B) / 2}) rotate(-90)" font-size="11" text-anchor="middle" fill="var(--ink)">${escD(psEix(v.y))}${yl ? ' · escala log' : ''}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px" role="img" aria-label="${escD(v.titol || 'corbes')}">${g}</svg>` +
+    `<div class="ps-llegenda">${llegenda.join('')}</div>`;
+}
+// Geometria: tot en cm, centrat a la font; vista XY (secció del bloc). Un color per radi (corona). La mida del
+// tub és el `Rcan` del catàleg de tubs de neudet (consulta); sense catàleg, punts sense escala (i l'avís ho diu).
+function psGeometria(v){
+  const [bx, by] = v.bloc || [0, 0], [hx, hy] = v.forat || [0, 0];
+  if(!(bx > 0 && by > 0)) return '<div class="panel warn">La geometria no porta les mides del bloc.</div>';
+  const radis = [...new Set((v.tubs || []).map(t => t.radi))].sort((a, b) => a - b);
+  const col = r => PS_COL[radis.indexOf(r) % PS_COL.length];
+  const S = 340 / Math.max(bx, by), M = 22, W = bx * S + 2 * M, H = by * S + 2 * M, cx = W / 2, cy = H / 2;
+  const X = a => cx + a * S, Y = a => cy - a * S;
+  let g = `<rect x="${M}" y="${M}" width="${(bx * S).toFixed(1)}" height="${(by * S).toFixed(1)}" fill="#f1ede6" stroke="var(--ink)" stroke-width="1.2"><title>bloc ${bx} × ${by} cm</title></rect>` +
+    `<rect x="${(cx - hx / 2 * S).toFixed(1)}" y="${(cy - hy / 2 * S).toFixed(1)}" width="${(hx * S).toFixed(1)}" height="${(hy * S).toFixed(1)}" fill="#fff" stroke="var(--muted)" stroke-dasharray="3 2"><title>forat ${hx} × ${hy} cm</title></rect>`;
+  for(const t of v.tubs || []){
+    const c = (v.cataleg || {})[t.tipus], r = c && typeof c.Rcan === 'number' ? Math.max(c.Rcan * S, 1.6) : 3;
+    g += `<circle cx="${X(t.x).toFixed(1)}" cy="${Y(t.y).toFixed(1)}" r="${r.toFixed(1)}" fill="${col(t.radi)}" stroke="#222" stroke-width=".6">` +
+      `<title>${escD(t.tipus)} · corona a ${escD(fmtNum(t.radi))} cm · (${escD(fmtNum(t.x))}, ${escD(fmtNum(t.y))}) cm</title></circle>`;
+  }
+  for(const p of v.lacl3 || [])
+    g += `<rect x="${(X(p[0]) - 4).toFixed(1)}" y="${(Y(p[1]) - 4).toFixed(1)}" width="8" height="8" fill="#fff" stroke="var(--ink)" transform="rotate(45 ${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)})"><title>LaCl₃ · (${escD(fmtNum(p[0]))}, ${escD(fmtNum(p[1]))}) cm</title></rect>`;
+  const f = v.font || [0, 0, 0];
+  g += `<path d="M${(X(f[0]) - 6).toFixed(1)} ${(Y(f[1]) - 6).toFixed(1)} l12 12 m0 -12 l-12 12" stroke="var(--bad)" stroke-width="2.2"><title>font</title></path>`;
+  // barra d'escala de 10 cm
+  g += `<line x1="${M}" y1="${H - 8}" x2="${(M + 10 * S).toFixed(1)}" y2="${H - 8}" stroke="var(--ink)" stroke-width="2"></line>` +
+    `<text x="${(M + 5 * S).toFixed(1)}" y="${H - 11}" font-size="10" text-anchor="middle" fill="var(--ink)">10 cm</text>`;
+  const llegenda = radis.map(r => `<span class="ps-leg"><i style="background:${col(r)}"></i>corona a ${escD(fmtNum(r))} cm de la font</span>`).join('') +
+    '<span class="ps-leg"><b style="color:var(--bad)">✕</b> font</span>' +
+    ((v.lacl3 || []).length ? '<span class="ps-leg">◇ LaCl₃</span>' : '');
+  return `<svg viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" style="width:100%;max-width:${W.toFixed(0)}px" role="img" aria-label="${escD(v.titol || 'geometria')}">${g}</svg>` +
+    `<div class="ps-llegenda">${llegenda}</div>` +
+    `<div class="hint">Secció XY, en cm, centrada a la font · bloc ${escD(fmtNum(bx))} × ${escD(fmtNum(by))} × ${escD(fmtNum((v.bloc || [])[2]))} · forat ${escD(fmtNum(hx))} × ${escD(fmtNum(hy))} (passa tot el bloc)</div>` +
+    (v.avis_escala ? `<div class="panel warn">${escD(v.avis_escala)}</div>` : '');
+}
+function psVista(v){
+  const cap = `<h5 class="ps-vtit">${escD(v.titol || '(vista sense títol)')}</h5>` +
+    (v.que_mires ? `<div class="ps-mires">${escD(v.que_mires)}</div>` : '');
+  if(v.avis) return `<figure class="ps-vista">${cap}<div class="panel warn">⚠ ${escD(v.avis)}</div></figure>`;
+  const cos = v.tipus === 'corbes' ? psCorbes(v) : v.tipus === 'taula' ? psTaula(v) : psGeometria(v);
+  return `<figure class="ps-vista">${cap}${cos}</figure>`;
+}
+function psLlista(titol, xs){
+  return `<h5 class="ps-h">${escD(titol)}</h5><ul class="ps-ul">${xs.map(x => `<li>${escD(typeof x === 'string' ? x : JSON.stringify(x))}</li>`).join('')}</ul>`;
+}
+function psEstat(p){
+  return `<span class="tag ${PS_ESTAT_CLS[p.estat] || 't-nt'}">${escD(p.estat_text || p.estat)}</span>`;
+}
+// Els passos amb enllaç al perfil de capacitat: 2 (partida), 4 (cerca) i 5 (Geant4), segons el lliurament B.
+const PS_AMB_PERFIL = [2, 4, 5];
+function psPas(d, i){
+  const p = d.passos[i], f = p.fitxa;
+  let h = `<header class="ps-cap"><h4>Pas ${escD(p.ordre)} de ${d.passos.length} · ${escD(p.titol)}</h4> ${psEstat(p)}</header>` +
+    `<div class="panel ps-pregunta"><b>Pregunta</b><br>${escD(p.pregunta)}</div>`;
+  for(const a of p.avisos || []) h += `<div class="panel warn">⚠ ${escD(a)}</div>`;
+  if(p.estat === 'pendent') h += '<div class="panel warn"><b>Encara no s\'ha fet.</b> La fitxa només té la pregunta; neudet l\'omplirà quan el pas s\'executi.</div>';
+  if(f){
+    if(f.fet.length) h += psLlista('Què hem fet', f.fet);
+    if(f.vistes.length) h += f.vistes.map(psVista).join('');
+    if(f.surt.length) h += psLlista('Què surt', f.surt);
+    if(f.aprenem) h += `<h5 class="ps-h">Què n'aprenem</h5><div class="panel ok">${escD(f.aprenem)}</div>`;
+    // «Límits» sempre visible (contracte): si la fitxa no en porta, es diu.
+    h += `<h5 class="ps-h">Límits</h5>` + (f.limits.length ? `<div class="panel warn"><ul class="ps-ul">${f.limits.map(x => `<li>${escD(x)}</li>`).join('')}</ul></div>`
+      : (p.estat === 'pendent' ? '<div class="hint">Cap encara: el pas no s\'ha fet.</div>' : '<div class="panel warn">La fitxa no escriu cap límit.</div>'));
+    if(PS_AMB_PERFIL.includes(p.ordre))
+      h += `<div class="panel ps-perfil"><b>Perfil de capacitat</b> · ` +
+        (f.detector ? `<button data-perfil="${escD(f.detector)}">Obre el perfil de ${escD(f.detector)}</button>`
+          : `<button data-perfil="">Obre la galeria de detectors</button> <span class="hint">La fitxa no diu quin detector és el d'aquest pas (falta el camp <code>detector</code> al contracte): s'obre la galeria.</span>`) + '</div>';
+    if(f.seguent) h += `<h5 class="ps-h">Pas següent</h5><div class="ps-seg">${escD(f.seguent)}</div>`;
+    if(f.fonts.length) h += `<div class="hint ps-fonts">Fonts a neudet: ${f.fonts.map(x => `<code>${escD(x)}</code>`).join(' · ')}</div>`;
+  }
+  return h;
+}
+function psLinia(d, i){
+  return '<ol class="ps-linia">' + d.passos.map((p, k) =>
+    `<li><button class="ps-node ${k === i ? 'on' : ''} ps-${escD(p.estat)}" data-pas="${k}" ${k === i ? 'aria-current="step"' : ''}>` +
+    `<span class="ps-num">${escD(p.ordre)}</span><span class="ps-nom">${escD(p.titol)}<br>${psEstat(p)}</span></button></li>`).join('') + '</ol>';
+}
+function psProvenanca(d){
+  const g = ((d.meta || {}).git || {}).neudet || {};
+  let h = '';
+  for(const a of d.avisos_meta || []) h += `<div class="panel warn">⚠ ${escD(a)}</div>`;
+  for(const a of d.avisos || []) h += `<div class="panel warn">⚠ ${escD(a)}</div>`;
+  if(d.citable && g.commit) h += `<div class="hint">Procedència neta: fitxes generades amb neudet <code>${escD(g.commit)}</code> (sense canvis sense commatar).</div>`;
+  return h;
+}
+function psTot(d, i){
+  const r = d.regla || {};
+  const regla = Object.keys(r).length ? `<div class="hint ps-regla">Regla de la campanya: ${escD(r.finestres)} finestres · tolerància ${escD(r.tolerancia)} · ` +
+    `${e3K(r.neutrons_comuns)} neutrons emesos per la font (N) comuns</div>` : '';
+  return `<div class="ps-capcalera"><b>${escD(d.titol || d.campanya)}</b> <span class="hint">· campanya <code>${escD(d.campanya)}</code></span>${regla}</div>` +
+    psProvenanca(d) +
+    `<div class="ps-wrap"><nav class="ps-nav" aria-label="Passos de la campanya">${psLinia(d, i)}</nav>` +
+    `<div class="ps-pas">${psPas(d, i)}` +
+    `<div class="ps-anterior-seguent"><button data-ps-anar="${i - 1}" ${i === 0 ? 'disabled' : ''}>← Anterior</button> ` +
+    `<button data-ps-anar="${i + 1}" ${i === d.passos.length - 1 ? 'disabled' : ''}>Següent →</button></div></div></div>`;
+}
+// PASSOS-UI-END
+async function psCarrega(id){
+  const div = Q('#e-passos');
+  try {
+    if(!PS.llista) PS.llista = await api('/api/passos/llista');
+    const cs = PS.llista.campanyes || [];
+    if(!cs.length){ div.innerHTML = '<div class="panel warn">Cap campanya de neudet té <code>passos/index.json</code>: no hi ha vista de passos.</div>'; return; }
+    const triat = id || PS.id || (cs.find(c => c.id === 'fin_caixa_01') || cs[0]).id;
+    if(triat !== PS.id || !PS.d){
+      PS.d = await api('/api/passos?id=' + encodeURIComponent(triat));
+      PS.id = triat; PS.i = PS.d.obre; PS.err = null;
+    }
+  } catch(e){ PS.err = e.message; }
+  psPinta();
+}
+function psPinta(){
+  const div = Q('#e-passos');
+  if(PS.err){ div.innerHTML = `<div class="panel bad pre">${escD(PS.err)}</div>`; return; }
+  if(!PS.d) return;
+  const cs = (PS.llista || {}).campanyes || [];
+  Q('#e-ps-comte').textContent = `${PS.d.passos.length} passos · obert el ${PS.d.passos[PS.i].ordre}`;
+  div.innerHTML = (cs.length > 1 ? `<label>Campanya <select id="e-ps-sel">${cs.map(c => `<option value="${escD(c.id)}" ${c.id === PS.id ? 'selected' : ''}>${escD(c.titol || c.id)}</option>`).join('')}</select></label>` : '') +
+    psTot(PS.d, PS.i);
+  const sel = Q('#e-ps-sel');
+  if(sel) sel.onchange = () => psCarrega(sel.value);
+  QA('#e-passos [data-pas]').forEach(b => b.onclick = () => { PS.i = Number(b.dataset.pas); psPinta(); });
+  QA('#e-passos [data-ps-anar]').forEach(b => b.onclick = () => { PS.i = Number(b.dataset.psAnar); psPinta(); });
+  QA('#e-passos [data-perfil]').forEach(b => b.onclick = () => { if(typeof pfObre === 'function') pfObre(b.dataset.perfil); });
+}
+// El botó només surt si neudet té alguna campanya amb passos: sense `passos/index.json`, res no canvia.
+function psBoto(){
+  api('/api/passos/llista').then(l => { PS.llista = l; const b = Q('#e-sub-passos'); if(b) b.hidden = !(l.campanyes || []).length; }).catch(() => {});
+}
+// ── LABORATORI · PERFIL DE CAPACITAT (maqueta, lliuraments B/C) ──────────────────────────────────────────
+// Dades reals: `/api/perfil*` llegeix `disseny/finestres/representatius/representatius.json` de neudet tal com és.
+// Dades de prova: `/api/perfil/prova` (`prova: true`), pintades sempre marcades «dades de prova» a la mateixa figura.
+// L'únic càlcul d'aquesta vista és temps = N / taxa. Paranys (§4 del contracte): σ (punts), límit (semi-ample de
+// l'interval d'ambigüitat del pitjor cas), u (σ / tolerància) i G no es barregen mai en una mateixa corba ni se sumen;
+// «N» sempre són neutrons emesos per la font (ni detectats ni primaris de simulació).
+// PERFIL-UI-BEGIN  (el tros pur: `tests/test_perfil_ui.py` l'executa amb node sobre el payload real)
+const PF_VISTES = [['espectre', 'Espectre i finestres'], ['n', 'Incertesa segons N'], ['corr', 'Correlacions i límits'],
+  ['comp', 'Comparador'], ['camp', 'Cap a campanya']];
+let PF = {llista: null, det: null, dd: {}, pr: {}, vista: 'n', W: 3, talls: null, bloq: [], iN: null, taxa: 1000,
+  delta: 0.05, mode: 'millor', esc: '1e6', comp: [], cmode: 'mateix', err: null};
+function pfSup(n){ return String(n).split('').map(c => PS_SUP[c] || c).join(''); }
+// N en forma llegible: 10⁵, 2,15·10⁶; el N «infinit» del perfil (1e12) surt com ∞.
+function pfN(N){
+  if(N === null || N === undefined || !isFinite(N)) return '—';
+  if(N >= 1e11) return '∞';
+  const e = Math.floor(Math.log10(N) + 1e-9), m = N / Math.pow(10, e);
+  return (Math.abs(m - 1) < 1e-3 ? '' : m.toFixed(2).replace('.', ',') + '·') + '10' + pfSup(e);
+}
+// L'únic càlcul de la vista: temps = N / taxa (la taxa la tria qui mira; n/s).
+function pfTemps(N, taxa){
+  if(N >= 1e11) return 'sense límit';
+  if(!(taxa > 0)) return 'indica la taxa (n/s)';
+  const s = Math.round(N / taxa);
+  if(s < 60) return s + ' s';
+  if(s < 3600) return Math.floor(s / 60) + ' min ' + (s % 60) + ' s';
+  if(s < 86400) return Math.floor(s / 3600) + ' h ' + Math.round((s % 3600) / 60) + ' min';
+  return (s / 86400).toFixed(1).replace('.', ',') + ' dies';
+}
+function pfF(x, d){ return (x === null || x === undefined || !isFinite(x)) ? '—' : Number(x).toFixed(d === undefined ? 2 : d).replace('.', ','); }
+function pfIgual(a, b){ return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => Math.abs(x - b[i]) < 1e-9); }
+function pfTallsTxt(t){ return '[' + (t || []).map(x => pfF(x, 1)).join(' · ') + '] MeV'; }
+function pfOri(o){
+  return o === 'real' ? '<span class="tag t-ok" title="valor publicat per neudet">neudet</span>'
+    : '<span class="tag pf-prova" title="no és cap resultat: neudet encara no publica neudet_perfil_finestres_v1">dades de prova</span>';
+}
+// Un estat que no és un valor (pendent, no aplicable, inassolible, no validat) mai és una cel·la buida.
+function pfEstat(e, llarg){
+  if(!e) return '<span class="tag t-nt pf-estat">pendent</span>';
+  return `<span class="tag t-nt pf-estat" title="${escD(e.motiu || '')}">${escD(e.estat)}</span>` +
+    (llarg && e.motiu ? ` <span class="hint">${escD(e.motiu)}</span>` : '');
+}
+function pfTaula(det, W, delta){ return det.taula.find(t => t.W === W && Math.abs(t.delta0 - delta) < 1e-9) || null; }
+function pfComuna(det, W, talls){ return det.comunes.find(c => c.W === W && pfIgual(c.talls, talls)) || null; }
+function pfProvaPart(det, W, talls){
+  const pr = PF.pr[det.nom];
+  return pr ? ((pr.particions || {})[String(W)] || []).find(p => pfIgual(p.talls, talls)) || null : null;
+}
+function pfIndexN(det, N){ const i = det.graella_N.findIndex(n => Math.abs(n / N - 1) < 1e-6); return i < 0 ? Math.floor(det.graella_N.length / 2) : i; }
+// La partició per defecte d'un W: la que neudet dona com a N* (o comuna, o a N infinit); si no, la primera de prova.
+function pfTallsDefecte(det, W, delta){
+  const t = pfTaula(det, W, delta), r = t && t.regla;
+  for(const k of ['N_estrella', 'comuna', 'infinit']) if(r && r[k] && r[k].estat === 'valor' && r[k].talls) return r[k].talls.slice();
+  const pr = PF.pr[det.nom], ps = pr && (pr.particions || {})[String(W)];
+  return ps && ps.length ? ps[0].talls.slice() : null;
+}
+// σ (punts) d'una partició a un N: **el valor real si neudet el publica** (perfil a aquest N amb els mateixos talls, o
+// un joc de talls comú amb aquest N); si no, el de prova. Mai s'interpola un veredicte.
+function pfSigma(det, W, talls, iN, delta){
+  const N = det.graella_N[iN], t = pfTaula(det, W, delta), e = t && t.perfil[iN];
+  if(e && e.estat === 'valor' && pfIgual(e.talls, talls))
+    return {sig: e.punts, ori: 'real', on: `perfil, N = ${pfN(N)}, millor partició (δ₀ ${delta})`, uPitjor: e.u, limit: e.limit, limit_R: e.limit_R};
+  const c = pfComuna(det, W, talls);
+  const es = c && c.escenaris.find(x => !x.R_coneguda && (x.infinit ? N >= 1e11 : Math.abs(x.N / N - 1) < 1e-6));
+  if(es && es.sigma_pp) return {sig: es.sigma_pp, ori: 'real', on: `joc de talls comú ${c.clau}, escenari ${es.nom}`, uPitjor: null};
+  const p = pfProvaPart(det, W, talls);
+  if(p) return {sig: p.sigma[iN], ori: 'prova', on: 'dades de prova', uPitjor: p.u[String(delta)][iN], p};
+  return null;
+}
+// Per finestra: tolerància, u i recuperat només existeixen en prova (neudet no publica p_k per finestra: falta al contracte).
+function pfFinestres(det, W, talls, iN, delta){
+  const s = pfSigma(det, W, talls, iN, delta);
+  if(!s) return null;
+  const p = pfProvaPart(det, W, talls), vores = [0].concat(talls, [8]), rows = [];
+  for(let k = 0; k < W; k++){
+    const r = {k, a: vores[k], b: vores[k + 1], sigma: s.sig[k], ori: s.ori};
+    if(p){
+      r.p = p.p[k]; r.tol = p.tol[String(delta)][k]; r.recup = p.recuperat[iN][k];
+      r.u = s.ori === 'prova' ? s.sig[k] / r.tol : null;   // u només quan σ i tolerància són de la mateixa font
+    }
+    rows.push(r);
+  }
+  let lim = null;
+  if(s.ori === 'prova'){ let m = -1; rows.forEach(r => { if(r.u > m){ m = r.u; lim = r.k; } }); }
+  return {s, rows, lim};
+}
+// primer N de la graella en què la pitjor u compleix (u ≤ 1) en prova; res si no hi arriba.
+function pfNNecessaria(det, p, delta){
+  const u = p.u[String(delta)], i = u.findIndex(x => x <= 1);
+  return i < 0 ? null : det.graella_N[i];
+}
+// ── figures ───────────────────────────────────────────────────────────────────────────────────────────
+// Espectre de prova amb les finestres ombrejades i les fronteres. És una figura de prova sencera: el rètol ho diu.
+function pfEspectreSvg(pr, talls){
+  const W = 680, H = 230, L = 52, R = 18, T = 14, B = 40, vores = [0].concat(talls, [8]);
+  const phi = pr.phi, ymax = Math.max(...phi) * 1.15, px = e => L + e / 8 * (W - L - R), py = y => H - B - y / ymax * (H - T - B);
+  let g = '';
+  for(let k = 0; k < vores.length - 1; k++)
+    g += `<rect x="${px(vores[k]).toFixed(1)}" y="${T}" width="${(px(vores[k + 1]) - px(vores[k])).toFixed(1)}" height="${H - T - B}" fill="${PS_COL[k % PS_COL.length]}" fill-opacity=".13"></rect>`;
+  phi.forEach((y, i) => {
+    const k = vores.findIndex((v, j) => j < vores.length - 1 && 0.5 * i + 0.25 >= v && 0.5 * i + 0.25 < vores[j + 1]);
+    g += `<rect x="${px(0.5 * i).toFixed(1)}" y="${py(y).toFixed(1)}" width="${(px(0.5) - px(0)).toFixed(1)}" height="${(H - B - py(y)).toFixed(1)}" fill="${PS_COL[k % PS_COL.length]}" stroke="#fff" stroke-width=".6"><title>${pfF(0.5 * i, 1)}–${pfF(0.5 * i + 0.5, 1)} MeV · ${pfF(y)} % (prova)</title></rect>`;
+  });
+  for(let e = 0; e <= 8; e++) g += `<text x="${px(e).toFixed(1)}" y="${H - B + 14}" font-size="10" text-anchor="middle" fill="var(--muted)">${e}</text>`;
+  for(const a of psMarques(0, ymax, false)) g += `<line x1="${L}" y1="${py(a).toFixed(1)}" x2="${W - R}" y2="${py(a).toFixed(1)}" stroke="var(--grid)" stroke-width=".5"></line><text x="${L - 5}" y="${(py(a) + 3).toFixed(1)}" font-size="10" text-anchor="end" fill="var(--muted)">${escD(fmtNum(a))}</text>`;
+  talls.forEach((t, j) => { g += `<line x1="${px(t).toFixed(1)}" y1="${T}" x2="${px(t).toFixed(1)}" y2="${H - B}" stroke="var(--ink)" stroke-width="1.6"></line><text x="${px(t).toFixed(1)}" y="${T + 9}" font-size="10" dx="3" fill="var(--ink)">frontera ${j + 1}: ${pfF(t, 1)}</text>`; });
+  g += `<rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="none" stroke="var(--line)"></rect>` +
+    `<text x="${(L + W - R) / 2}" y="${H - 6}" font-size="11" text-anchor="middle" fill="var(--ink)">energia (MeV)</text>` +
+    `<text transform="translate(12 ${(T + H - B) / 2}) rotate(-90)" font-size="11" text-anchor="middle" fill="var(--ink)">${escD(pr.unitat)}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px" role="img" aria-label="espectre de prova i finestres">${g}</svg>`;
+}
+// Per finestra: referència (◆), tolerància (banda) i recuperat ± 1σ (●). Tres coses diferents, tres marques diferents.
+function pfFinestresSvg(f){
+  const rows = f.rows.filter(r => r.p !== undefined);
+  if(!rows.length) return '<div class="panel warn">Aquesta partició no té valors de referència ni recuperats (ni reals ni de prova).</div>';
+  const W = 680, H = 250, L = 52, R = 18, T = 14, B = 44, n = rows.length;
+  const lo = Math.min(...rows.map(r => Math.min(r.p - r.tol, r.recup - r.sigma, 0))), hi = Math.max(...rows.map(r => Math.max(r.p + r.tol, r.recup + r.sigma)));
+  const pad = (hi - lo) * 0.06, y0 = lo - pad, y1 = hi + pad, py = y => H - B - (y - y0) / (y1 - y0) * (H - T - B);
+  const cx = k => L + (k + 0.5) / n * (W - L - R), bw = (W - L - R) / n * 0.5;
+  let g = '';
+  for(const a of psMarques(y0, y1, false)) g += `<line x1="${L}" y1="${py(a).toFixed(1)}" x2="${W - R}" y2="${py(a).toFixed(1)}" stroke="var(--grid)" stroke-width=".5"></line><text x="${L - 5}" y="${(py(a) + 3).toFixed(1)}" font-size="10" text-anchor="end" fill="var(--muted)">${escD(fmtNum(a))}</text>`;
+  rows.forEach((r, k) => {
+    const c = PS_COL[r.k % PS_COL.length], star = f.lim === r.k ? ' ★' : '';
+    g += `<rect x="${(cx(k) - bw / 2).toFixed(1)}" y="${py(r.p + r.tol).toFixed(1)}" width="${bw.toFixed(1)}" height="${(py(r.p - r.tol) - py(r.p + r.tol)).toFixed(1)}" fill="#999" fill-opacity=".22" stroke="#777" stroke-dasharray="3 2"><title>tolerància ±${pfF(r.tol)} punts (prova)</title></rect>` +
+      `<path d="M${cx(k).toFixed(1)} ${(py(r.p) - 6).toFixed(1)} l6 6 l-6 6 l-6 -6 z" fill="#fff" stroke="var(--ink)" stroke-width="1.6"><title>referència ${pfF(r.p)} % (prova)</title></path>` +
+      `<line x1="${(cx(k) + 14).toFixed(1)}" y1="${py(r.recup - r.sigma).toFixed(1)}" x2="${(cx(k) + 14).toFixed(1)}" y2="${py(r.recup + r.sigma).toFixed(1)}" stroke="${c}" stroke-width="2"></line>` +
+      `<circle cx="${(cx(k) + 14).toFixed(1)}" cy="${py(r.recup).toFixed(1)}" r="4" fill="${c}"><title>recuperat ${pfF(r.recup)} % ± ${pfF(r.sigma)} (1σ, ${r.ori === 'real' ? 'σ de neudet' : 'σ de prova'})</title></circle>` +
+      `<text x="${cx(k).toFixed(1)}" y="${H - B + 14}" font-size="10.5" text-anchor="middle" fill="var(--ink)">finestra ${r.k + 1}${star}</text>` +
+      `<text x="${cx(k).toFixed(1)}" y="${H - B + 27}" font-size="10" text-anchor="middle" fill="var(--muted)">${pfF(r.a, 1)}–${pfF(r.b, 1)} MeV</text>`;
+  });
+  g += `<rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="none" stroke="var(--line)"></rect>` +
+    `<text transform="translate(12 ${(T + H - B) / 2}) rotate(-90)" font-size="11" text-anchor="middle" fill="var(--ink)">% dels neutrons de la finestra</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px" role="img" aria-label="referència, tolerància i valor recuperat per finestra">${g}</svg>` +
+    '<div class="ps-llegenda"><span class="ps-leg">◇ referència</span><span class="ps-leg"><i style="background:#bbb"></i>banda de tolerància</span>' +
+    '<span class="ps-leg">● recuperat ± 1σ (barra)</span>' + (f.lim !== null ? '<span class="ps-leg">★ finestra limitant (la u més gran)</span>' : '') + '</div>';
+}
+// Taula per finestra a un N: σ amb el seu origen; tolerància, referència i recuperat sempre de prova.
+function pfFinestresTaula(f, delta){
+  const real = f.s.ori === 'real';
+  return '<div class="tblwrap"><table class="tbl"><thead><tr><th>finestra</th><th>energia (MeV)</th><th>p referència (% neutrons)</th>' +
+    `<th>σ (punts) 1σ ${pfOri(f.s.ori)}</th><th>tolerància 1σ = màx(0,10·p, δ₀ ${delta}) (punts)</th><th>u = σ / tolerància</th><th>recuperat (%)</th></tr></thead><tbody>` +
+    f.rows.map(r => `<tr><td>${r.k + 1}${f.lim === r.k ? ' ★' : ''}</td><td>${pfF(r.a, 1)}–${pfF(r.b, 1)}</td>` +
+      `<td>${r.p !== undefined ? pfF(r.p) + ' ' + pfOri('prova') : pfEstat({estat: 'pendent'})}</td><td><b>${pfF(r.sigma)}</b></td>` +
+      `<td>${r.tol !== undefined ? pfF(r.tol) + ' ' + pfOri('prova') : pfEstat({estat: 'pendent'})}</td>` +
+      `<td>${r.u !== null && r.u !== undefined ? pfF(r.u, 3) + ' ' + pfOri('prova') : pfEstat({estat: 'pendent', motiu: 'σ real i tolerància de prova no es divideixen: neudet no publica p_k per finestra'})}</td>` +
+      `<td>${r.recup !== undefined ? pfF(r.recup) + ' ' + pfOri('prova') : pfEstat({estat: 'pendent'})}</td></tr>`).join('') +
+    '</tbody></table></div>' +
+    (real ? `<div class="pf-nota">σ: ${escD(f.s.on)}${f.s.uPitjor !== null && f.s.uPitjor !== undefined ? ` · pitjor u publicada per neudet: <b>${pfF(f.s.uPitjor, 3)}</b>` : ''}. ` +
+      'La finestra limitant real, la tolerància per finestra i el recuperat no són al contracte: es mostren de prova.</div>'
+      : `<div class="pf-nota">σ de prova (cap valor de neudet per a aquesta partició i aquest N); pitjor u: <b>${pfF(f.s.uPitjor, 3)}</b>.</div>`);
+}
+// ── vistes ────────────────────────────────────────────────────────────────────────────────────────────
+function pfCasella(x, taxa){
+  if(!x) return pfEstat({estat: 'pendent'});
+  if(x.estat !== 'valor') return pfEstat(x);
+  return `<b>${pfN(x.N)}</b> · ${escD(pfTemps(x.N, taxa))}<br><span class="hint">${escD(pfTallsTxt(x.talls))} · u = ${pfF(x.u, 3)}</span>`;
+}
+function pfBarraGeneral(){
+  return '<div class="pf-barra">' +
+    '<label>Tolerància δ₀ <select id="pf-delta">' + [0.05, 0.01].map(d => `<option value="${d}" ${d === PF.delta ? 'selected' : ''}>${d}</option>`).join('') + '</select></label>' +
+    `<label>Taxa de la font <input type="number" id="pf-taxa" min="0" step="any" value="${PF.taxa}"> n/s</label>` +
+    '<span class="hint">temps = N / taxa (l\'únic càlcul d\'aquesta vista) · N són <b>neutrons emesos per la font</b>, no detectats ni primaris de simulació</span></div>';
+}
+function pfGaleria(){
+  const l = PF.llista;
+  let h = pfBarraGeneral() +
+    `<div class="hint">Nivell de tolerància: <b>${escD(l.nivell_tolerancia || '?')}</b> (1σ ≠ interval del 95 %). Cada detector surt amb la N necessària per complir la tolerància; ` +
+    'σ, límit, interval i G són quantitats diferents i mai surten sumades.</div>';
+  for(const g of l.grups){
+    h += `<h4 class="pf-grup">${escD(g.motor)}</h4><div class="pf-nota">Els detectors d'aquest grup es poden comparar entre ells. <b>No es comparen amb els de l'altre grup</b> ` +
+      '(motor i posició de la font diferents): no hi ha cap rànquing comú; l\'ordre és el del fitxer de neudet.</div><div class="pf-cartes">';
+    for(const nom of g.detectors){
+      const d = l.detectors.find(x => x.nom === nom);
+      if(!d){ h += `<div class="pf-carta"><h5>${escD(nom)}</h5>${pfEstat({estat: 'pendent', motiu: 'el detector és al grup però no al fitxer'}, true)}</div>`; continue; }
+      const tubs = (d.disposicio || []).reduce((a, x) => a + x.tubs, 0);
+      h += `<div class="pf-carta"><h5>${escD(d.nom)}</h5><div class="hint">${tubs} tubs · ${d.canals} canals · ` +
+        (d.disposicio || []).map(x => `${escD(x.grup)}×${x.tubs}`).join(', ') + '</div>' +
+        '<div class="tblwrap"><table class="tbl"><thead><tr><th>W</th><th>N necessària (N*)</th><th>a N infinit</th></tr></thead><tbody>' +
+        [2, 3, 4].map(W => { const t = pfTaula(d, W, PF.delta), r = t && t.regla;
+          return `<tr><td>${W}${W === 4 ? ' <span class="hint">(diagnòstic)</span>' : ''}</td><td>${pfCasella(r && r.N_estrella, PF.taxa)}</td><td>${pfCasella(r && r.infinit, PF.taxa)}</td></tr>`; }).join('') +
+        `</tbody></table></div><button data-pf-obre="${escD(d.nom)}">Obre el perfil</button></div>`;
+    }
+    h += '</div>';
+  }
+  return h + pfDades();
+}
+function pfDades(){
+  const l = PF.llista, rows = l.dades || [];
+  return '<details class="pf-dades"><summary><b>Quines dades hi ha</b> (reals de neudet · de prova · pendents)</summary><div class="tblwrap"><table class="tbl"><thead><tr><th>què</th><th>estat</th><th>on</th></tr></thead><tbody>' +
+    rows.map(r => `<tr><td>${escD(r[0])}</td><td>${escD(r[1])}</td><td>${escD(r[2])}</td></tr>`).join('') + '</tbody></table></div></details>';
+}
+function pfGeometria(det){
+  const gm = det.geometria;
+  if(!gm) return '<div class="pf-nota">' + pfEstat({estat: 'pendent'}) + ' La geometria d\'aquest detector no és a cap fitxa de campanya: ' +
+    'el fitxer del perfil no porta l\'enllaç entre la disposició i els tubs (camp que falta al contracte).</div>';
+  return `<details><summary>Geometria · ${escD(gm.campanya)}, pas ${escD(gm.ordre)} <span class="hint">(visor de tubs de la campanya pas a pas)</span></summary>${psGeometria(gm.vista)}</details>`;
+}
+function pfCapcalera(det){
+  const opts = PF.llista.detectors.map(d => `<option value="${escD(d.nom)}" ${d.nom === det.nom ? 'selected' : ''}>${escD(d.nom)}</option>`).join('');
+  return `<div class="pf-barra"><button data-pf-obre="">← Galeria</button><label>Detector <select id="pf-sel">${opts}</select></label>` +
+    `<span><b>${escD(det.grup.motor)}</b> · ${det.canals} canals · ${(det.disposicio || []).reduce((a, x) => a + x.tubs, 0)} tubs</span>` +
+    '<span class="hint">només es compara dins del mateix grup</span></div>' + pfGeometria(det);
+}
+function pfBarraDetall(det){
+  const g = det.graella_N, pr = PF.pr[det.nom], pos = pr.talls_possibles;
+  let h = pfBarraGeneral() + '<div class="pf-barra"><span>Finestres W:</span>' +
+    [2, 3, 4].map(W => `<button data-pf-w="${W}" class="${W === PF.W ? 'on' : ''}">${W}${W === 4 ? ' (diagnòstic)' : ''}</button>`).join(' ');
+  if(PF.talls){
+    h += '<span class="hint">fronteres (només entre les posicions calculades; es poden bloquejar):</span>' +
+      PF.talls.map((t, j) => {
+        const i = pos.findIndex(x => Math.abs(x - t) < 1e-9), lo = j ? pos.findIndex(x => Math.abs(x - PF.talls[j - 1]) < 1e-9) : -1,
+          hi = j < PF.talls.length - 1 ? pos.findIndex(x => Math.abs(x - PF.talls[j + 1]) < 1e-9) : pos.length;
+        const b = PF.bloq[j];
+        return `<span class="pf-frontera">${j + 1}: <button data-pf-mou="${j}:-1" ${b || i - 1 <= lo ? 'disabled' : ''} aria-label="frontera ${j + 1} cap a l'esquerra">◀</button>` +
+          `<b>${pfF(t, 1)}</b> MeV<button data-pf-mou="${j}:1" ${b || i + 1 >= hi ? 'disabled' : ''} aria-label="frontera ${j + 1} cap a la dreta">▶</button>` +
+          `<label><input type="checkbox" data-pf-bloq="${j}" ${b ? 'checked' : ''}> bloquejada</label></span>`;
+      }).join('');
+  } else h += '<span class="hint">W = 4: neudet no publica cap partició vàlida (perfil <code>null</code>); només s\'ensenyen els estats.</span>';
+  h += '</div>';
+  h += `<div class="pf-barra"><label>N (neutrons emesos per la font) <input type="range" id="pf-in" min="0" max="${g.length - 1}" value="${PF.iN}"></label>` +
+    `<b id="pf-nlab">N = ${pfN(g[PF.iN])}</b><span id="pf-tlab">· a ${PF.taxa} n/s: ${escD(pfTemps(g[PF.iN], PF.taxa))}</span></div>`;
+  return h;
+}
+function pfViewEspectre(det){
+  const pr = PF.pr[det.nom];
+  if(!PF.talls) return pfSenseParticio(det);
+  const f = pfFinestres(det, PF.W, PF.talls, PF.iN, PF.delta);
+  return `<div class="pf-fig"><span class="pf-marca">${pfOri('prova')}</span>${pfEspectreSvg(pr.espectre, PF.talls)}<div class="pf-nota">${escD(pr.espectre.nom)}. ` +
+    'Les finestres són els trams entre fronteres; aquest espectre no és cap dels de neudet.</div></div>' +
+    `<div class="pf-fig"><span class="pf-marca">${pfOri('prova')}</span>${f ? pfFinestresSvg(f) : ''}</div>` +
+    (f ? pfFinestresTaula(f, PF.delta) : '<div class="panel warn">Cap valor per a aquesta partició.</div>');
+}
+function pfSenseParticio(det){
+  const t = pfTaula(det, PF.W, PF.delta);
+  return `<div class="panel warn"><b>W = ${PF.W}: cap partició vàlida.</b> ` + (t ? pfCasella(t.regla && t.regla.N_estrella, PF.taxa) : pfEstat({estat: 'pendent'})) +
+    ' neudet no publica cap partició de 4 finestres que compleixi; aquesta vista no n\'inventa cap.</div>';
+}
+// «Incertesa segons N»: dues vistes diferents (mai barrejades): la millor partició a cada N, i una partició fixa.
+function pfViewN(det){
+  const mode = PF.mode;
+  let h = '<div class="pf-barra"><span>Què es dibuixa:</span>' +
+    `<button data-pf-mode="millor" class="${mode === 'millor' ? 'on' : ''}">Millor partició a cada N</button>` +
+    `<button data-pf-mode="fixa" class="${mode === 'fixa' ? 'on' : ''}">Partició fixa</button>` +
+    '<span class="hint">són dues vistes diferents: en la primera les fronteres canvien amb N; en la segona no.</span></div>';
+  return h + (mode === 'millor' ? pfNMillor(det) : pfNFixa(det));
+}
+const pfXN = N => N >= 1e11 ? 1e9 : N;
+const pfOptsN = {tick_x: a => a >= 1e9 ? '∞' : psTick(a, true), marca_x: a => a >= 1e9 ? '∞' : pfN(a),
+  llegenda_punts: '(marques: valors publicats per neudet)', titol_punt: 'publicat per neudet'};
+function pfNMillor(det){
+  const g = det.graella_N, series = [], nuls = [];
+  for(const W of [2, 3, 4]){
+    const t = pfTaula(det, W, PF.delta);
+    if(!t) continue;
+    const xs = [], ys = [];
+    t.perfil.forEach((e, i) => { if(e && e.estat === 'valor'){ xs.push(pfXN(g[i])); ys.push(e.u); } else nuls.push([W, g[i], e]); });
+    if(xs.length) series.push({nom: `W = ${W}`, x: xs, y: ys, punts: xs.map((x, i) => [x, ys[i]])});
+  }
+  const sel = g[PF.iN], rx = [pfXN(sel)];
+  const v = {titol: 'Pitjor u segons N', x: {nom: 'N, neutrons emesos per la font', unitat: '', escala: 'log'}, y: {nom: 'u = σ / tolerància, pitjor finestra', unitat: '', escala: 'log'},
+    series, ratlles_x: rx, ratlles_y: [1]};
+  let h = `<div class="pf-fig"><span class="pf-marca">${pfOri('real')}</span>` +
+    (series.length ? psCorbes(v, Object.assign({marca_y: 'tolerància (u = 1)'}, pfOptsN)) : '<div class="panel warn">Cap N té partició vàlida per a aquest δ₀.</div>') +
+    `<div class="pf-nota">Línia discontínua vertical = N triat (${pfN(sel)}). L'últim punt (∞) és el N infinit del perfil, dibuixat a la dreta. ` +
+    'Corba = la partició que neudet tria a cada N; <b>u</b> és σ / tolerància (no és σ, ni el límit).</div></div>';
+  // N necessària per W i δ₀ i taula del W triat
+  h += '<div class="tblwrap"><table class="tbl"><thead><tr><th>W</th><th>N necessària (N*)</th><th>a N infinit</th><th>partició comuna</th></tr></thead><tbody>' +
+    [2, 3, 4].map(W => { const t = pfTaula(det, W, PF.delta), r = t && t.regla;
+      return `<tr><td>${W}</td><td>${pfCasella(r && r.N_estrella, PF.taxa)}</td><td>${pfCasella(r && r.infinit, PF.taxa)}</td><td>${pfCasella(r && r.comuna, PF.taxa)}</td></tr>`; }).join('') + '</tbody></table></div>' +
+    '<div class="pf-nota">Les tres columnes són alternatives no dominades que neudet guarda: no se\'n fa cap mitjana ni cap rànquing.</div>';
+  const t = pfTaula(det, PF.W, PF.delta);
+  h += `<h5 class="ps-h">Millor partició a cada N · W = ${PF.W} · δ₀ ${PF.delta}</h5><div class="tblwrap"><table class="tbl"><thead><tr><th>N</th><th>temps</th><th>talls</th><th>σ per finestra (punts)</th><th>pitjor u</th></tr></thead><tbody>` +
+    (t ? t.perfil : []).map((e, i) => `<tr ${i === PF.iN ? 'style="background:var(--panel);outline:1px solid var(--accent)"' : ''}><td>${pfN(g[i])}</td><td>${escD(pfTemps(g[i], PF.taxa))}</td>` +
+      (e && e.estat === 'valor' ? `<td>${escD(pfTallsTxt(e.talls))}</td><td>${e.punts.map(x => pfF(x)).join(' · ')}</td><td>${pfF(e.u, 3)}</td>`
+        : `<td colspan="3">${pfEstat(e, true)}</td>`) + '</tr>').join('') + '</tbody></table></div>';
+  return h;
+}
+function pfNFixa(det){
+  if(!PF.talls) return pfSenseParticio(det);
+  const pr = PF.pr[det.nom], p = pfProvaPart(det, PF.W, PF.talls), g = det.graella_N, d = String(PF.delta);
+  if(!p) return '<div class="panel warn">Aquesta combinació de fronteres no és a les dades de prova: neudet hauria de recalcular-la (la vista no interpola cap veredicte).</div>';
+  const series = [];
+  for(let k = 0; k < PF.W; k++)
+    series.push({nom: `finestra ${k + 1} (prova)`, x: g.map(pfXN), y: g.map((_, i) => p.sigma[i][k] / p.tol[d][k]), discontinua: true});
+  series.push({nom: 'pitjor finestra (prova)', x: g.map(pfXN), y: p.u[d], color: '#222'});
+  // marques reals: només on neudet publica la millor partició i coincideix amb la fixa triada
+  const t = pfTaula(det, PF.W, PF.delta), marques = [];
+  t.perfil.forEach((e, i) => { if(e && e.estat === 'valor' && pfIgual(e.talls, PF.talls)) marques.push([pfXN(g[i]), e.u]); });
+  if(marques.length) series.push({nom: 'pitjor u publicada per neudet', x: [], y: [], punts: marques, color: '#59a14f'});
+  const v = {titol: 'u segons N, partició fixa', x: {nom: 'N, neutrons emesos per la font', unitat: '', escala: 'log'}, y: {nom: 'u = σ / tolerància', unitat: '', escala: 'log'},
+    series, ratlles_x: [pfXN(g[PF.iN])], ratlles_y: [1]};
+  const nn = pfNNecessaria(det, p, PF.delta), r = t.regla && t.regla.N_estrella;
+  const real = r && r.estat === 'valor' && pfIgual(r.talls, PF.talls);
+  return `<div class="pf-fig"><span class="pf-marca">${pfOri('prova')}</span>${psCorbes(v, Object.assign({marca_y: 'tolerància (u = 1)'}, pfOptsN))}` +
+    `<div class="pf-nota">Partició fixa ${escD(pfTallsTxt(PF.talls))}. Línies = <b>dades de prova</b>; marques verdes = valors de neudet (només on la seva millor partició és aquesta).</div></div>` +
+    '<div class="panel">N necessària per a aquesta partició: ' +
+    (real ? `${pfOri('real')} <b>${pfN(r.N)}</b> · ${escD(pfTemps(r.N, PF.taxa))} (N* publicat per neudet)`
+      : (nn ? `${pfOri('prova')} <b>${pfN(nn)}</b> · ${escD(pfTemps(nn, PF.taxa))} (primer N de la graella amb u ≤ 1)` : `${pfEstat({estat: 'inassolible', motiu: 'cap N de la graella (fins al ∞) compleix u ≤ 1 amb aquestes fronteres, segons les dades de prova'}, true)}`)) + '</div>';
+}
+function pfCorrCela(r){
+  const a = Math.min(Math.abs(r), 1), c = r < 0 ? '78,121,167' : '225,87,89';
+  return `<td style="background:rgba(${c},${(a * 0.55).toFixed(2)})">${pfF(r, 2)}</td>`;
+}
+// «Correlacions i límits»: només per als jocs de talls comuns (neudet publica σ, correlacions i límits per a aquests).
+function pfViewCorr(det){
+  const comunes = det.comunes.filter(c => c.W === PF.W);
+  let h = '';
+  const c = PF.talls && pfComuna(det, PF.W, PF.talls);
+  if(!PF.talls) return pfSenseParticio(det);
+  if(!c){
+    h += `<div class="panel warn"><b>No calculat:</b> neudet només publica correlacions i límits per a quatre jocs de talls comuns; ${escD(pfTallsTxt(PF.talls))} no n'és cap. ` +
+      'La vista no els inventa; caldria demanar-ho a neudet (recalcular aquesta partició).</div>';
+    if(comunes.length) h += '<div class="pf-barra"><span>Jocs comuns amb W = ' + PF.W + ':</span>' +
+      comunes.map(x => `<button data-pf-talls="${escD(x.clau)}">${escD(pfTallsTxt(x.talls))}</button>`).join(' ') + '</div>';
+    return h;
+  }
+  const es = c.escenaris.find(e => e.nom === PF.esc) || c.escenaris[0];
+  h += '<div class="pf-barra"><label>Escenari <select id="pf-esc">' + c.escenaris.map(e => `<option ${e.nom === es.nom ? 'selected' : ''}>${escD(e.nom)}</option>`).join('') + '</select></label>' +
+    `<span class="hint">«${escD(es.nom)}»: ${es.infinit ? 'N infinit' : 'N = ' + pfN(es.N) + ' neutrons emesos per la font (' + escD(pfTemps(es.N, PF.taxa)) + ')'} · ` +
+    `${es.R_coneguda ? 'R coneguda' : 'R amb la seva incertesa'}</span></div>`;
+  h += `<h5 class="ps-h">σ (1σ, punts) ${pfOri('real')}</h5><div class="tblwrap"><table class="tbl"><thead><tr><th></th>` + es.sigma_pp.map((_, k) => `<th>finestra ${k + 1}</th>`).join('') + '</tr></thead><tbody>' +
+    `<tr><td>σ (punts)</td>${es.sigma_pp.map(x => `<td><b>${pfF(x)}</b></td>`).join('')}</tr></tbody></table></div>`;
+  h += `<h5 class="ps-h">Correlacions entre finestres ${pfOri('real')}</h5><div class="tblwrap"><table class="tbl pf-corr"><thead><tr><th></th>` + es.corr.map((_, k) => `<th>${k + 1}</th>`).join('') + '</tr></thead><tbody>' +
+    es.corr.map((f, i) => `<tr><th>${i + 1}</th>${f.map(pfCorrCela).join('')}</tr>`).join('') + '</tbody></table></div>' +
+    '<div class="pf-nota">Blau = correlació negativa, vermell = positiva. Dues finestres veïnes molt anticorrelacionades (≈ −0,9) tenen una suma molt millor coneguda que cada una per separat.</div>';
+  if(es.sigma_Q_N_pp) h += `<div class="pf-nota">σ(Q·N) publicada per neudet (${es.sigma_Q_N_pp.length} valors): ${es.sigma_Q_N_pp.map(x => pfF(x)).join(' · ')} punts. ` +
+    `${pfEstat({estat: 'pendent', motiu: 'el contracte no diu què és l\'últim element; es mostra tal com ve'})}</div>`;
+  // suma i diferència de veïnes + família limitant: de prova
+  const sd = ((PF.pr[det.nom].suma_diferencia || {})[c.clau] || {})[es.nom];
+  if(sd){
+    h += `<h5 class="ps-h">Suma i diferència de finestres veïnes ${pfOri('prova')}</h5><div class="tblwrap"><table class="tbl"><thead><tr><th>parella</th><th>σ de la suma (punts)</th><th>σ de la diferència (punts)</th></tr></thead><tbody>` +
+      sd.parelles.map(p => `<tr><td>${p.parella[0] + 1} + ${p.parella[1] + 1}</td><td>${pfF(p.sigma_suma)}</td><td>${pfF(p.sigma_diferencia)}</td></tr>`).join('') + '</tbody></table></div>' +
+      '<div class="pf-nota">Propagació lineal de la σ i de les correlacions reals: <b>aproximació de maqueta</b>, no el valor que publicarà neudet.</div>' +
+      `<h5 class="ps-h">Limitació dominant per finestra ${pfOri('prova')}</h5><div class="pf-nota">${sd.familia_limitant.map((x, k) => `finestra ${k + 1}: <b>${escD(x)}</b>`).join(' · ')}</div>`;
+  } else h += `<h5 class="ps-h">Suma i diferència · limitació dominant</h5><div>${pfEstat({estat: 'pendent'})}</div>`;
+  // límit: una altra quantitat, a part, mai a la mateixa taula que σ
+  h += `<h5 class="ps-h">Límit (semi-ample de l'interval d'ambigüitat del pitjor cas, punts) ${pfOri('real')}</h5>` +
+    '<div class="tblwrap"><table class="tbl pf-lim"><thead><tr><th>variant</th>' + es.sigma_pp.map((_, k) => `<th>finestra ${k + 1}</th>`).join('') + '</tr></thead><tbody>' +
+    Object.keys(c.limit || {}).map(nom => `<tr><td>${escD(nom)}</td>${c.limit[nom].map(x => `<td>${pfF(x)}</td>`).join('')}</tr>`).join('') + '</tbody></table></div>' +
+    '<div class="pf-nota"><b>El límit no és σ</b> (és la meitat de l\'interval del pitjor cas) i no depèn de N: no es dibuixa a la mateixa corba ni se suma a σ. ' +
+    'L\'interval conjunt del 95 % és ' + pfEstat({estat: 'no validat', motiu: 'neudet no el dona validat'}) + '</div>';
+  return h;
+}
+// «Comparador»: ≥ 2 detectors del mateix grup. Dues maneres: mateixes fronteres i N, o les millors fronteres de cadascun.
+function pfViewComp(det){
+  const g0 = PF.llista.grups.find(g => g.detectors.includes(det.nom));
+  const triats = PF.comp.length ? PF.comp : [det.nom];
+  const grup = g0 ? g0.detectors : [det.nom];
+  let h = '<div class="pf-barra"><span>Detectors (del mateix grup que ' + escD(det.nom) + '):</span>' +
+    grup.map(n => `<label><input type="checkbox" data-pf-comp="${escD(n)}" ${triats.includes(n) ? 'checked' : ''}> ${escD(n)}</label>`).join('') +
+    `<span class="hint">no es poden triar detectors de «${escD(((PF.llista.grups.find(g => !g.detectors.includes(det.nom))) || {}).motor || 'l\'altre grup')}»</span></div>`;
+  if(triats.length < 2) return h + '<div class="panel warn">Tria almenys dos detectors del grup per comparar-los.</div>';
+  const dets = triats.map(n => PF.dd[n]);
+  if(dets.some(d => !d)) return h + '<div class="panel warn">Carregant el detall dels detectors triats…</div>';
+  h += '<div class="pf-barra"><span>Comparar:</span>' +
+    `<button data-pf-cmode="mateix" class="${PF.cmode === 'mateix' ? 'on' : ''}">Mateixes fronteres i N</button>` +
+    `<button data-pf-cmode="millor" class="${PF.cmode === 'millor' ? 'on' : ''}">Les millors fronteres de cadascun</button></div>`;
+  if(PF.cmode === 'mateix'){
+    const claus = dets[0].comunes.filter(c => dets.every(d => d.comunes.some(x => x.clau === c.clau)));
+    const clau = (claus.find(c => c.clau === PF.clauComp) || claus.find(c => c.W === 3) || claus[0]);
+    if(!clau) return h + '<div class="panel warn">Els detectors triats no tenen cap joc de talls comú en comú.</div>';
+    const noms = clau.escenaris.map(e => e.nom);
+    const esc = noms.includes(PF.esc) ? PF.esc : noms[0];
+    h += '<div class="pf-barra"><label>Fronteres <select id="pf-ccl">' + claus.map(c => `<option value="${escD(c.clau)}" ${c.clau === clau.clau ? 'selected' : ''}>${escD(pfTallsTxt(c.talls))} · W = ${c.W}</option>`).join('') + '</select></label>' +
+      '<label>Escenari <select id="pf-esc">' + noms.map(n => `<option ${n === esc ? 'selected' : ''}>${escD(n)}</option>`).join('') + '</select></label></div>';
+    h += '<div class="tblwrap"><table class="tbl"><thead><tr><th>detector</th>' + clau.talls.concat([0]).map((_, k) => `<th>σ finestra ${k + 1} (punts)</th>`).join('') + '<th>límit «mescles» (punts)</th></tr></thead><tbody>' +
+      dets.map(d => { const c = d.comunes.find(x => x.clau === clau.clau), e = c.escenaris.find(x => x.nom === esc);
+        return `<tr><td>${escD(d.nom)}</td>${e.sigma_pp.map(x => `<td><b>${pfF(x)}</b></td>`).join('')}<td class="pf-lim">${(c.limit.mescles || []).map(x => pfF(x)).join(' · ')}</td></tr>`; }).join('') +
+      '</tbody></table></div><div class="pf-nota">Mateixes fronteres i mateix N per a tots: σ (1σ) i límit són columnes separades; no es resumeixen en una nota.</div>';
+  } else {
+    h += `<div class="tblwrap"><table class="tbl"><thead><tr><th>detector</th><th>W</th><th>alternativa</th><th>N</th><th>talls</th><th>σ (punts)</th><th>u</th></tr></thead><tbody>`;
+    for(const d of dets) for(const W of [2, 3]){
+      const t = pfTaula(d, W, PF.delta), r = t && t.regla;
+      for(const [k, nom] of [['N_estrella', 'N* (la menor N)'], ['infinit', 'a N infinit'], ['comuna', 'partició comuna']]){
+        const x = r && r[k];
+        h += `<tr><td>${escD(d.nom)}</td><td>${W}</td><td>${nom}</td>` + (x && x.estat === 'valor'
+          ? `<td>${pfN(x.N)} · ${escD(pfTemps(x.N, PF.taxa))}</td><td>${escD(pfTallsTxt(x.talls))}</td><td>${x.punts.map(y => pfF(y)).join(' · ')}</td><td>${pfF(x.u, 3)}</td>`
+          : `<td colspan="4">${pfEstat(x, true)}</td>`) + '</tr>';
+      }
+    }
+    h += `</tbody></table></div><div class="pf-nota">δ₀ ${PF.delta}. Cada detector conserva les alternatives que neudet guarda (no dominades): ` +
+      `${pfEstat({estat: 'pendent', motiu: 'el Pareto complet (totes les particions no dominades) no és al fitxer'})}</div>`;
+  }
+  return h;
+}
+function pfViewCamp(){
+  return '<div class="panel"><b>Cap a campanya</b> · reservat. ' + pfEstat({estat: 'pendent'}) +
+    ' Aquí hi anirà el que passa d\'aquest perfil a la campanya (quin detector, quines fronteres i quina N s\'hi porten); ' +
+    'encara no hi ha cap acció ni cap càlcul: cal el contracte de neudet.</div>';
+}
+function pfDetall(det){
+  if(!PF.pr[det.nom]) return '<div class="panel warn">Falten les dades de prova d\'aquest detector.</div>';
+  return pfCapcalera(det) + '<div class="pf-vistes" role="tablist">' + PF_VISTES.map(v => `<button data-pf-vista="${v[0]}" class="${PF.vista === v[0] ? 'on' : ''}">${v[1]}</button>`).join('') + '</div>' +
+    (PF.vista === 'camp' ? '' : pfBarraDetall(det)) +
+    (PF.vista === 'espectre' ? pfViewEspectre(det) : PF.vista === 'n' ? pfViewN(det) : PF.vista === 'corr' ? pfViewCorr(det) :
+      PF.vista === 'comp' ? pfViewComp(det) : pfViewCamp()) +
+    pfDades();
+}
+// PERFIL-UI-END
+// ── càrrega i cablejat (fora del tros pur) ───────────────────────────────────────────────────────────
+function pfIniDet(nom){
+  const det = PF.dd[nom];
+  PF.W = 3; PF.talls = pfTallsDefecte(det, 3, PF.delta); PF.bloq = []; PF.iN = pfIndexN(det, 1e6); PF.comp = [nom]; PF.ini = nom;
+}
+function pfCarrega(){
+  PF.err = null;
+  const pas1 = PF.llista ? Promise.resolve() : api('/api/perfil/llista').then(l => { PF.llista = l; });
+  const pas2 = () => {
+    const nom = PF.det;
+    if(!nom || PF.dd[nom]) return null;
+    const enc = encodeURIComponent(nom);
+    return Promise.all([api('/api/perfil?detector=' + enc), api('/api/perfil/prova?detector=' + enc)])
+      .then(([d, p]) => { PF.dd[nom] = d; PF.pr[nom] = p; });
+  };
+  return pas1.then(pas2).then(() => { if(PF.det && PF.ini !== PF.det) pfIniDet(PF.det); })
+    .catch(e => { PF.err = String(e && e.message || e); PF.det = null; })
+    .then(() => { const c = Q('#e-pf-comte'); if(c && PF.llista) c.textContent = PF.llista.detectors.length + ' detectors · ' + PF.llista.grups.length + ' grups · maqueta'; pfPinta(); });
+}
+function pfObre(nom){
+  PF.det = nom || null;
+  const b = Q('#e-sub-perfil'); if(b) b.hidden = false;
+  e3SubObre('perfil');
+}
+function pfBoto(){
+  api('/api/perfil/llista').then(l => { PF.llista = l; const b = Q('#e-sub-perfil'); if(b) b.hidden = false; }).catch(() => {});
+}
+// Qualsevol canvi de control torna a pintar; el lliscador només actualitza les etiquetes mentre s'arrossega.
+function pfMouFrontera(det, j, dir){
+  const pos = PF.pr[det.nom].talls_possibles, i = pos.findIndex(x => Math.abs(x - PF.talls[j]) < 1e-9), n = i + dir;
+  if(PF.bloq[j] || i < 0 || n < 0 || n >= pos.length) return;
+  const veI = j ? pos[n] <= PF.talls[j - 1] + 1e-9 : false, veD = j < PF.talls.length - 1 ? pos[n] >= PF.talls[j + 1] - 1e-9 : false;
+  if(veI || veD) return;
+  PF.talls = PF.talls.slice(); PF.talls[j] = pos[n];
+}
+function pfCabla(el){
+  const det = PF.det && PF.dd[PF.det];
+  el.querySelectorAll('[data-pf-obre]').forEach(b => b.onclick = () => { PF.det = b.dataset.pfObre || null; PF.mode = PF.mode || 'millor'; pfCarrega(); });
+  const sel = Q('#pf-sel'); if(sel) sel.onchange = () => { PF.det = sel.value; pfCarrega(); };
+  const dl = Q('#pf-delta'); if(dl) dl.onchange = () => { PF.delta = parseFloat(dl.value); pfPinta(); };
+  const tx = Q('#pf-taxa'); if(tx) tx.onchange = () => { PF.taxa = parseFloat(tx.value); pfPinta(); };
+  if(!det) return;
+  el.querySelectorAll('[data-pf-vista]').forEach(b => b.onclick = () => { PF.vista = b.dataset.pfVista; pfPinta(); });
+  el.querySelectorAll('[data-pf-mode]').forEach(b => b.onclick = () => { PF.mode = b.dataset.pfMode; pfPinta(); });
+  el.querySelectorAll('[data-pf-w]').forEach(b => b.onclick = () => { PF.W = parseInt(b.dataset.pfW, 10); PF.talls = pfTallsDefecte(det, PF.W, PF.delta); PF.bloq = []; pfPinta(); });
+  el.querySelectorAll('[data-pf-mou]').forEach(b => b.onclick = () => { const [j, d] = b.dataset.pfMou.split(':').map(Number); pfMouFrontera(det, j, d); pfPinta(); });
+  el.querySelectorAll('[data-pf-bloq]').forEach(c => c.onchange = () => { PF.bloq = PF.bloq.slice(); PF.bloq[parseInt(c.dataset.pfBloq, 10)] = c.checked; pfPinta(); });
+  el.querySelectorAll('[data-pf-talls]').forEach(b => b.onclick = () => { const c = det.comunes.find(x => x.clau === b.dataset.pfTalls); if(c){ PF.talls = c.talls.slice(); PF.bloq = []; pfPinta(); } });
+  el.querySelectorAll('[data-pf-cmode]').forEach(b => b.onclick = () => { PF.cmode = b.dataset.pfCmode; pfPinta(); });
+  const esc = Q('#pf-esc'); if(esc) esc.onchange = () => { PF.esc = esc.value; pfPinta(); };
+  const ccl = Q('#pf-ccl'); if(ccl) ccl.onchange = () => { PF.clauComp = ccl.value; pfPinta(); };
+  el.querySelectorAll('[data-pf-comp]').forEach(c => c.onchange = () => {
+    const nom = c.dataset.pfComp, s = new Set(PF.comp.length ? PF.comp : [det.nom]);
+    if(c.checked) s.add(nom); else s.delete(nom);
+    PF.comp = [...s];
+    Promise.all(PF.comp.filter(n => !PF.dd[n]).map(n => { const enc = encodeURIComponent(n);
+      return Promise.all([api('/api/perfil?detector=' + enc), api('/api/perfil/prova?detector=' + enc)]).then(([d, p]) => { PF.dd[n] = d; PF.pr[n] = p; }); }))
+      .catch(e => { PF.err = String(e && e.message || e); }).then(pfPinta);
+  });
+  const sl = Q('#pf-in');
+  if(sl){
+    sl.oninput = () => { const N = det.graella_N[parseInt(sl.value, 10)], a = Q('#pf-nlab'), t = Q('#pf-tlab');
+      if(a) a.textContent = 'N = ' + pfN(N); if(t) t.textContent = '· a ' + PF.taxa + ' n/s: ' + pfTemps(N, PF.taxa); };
+    sl.onchange = () => { PF.iN = parseInt(sl.value, 10); pfPinta(); };
+  }
+}
+function pfPinta(){
+  const el = Q('#e-perfil'); if(!el) return;
+  if(PF.err){ el.innerHTML = `<div class="panel bad pre">${escD(PF.err)}</div>`; return; }
+  if(!PF.llista){ el.innerHTML = '<div class="hint">Carregant…</div>'; return; }
+  const det = PF.det && PF.dd[PF.det];
+  el.innerHTML = det ? pfDetall(det) : pfGaleria();
+  pfCabla(el);
+}
 </script>
 <script>
 // ── Inventari de tubs (INVENTARI-UI, encàrrec del coordinador 2026-11-25) · NOMÉS LECTURA ──────

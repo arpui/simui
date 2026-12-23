@@ -618,6 +618,41 @@ def esp3_campanyes() -> Dict[str, Any]:
     return EC.campanyes()
 
 
+def passos_llista() -> Dict[str, Any]:
+    """Laboratori · campanya pas a pas: les campanyes de neudet amb `passos/index.json` (contracte
+    `neudet_passos_v1`). Només lectura; les altres campanyes no hi surten i no canvien. Vegeu `passos_campanya.py`."""
+    from . import passos_campanya as PC
+    return PC.llista()
+
+
+def passos(id_: str) -> Dict[str, Any]:
+    """Laboratori · campanya pas a pas: l'índex i les fitxes d'una campanya, amb la procedència i els avisos.
+    Només lectura; la UI no calcula res. Vegeu `passos_campanya.passos`."""
+    from . import passos_campanya as PC
+    return PC.passos(id_)
+
+
+def perfil_llista() -> Dict[str, Any]:
+    """Laboratori · perfil de capacitat: els sis detectors representatius en els seus grups (un per `motor`, sense
+    rànquing), amb la regla de cada W. Només lectura de `disseny/finestres/representatius/`; vegeu `perfil_capacitat.py`."""
+    from . import perfil_capacitat as PF
+    return PF.llista()
+
+
+def perfil(detector: str) -> Dict[str, Any]:
+    """Laboratori · perfil de capacitat d'un detector: taules, jocs de talls comuns i tubs (si una campanya els porta).
+    Només lectura; la UI no calcula res."""
+    from . import perfil_capacitat as PF
+    return PF.detector(detector)
+
+
+def perfil_prova(detector: str) -> Dict[str, Any]:
+    """Laboratori · perfil de capacitat: les **dades de prova** de la maqueta (el que neudet encara no publica).
+    Tot porta `prova: true`; vegeu `perfil_prova.py`."""
+    from . import perfil_capacitat as PF
+    return PF.prova(detector)
+
+
 def esp3_galeria(id_: str) -> Dict[str, Any]:
     """LAB-D3C: el banc de geometries d'una campanya d'ESP-3 que llista geometries (`geometries.json`),
     l'inventari de les seves exportacions `R_*` i els artefactes agregats de `resultats/`. Només lectura:

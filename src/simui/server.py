@@ -138,6 +138,19 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/esp3/campanya":                     # només lectura (GET): LAB-CREF, una campanya
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             self._tracta(api.esp3_campanya, q.get("id", ""))
+        elif path == "/api/perfil/llista":                     # només lectura (GET): perfil de capacitat, la galeria
+            self._tracta(api.perfil_llista)
+        elif path == "/api/perfil/prova":                      # només lectura (GET): «dades de prova» de la maqueta
+            q = {k: v[0] for k, v in parse_qs(url.query).items()}
+            self._tracta(api.perfil_prova, q.get("detector", ""))
+        elif path == "/api/perfil":                            # només lectura (GET): perfil d'un detector
+            q = {k: v[0] for k, v in parse_qs(url.query).items()}
+            self._tracta(api.perfil, q.get("detector", ""))
+        elif path == "/api/passos/llista":                     # només lectura (GET): campanya pas a pas, quines en tenen
+            self._tracta(api.passos_llista)
+        elif path == "/api/passos":                            # només lectura (GET): campanya pas a pas, `neudet_passos_v1`
+            q = {k: v[0] for k, v in parse_qs(url.query).items()}
+            self._tracta(api.passos, q.get("id", ""))
         elif path == "/api/esp3/galeria":                      # només lectura (GET): LAB-D3C, banc de geometries
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             self._tracta(api.esp3_galeria, q.get("id", ""))
