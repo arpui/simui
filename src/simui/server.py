@@ -140,9 +140,13 @@ class Handler(BaseHTTPRequestHandler):
             self._tracta(api.esp3_campanya, q.get("id", ""))
         elif path == "/api/perfil/llista":                     # només lectura (GET): perfil de capacitat, la galeria
             self._tracta(api.perfil_llista)
-        elif path == "/api/perfil/prova":                      # només lectura (GET): «dades de prova» de la maqueta
+        elif path == "/api/perfil/finestres/llista":           # només lectura (GET): perfils reals + previsió d'A i I
+            self._tracta(api.perfil_finestres_llista)
+        elif path == "/api/perfil/finestres":                  # només lectura (GET): un `neudet_perfil_finestres_v1`
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
-            self._tracta(api.perfil_prova, q.get("detector", ""))
+            self._tracta(api.perfil_finestres, q.get("detector", ""))
+        elif path == "/api/perfil/comparador":                 # només lectura (GET): comparador C1 · A · I
+            self._tracta(api.perfil_comparador)
         elif path == "/api/perfil":                            # només lectura (GET): perfil d'un detector
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             self._tracta(api.perfil, q.get("detector", ""))

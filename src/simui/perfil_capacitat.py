@@ -6,8 +6,7 @@ procedència a `meta.json` de la mateixa carpeta). Encàrrec i estat de cada dad
 
 **Aquí no es calcula res.** Es llegeix i es ordena: els grups són els valors de `motor` (cap rànquing entre grups),
 els `null` es converteixen en un *estat* amb el seu motiu (mai una casella buida) i les claus de `comunes`
-(`"3|1·3,5"`) es desglossen en W i talls. El que neudet encara no publica no hi és: ho completa `perfil_prova`,
-sempre marcat «dades de prova». La conversió N → temps (N / taxa) es fa al front i és l'únic càlcul de SimUI.
+(`"3|1·3,5"`) es desglossen en W i talls. Els perfils reals de finestres, la previsió d'A i I i el comparador són a `perfil_finestres`. La conversió N → temps (N / taxa) es fa al front i és l'únic càlcul de SimUI.
 
 σ (`sigma_pp`, `punts`), límit (`limit`, `limit_R`) i u (σ / tolerància) són magnituds diferents i es porten amb el
 seu nom; aquest mòdul no en suma ni en barreja cap.
@@ -31,22 +30,8 @@ CONTRACTE = "docs/site/handoff/2026-12-23_simui_perfil_capacitat.md"
 #: els estats que una dada pot tenir i que es veuen diferents (contracte §4, «Estats»).
 ESTATS = ("valor", "pendent", "no aplicable", "inassolible", "no validat")
 #: «Quines dades hi ha» (contracte §3) tal com s'ensenyen al panell d'estat de les dades. `estat` és el del contracte.
-DADES = (
-    ("Motor i condicions de font", "publicat", "motor"),
-    ("Millor partició a cada N (talls, punts, u)", "publicat", "taula[…].perfil[]"),
-    ("N necessària", "publicat", "taula[…].regla.N_estrella"),
-    ("Partició fixa, quatre jocs de talls comuns (només tres N)", "publicat", "comunes[…].escenaris"),
-    ("Correlacions de p i covariància de Q i N", "publicat", "comunes[…].escenaris[…].corr, cov_Q_N"),
-    ("Límit de la geometria (R perfecta i incerta)", "publicat", "comunes[…].limit"),
-    ("Tubs dels detectors", "publicat només si una campanya amb passos els porta", "lector de campanya"),
-    ("Totes les particions a cada N (moure fronteres)", "pendent de neudet", "neudet_perfil_finestres_v1"),
-    ("Corba contínua en N d'una partició fixa", "pendent de neudet", "neudet_perfil_finestres_v1"),
-    ("Suma i diferència de finestres veïnes", "pendent de neudet", "neudet_perfil_finestres_v1"),
-    ("Família i espectre limitants", "pendent de neudet", "neudet_perfil_finestres_v1"),
-    ("Valor recuperat i de referència per espectre", "pendent de neudet", "neudet_perfil_finestres_v1"),
-    ("Error d'interpolació de R", "no calculat", "—"),
-    ("Interval conjunt del 95 %", "no validat (arriba amb la validació)", "—"),
-)
+#: una sola taula «Quines dades hi ha», la de `perfil_finestres` (la que descriu els perfils reals).
+from .perfil_finestres import DADES  # noqa: E402
 
 
 def _on_buscar() -> str:
@@ -319,10 +304,3 @@ def detector(nom: str) -> Dict[str, Any]:
     out["dades"] = [list(x) for x in DADES]
     out.update(_meta())
     return out
-
-
-def prova(nom: str) -> Dict[str, Any]:
-    """Les dades de prova d'un detector (vegeu `perfil_prova`): tot marcat `prova: true`."""
-    from . import perfil_prova as PP
-    det = detector(nom)
-    return PP.prova(det)

@@ -3,7 +3,7 @@
 Què es fixa
 -----------
 - **Test bessó:** es llegeixen els fitxers reals de `fin_caixa_01` (`NEUDET_ROOT/disseny/campanyes/fin_caixa_01/passos/`):
-  set passos, estats `fet, fet, fet, en_curs, pendent×3`, s'obre el darrer que no és pendent (el 4t), procedència neta.
+  set passos, estats `fet×4, pendent×3` (neudet 70e3ebd9: la cerca ja és feta), s'obre el darrer que no és pendent (el 4t), procedència neta.
 - **La UI no calcula res:** el lector només passa el que hi ha a les fitxes. La mida del tub surt del catàleg de neudet
   (`Rcan`), i el `radi` de la geometria és el de la **corona** (distància a la font), no el del tub: divergència fixada.
 - **Les altres campanyes no canvien:** només surten les que tenen `passos/index.json`.
@@ -68,15 +68,15 @@ def tot():
 def test_fin_caixa_01_set_passos_amb_els_estats_reals(tot):
     idx = json.loads((_NEU / PC.CAMP_REL / "fin_caixa_01" / PC.PASSOS_DIR / PC.INDEX_FITXER).read_text(encoding="utf-8"))
     assert [p["id"] for p in tot["passos"]] == [e["id"] for e in sorted(idx["passos"], key=lambda e: e["ordre"])]
-    assert [p["estat"] for p in tot["passos"]] == ["fet", "fet", "fet", "en_curs", "pendent", "pendent", "pendent"]
-    assert [p["estat_text"] for p in tot["passos"]][3] == "en curs"   # l'estat va amb text, no només color
+    assert [p["estat"] for p in tot["passos"]] == ["fet", "fet", "fet", "fet", "pendent", "pendent", "pendent"]
+    assert [p["estat_text"] for p in tot["passos"]][3] == "fet" and [p["estat_text"] for p in tot["passos"]][4] == "pendent"   # l'estat va amb text, no només color
     assert tot["regla"] == idx["regla"] and tot["titol"] == idx["titol"]
     assert not tot["avisos"] and all(not p["avisos"] for p in tot["passos"])
 
 
 @real
 def test_obre_el_darrer_pas_que_no_es_pendent(tot):
-    assert tot["obre"] == 3 and tot["passos"][tot["obre"]]["estat"] == "en_curs"
+    assert tot["obre"] == 3 and tot["passos"][tot["obre"]]["estat"] == "fet" and tot["passos"][tot["obre"] + 1]["estat"] == "pendent"
 
 
 @real
@@ -145,7 +145,7 @@ def test_pagina_els_set_passos_en_linia_amb_estat_en_text(tot, tmp_path):
     h = _js("psLinia(R, R.obre)", tot, tmp_path)
     assert h.count('data-pas="') == 7 and h.count('aria-current="step"') == 1
     assert 'data-pas="3"' in h.split('aria-current="step"')[0].rsplit("<li>", 1)[1]
-    assert h.count(">fet<") == 3 and h.count(">en curs<") == 1 and h.count(">pendent<") == 3
+    assert h.count(">fet<") == 4 and h.count(">en curs<") == 0 and h.count(">pendent<") == 3
 
 
 @real
@@ -164,11 +164,13 @@ def test_pagina_pas_2_geometria_amb_corones_i_corbes_de_la_fitxa(tot, tmp_path):
 
 @real
 @node
-def test_pagina_pas_4_candidat_a_amb_quatre_corones(tot, tmp_path):
+def test_pagina_pas_4_els_dos_finalistes_i_amb_les_seves_corones(tot, tmp_path):
     h = _js("psPas(R, 3)", tot, tmp_path)
-    assert h.count("<circle") == 18 and "en curs" in h
-    for c in (9, 15, 18, 30):
+    assert h.count("<circle") == 36 and "Candidat I" in h and "Candidat A" in h   # 18 tubs per finalista
+    for c in (9, 15, 18, 30):   # A
         assert f"corona a {c} cm de la font" in h
+    for c in ("14,5", "17,5", "28", "31"):   # I: la fitxa les porta amb decimals
+        assert f"corona a {c} cm de la font" in h or f"corona a {c.replace(',', '.')} cm de la font" in h
     assert "<table" in h
 
 
@@ -204,6 +206,20 @@ def test_pagina_avisos_de_procedencia_no_neta(tmp_path):
                                    "avisos": [], "fitxa": None}]}
     h = _js("psTot(R, 0)", d, tmp_path)
     assert "la procedència és bruta" in h
+
+
+@real
+@node
+def test_pagina_capcalera_mostra_regla_text_i_no_objectes(tmp_path, tot):
+    """L'objectiu que s'ensenya és `regla.text` (mai l'eficiència mitjana); la tolerància i N_comuna es llegeixen bé."""
+    r = tot["regla"]
+    h = _js("psTot(R, 0)", tot, tmp_path)
+    assert r["text"] in h.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"')
+    for malament in ("[object Object]", "undefined", "NaN"):
+        assert malament not in h
+    assert f"tolerància relativa {r['tolerancia']['relativa']}" in h and f"mínima {r['tolerancia']['minima']}" in h
+    assert "neutrons emesos" in h
+    assert "Objectiu:" in h   # l'eficiència mitjana només hi surt dins del text de la regla («no és cap objectiu»)
 
 
 # ── avisos i errors del lector (amb un neudet de mentida) ────────────────────────────────────────────

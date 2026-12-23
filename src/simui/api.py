@@ -646,11 +646,25 @@ def perfil(detector: str) -> Dict[str, Any]:
     return PF.detector(detector)
 
 
-def perfil_prova(detector: str) -> Dict[str, Any]:
-    """Laboratori · perfil de capacitat: les **dades de prova** de la maqueta (el que neudet encara no publica).
-    Tot porta `prova: true`; vegeu `perfil_prova.py`."""
-    from . import perfil_capacitat as PF
-    return PF.prova(detector)
+def perfil_finestres_llista() -> Dict[str, Any]:
+    """Laboratori · perfil de capacitat: els detectors dels perfils reals de neudet (`perfils/`) i la previsió d'A i I, en
+    tres grups (Geant4, xarxa, previsió del mapa) sense rànquing. Només lectura; vegeu `perfil_finestres.py`."""
+    from . import perfil_finestres as PFN
+    return PFN.llista()
+
+
+def perfil_finestres(detector: str) -> Dict[str, Any]:
+    """Laboratori · perfil de capacitat: un fitxer `neudet_perfil_finestres_v1` sencer, validat, amb l'origen
+    (`geant4`, `xarxa` o `previsio`). Només lectura; la UI no calcula res."""
+    from . import perfil_finestres as PFN
+    return PFN.detector(detector)
+
+
+def perfil_comparador() -> Dict[str, Any]:
+    """Laboratori · comparador C1 · A · I: geometria, lectures K3/K4/K5/K18, R a l'1, 2 i 3 %, models de correlació,
+    dimensionament i judici, cada xifra amb el seu origen; el pendent de Geant4 surt com a pendent."""
+    from . import perfil_finestres as PFN
+    return PFN.comparador()
 
 
 def esp3_galeria(id_: str) -> Dict[str, Any]:
