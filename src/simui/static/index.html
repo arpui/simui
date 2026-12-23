@@ -667,6 +667,7 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
     <button data-sub="cfast" id="e-sub-cfast" hidden>C-FAST</button>
     <button data-sub="passos" id="e-sub-passos" hidden>Campanya pas a pas</button>
     <button data-sub="perfil" id="e-sub-perfil" hidden>Perfil de capacitat</button>
+    <button data-sub="atles" aria-controls="e-atles">Atles de tubs</button>
     <button data-sub="funcionals" aria-controls="e-funcionals">Funcionals</button>
   </div>
   <div class="panel" id="e-selbar" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:10px 0">
@@ -709,6 +710,19 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
   <article class="card" data-e-sub="perfil" hidden>
     <header><h3>Perfil de capacitat espectromètrica</h3><span class="hint" id="e-pf-comte"></span></header>
     <div id="e-perfil" style="padding:4px 14px 14px"></div>
+  </article>
+  <article class="card" data-e-sub="atles" hidden>
+    <header><h3>Camp de resposta · CP.0–1</h3>
+      <label>Veure <select id="e-atles-page">
+        <option value="atles">Atles i generadors</option><option value="gradient">Gradient i moviment</option>
+        <option value="ombra">Ombra i finestres · CP.1</option><option value="protocol-ombra">Protocol d’ombra</option>
+        <option value="forma">Forma i selecció · CP.1b–d</option><option value="informe-forma">Informe de forma</option>
+        <option value="protocol-forma">Protocol de forma</option><option value="protocol-cp0">Protocol inicial</option>
+        <option value="informe">Decisions i límits</option><option value="protocol">Protocol de l’atles</option>
+        <option value="origen">Antecedent CP.0</option><option value="prediccions">Prediccions congelades</option>
+      </select></label>
+    </header>
+    <iframe id="e-atles" title="Atles de tubs i documentació" sandbox="allow-scripts" style="border:0;width:100%;height:78vh"></iframe>
   </article>
   <article class="card" data-e-sub="funcionals" hidden>
     <header><h3>Funcionals · ESP-3F</h3><span class="hint">Només lectura · esquema provisional i exploratori</span></header>
@@ -899,7 +913,7 @@ function e3SubActiva(name){
   E3_SUB = name;
   Q('#e-fun-info').hidden = name !== 'funcionals';
   // les vistes pròpies (funcionals, campanya pas a pas) no depenen de la demanda/finestra triades a dalt
-  for(const id of ['#e-esp3-info','#e-avis','#e-selbar']) Q(id).hidden = name === 'funcionals' || name === 'passos' || name === 'perfil';
+  for(const id of ['#e-esp3-info','#e-avis','#e-selbar']) Q(id).hidden = name === 'funcionals' || name === 'passos' || name === 'perfil' || name === 'atles';
   QA('#e-sub button').forEach(b => b.classList.toggle('on', b.dataset.sub === name));
   QA('#pg-esp3 .card[data-e-sub]').forEach(c => { c.hidden = c.dataset.eSub !== name; });
 }
@@ -1062,6 +1076,12 @@ async function e3Inicia(){
 // la resta canvia de contingut si hi ha una campanya triada.
 function e3SubObre(s){
   e3SubActiva(s);
+  if(s === 'atles'){
+    const page = Q('#e-atles-page'), frame = Q('#e-atles');
+    page.onchange = () => { frame.src = '/lab/cp0/' + page.value; };
+    if(!frame.hasAttribute('src')) page.onchange();
+    return;
+  }
   if(s === 'funcionals') return e3FunCarrega();
   // La galeria és una vista pròpia del banc de geometries: no passa per la campanya seleccionada.
   if(s === 'galeria') return E3_GAL || E3_GAL_ERR ? e3GaleriaPinta() : e3GalCarrega();

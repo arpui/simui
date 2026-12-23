@@ -1,0 +1,34 @@
+"""Laboratori CP.0. Documents estàtics de neudet, sense accés a les campanyes."""
+from pathlib import Path
+from simphy.mcgen import design
+
+PAGES = {
+    "atles": "atles.html",
+    "forma": "forma.html",
+    "informe-forma": "FORMA.md",
+    "protocol-forma": "PROTOCOL_FORMA.md",
+    "protocol-cp0": "PROTOCOL.md",
+    "ombra": "ombra.html",
+    "protocol-ombra": "PROTOCOL_OMBRA.md",
+    "gradient": "visor.html",
+    "informe": "ATLES.md",
+    "origen": "README.md",
+    "protocol": "PROTOCOL_ATLES.md",
+    "prediccions": "PREDICCIONS.md",
+}
+POLICY = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'"
+
+
+def pagina(key: str):
+    headers = {"Content-Security-Policy": POLICY, "X-Content-Type-Options": "nosniff"}
+    plain = "text/plain; charset=utf-8"
+    if key in PAGES:
+        try:
+            root = Path(design.neudet_root()).resolve(strict=True)
+            file = root / "disseny/experiments/esp3f/cp0" / PAGES[key]
+            if file.resolve(strict=True) == file and file.is_file():
+                mime = "text/html; charset=utf-8" if file.suffix == ".html" else plain
+                return 200, file.read_bytes(), mime, headers
+        except (OSError, RuntimeError, ValueError):
+            pass
+    return 404, "Falta el document de CP.0. Comprova la versió de neudet a NEUDET_ROOT.".encode(), plain, headers
