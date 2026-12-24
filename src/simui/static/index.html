@@ -117,7 +117,7 @@ border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:12.5px;
 .pf-c-previsio{background:#fbeccb;color:#7a5200;border:1px solid #d9a93b}.pf-c-transferencia{background:#dde9f7;color:#1f4f8a;border:1px solid #6d9bd3}
 .pf-c-recalibratge{background:#dcf0df;color:#1d6a30;border:1px solid #6dbb7e}.pf-c-reoptimitzada{background:#eadcf5;color:#56278a;border:1px solid #a47fd1}
 .pf-c-previsio,.pf-c-transferencia,.pf-c-recalibratge,.pf-c-reoptimitzada{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11.5px;white-space:nowrap}
-.pf-ok{color:#1d6a30}.pf-no{color:#a3281f}.pf-g-si{background:#dcf0df}.pf-g-no{background:#ececec;color:#555}.pf-sel-fila{outline:2px solid var(--accent)}
+.pf-ok{color:#1d6a30}.pf-no{color:#a3281f}.pf-g-si{background:#dcf0df}.pf-g-no{background:#ececec;color:#555}.pf-reg{background:#f3f0e6;color:#6b6350;font-style:italic}.pf-reg-av{border:1px solid #c9b77a;background:#fbf6e2;padding:6px 10px;margin:6px 0}.pf-sel-fila{outline:2px solid var(--accent)}
 .pf-capcalera{margin:4px 0 8px}.pf-dades{margin-top:12px;font-size:12px;color:var(--muted)}.pf-niv td,.pf-niv th{text-align:center}
 .pf-fig{position:relative;margin:8px 0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;overflow-x:auto}
 .pf-marca{position:absolute;right:10px;top:6px;font-size:11px}
@@ -3699,6 +3699,15 @@ function pfCompNivells(){
   const dC = PF.fd['C1 caixa'], W = PF.W, iN = PF.iN;
   const P = dC && pfPartW(dC, W);
   if(!P || !P.talls.length) return pfSenseParticio(dC || {}, W);
+// La porta (quocient ≤ llindar) la pot invalidar neudet al pas 05_geant4 (`cmp.porta`): llavors cap quocient no passa de registre.
+function pfInv(){ return !!(PF.cmp && PF.cmp.porta && PF.cmp.porta.invalidada); }
+const PF_REG = '<span class="tag t-no">registre, no vàlid</span>';
+function pfAvisPorta(){
+  const P = PF.cmp.porta;
+  if(!P || !P.invalidada) return '';
+  return '<div class="pf-reg-av"><b>Porta invalidada.</b> ' + escD(P.motiu) + ' Els quocients amb el C1 d\'aquesta pàgina són ' + PF_REG +
+    ': no s\'han de citar com a resultat i cap candidat no hi surt com a guanyador. Font: <code>' + escD(P.font) + '</code>.</div>';
+}
   const talls = P.talls[pfCtIdx(dC)];
   let h = `<h4>u en tres nivells · partició ${escD(pfTallsTxt(talls))} · N ${pfN(dC.N[iN])}</h4><div class="tblwrap"><table class="tbl"><thead><tr><th>detector</th><th>origen</th><th>estat</th><th>u agregada</th><th>u per família (màx.)</th><th>u pitjor espectre</th></tr></thead><tbody>`;
   const cond = [];
@@ -3723,17 +3732,18 @@ function pfCompNivells(){
 function pfCompGuany(){
   const D = PF.cmp.dimensionament, esc = D.escenari_R, ll = D.llindar;
   const regs = [['A', 1], ['A', 2], ['A', 3], ['I', 1], ['I', 2], ['I', 3]];
-  let h = `<h4>Pregunta 2 · Millora el C1? (quocient ≤ ${pfF(ll, 2)})</h4><div class="pf-nota">És una pregunta diferent de l'anterior: es pot complir la demanda sense millorar el C1, i al revés. ` +
+  const inv = pfInv();
+  let h = `<h4>Pregunta 2 · Millora el C1? (quocient ≤ ${pfF(ll, 2)})${inv ? ' ' + PF_REG : ''}</h4>${pfAvisPorta()}<div class="pf-nota">És una pregunta diferent de l'anterior: es pot complir la demanda sense millorar el C1, i al revés. ` +
     'Aquest indicador té el seu propi color i no se suma a l\'altre.</div>' +
     `<h5>Sensibilitat a R (1, 2 i 3 %) i model de correlació ${pfOri('previsio')}</h5><div class="tblwrap"><table class="tbl pf-guany"><thead><tr><th>model de correlació</th>` +
     regs.map(r => `<th>${r[0]} · R ${r[1]} %</th>`).join('') + '</tr></thead><tbody>' +
     PF_MODELS.map(m => `<tr class="${PF.Rmodel === m[0] ? 'pf-sel-fila' : ''}"><td><button data-pf-model="${m[0]}" title="${escD(PF_MODELS_NOM[m[0]])}">${m[1]}</button></td>` +
       regs.map(r => { const q = (esc[r[0]] || {})[m[0] + ' ' + r[1] + '%'];
         return q === undefined ? `<td>${pfEstat({estat: 'pendent', motiu: 'el fitxer no porta ' + r[0] + ' ' + m[0] + ' ' + r[1] + ' %'})}</td>` :
-          `<td class="${q <= ll ? 'pf-g-si' : 'pf-g-no'}"><b>${pfF(q, 3)}</b></td>`; }).join('') + '</tr>').join('') +
-    '</tbody></table></div><div class="pf-nota">Quocient respecte del C1 (<code>escenari_R</code>): <b>previsió del mapa</b>, no Geant4. Verd = millora (≤ ' + pfF(ll, 2) + '), gris = no millora.</div>';
+          `<td class="${inv ? 'pf-reg' : q <= ll ? 'pf-g-si' : 'pf-g-no'}"><b>${pfF(q, 3)}</b></td>`; }).join('') + '</tr>').join('') +
+    '</tbody></table></div><div class="pf-nota">Quocient respecte del C1 (<code>escenari_R</code>): <b>previsió del mapa</b>, no Geant4. ' + (inv ? 'Registre, no vàlid: sense verd ni gris, cap xifra no es llegeix com a «millora».' : 'Verd = millora (≤ ' + pfF(ll, 2) + '), gris = no millora.') + '</div>';
   h += `<h5>Soroll Monte Carlo i lots ${'<span class="tag t-ok">calculat</span>'}</h5><div class="tblwrap"><table class="tbl"><thead><tr><th>candidat</th><th>lots</th><th>lots C1</th><th>quocient</th><th>σ congelat</th><th>σ reajust</th><th>part C1</th><th>prob. guany zero</th><th>h CPU noves</th><th>millora el C1</th></tr></thead><tbody>` +
-    D.quocients.map(q => `<tr><td>${escD(q.candidat)}</td><td>${q.lots}</td><td>${q.lots_C1}</td><td>${pfF(q.quocient, 3)}</td><td>${pfF(q.sd_congelat, 4)}</td><td>${pfF(q.sd_reajust, 4)}</td><td>${pfF(q.part_C1, 2)}</td><td>${pfF(q.prob_guany_zero, 3)}</td><td>${pfF(q.h_cpu_noves, 0)}</td><td>${pfSiNo(q.compleix, 'sí', 'no')}</td></tr>`).join('') +
+    D.quocients.map(q => `<tr><td>${escD(q.candidat)}</td><td>${q.lots}</td><td>${q.lots_C1}</td><td>${pfF(q.quocient, 3)}</td><td>${pfF(q.sd_congelat, 4)}</td><td>${pfF(q.sd_reajust, 4)}</td><td>${pfF(q.part_C1, 2)}</td><td>${pfF(q.prob_guany_zero, 3)}</td><td>${pfF(q.h_cpu_noves, 0)}</td><td>${inv ? PF_REG : pfSiNo(q.compleix, 'sí', 'no')}</td></tr>`).join('') +
     '</tbody></table></div>';
   return h;
 }
@@ -3762,21 +3772,22 @@ function pfCompLectures(){
 }
 // Procedència: previsió, transferència directa, recalibratge i capacitat reoptimitzada, ben diferenciats.
 function pfCompJudici(){
-  const J = PF.cmp.judici, ll = J.llindar, cats = J.categories;
-  let h = '<h4>Procedència de la xifra</h4><div class="pf-nota">' + cats.map(c => pfCat(c.clau, c.nom)).join(' ') +
+  const J = PF.cmp.judici, ll = J.llindar, cats = J.categories, inv = pfInv();
+  let h = '<h4>Procedència de la xifra</h4>' + pfAvisPorta() + '<div class="pf-nota">' + cats.map(c => pfCat(c.clau, c.nom)).join(' ') +
     (J.prova_eina ? ' · <b>prova d\'eina</b>: el fitxer es marca <code>prova_eina</code>' : '') + '</div>' +
     '<div class="tblwrap"><table class="tbl"><thead><tr><th>detector</th><th>lots</th>' + J.detectors.C1.lectures.map(l => `<th>${pfCat(l.categoria, l.nom)}</th>`).join('') + '<th>quocient C1</th><th>veredicte</th></tr></thead><tbody>';
   for(const nom of Object.keys(J.detectors)){
     const d = J.detectors[nom];
     h += `<tr><td><b>${escD(nom)}</b></td><td>${d.lots}</td>` + d.lectures.map(l => l.estat.estat === 'valor' ?
       `<td class="${l.u <= 1 ? 'pf-ok' : 'pf-no'}">${pfF(l.u, 3)}</td>` : `<td>${pfEstat(l.estat, true)}</td>`).join('') +
-      `<td class="${d.quocient_C1 <= ll ? 'pf-g-si' : 'pf-g-no'}">${pfF(d.quocient_C1, 3)} <span class="hint">± ${pfF(d.sd_quocient_MC, 3)}</span></td><td>${escD(d.veredicte)}</td></tr>`;
+      `<td class="${inv ? 'pf-reg' : d.quocient_C1 <= ll ? 'pf-g-si' : 'pf-g-no'}">${pfF(d.quocient_C1, 3)} <span class="hint">± ${pfF(d.sd_quocient_MC, 3)}</span></td>` +
+      (inv ? `<td class="pf-reg">${PF_REG} <span class="hint">${escD(d.veredicte)}</span></td></tr>` : `<td>${escD(d.veredicte)}</td></tr>`);
   }
   for(const nom of Object.keys(J.pendents || {})){
     h += `<tr><td><b>${escD(nom)}</b> ${pfOri('previsio')}</td><td>—</td>` + J.pendents[nom].lectures.map(l => `<td>${pfEstat(l.estat, true)}</td>`).join('') + '<td colspan="2">' +
       pfEstat({estat: 'pendent', motiu: 'pendent de Geant4: ' + nom + ' no és als detectors simulats'}) + '</td></tr>';
   }
-  return h + '</tbody></table></div><div class="pf-nota">Dues preguntes: u ≤ 1 (compleix la demanda, color de la xifra u) i quocient ≤ ' + pfF(ll, 2) + ' (millora el C1, color del quocient). Els resultats pendents de Geant4 figuren com a pendents: no se substitueixen per la previsió del mapa.</div>';
+  return h + '</tbody></table></div><div class="pf-nota">Dues preguntes: u ≤ 1 (compleix la demanda, color de la xifra u) i quocient ≤ ' + pfF(ll, 2) + ' (millora el C1' + (inv ? ': porta invalidada, els quocients i els veredictes són registre, no vàlid' : ', color del quocient') + '). Els resultats pendents de Geant4 figuren com a pendents: no se substitueixen per la previsió del mapa.</div>';
 }
 function pfViewComp(){
   if(!PF.cmp || PF_COMP.some(n => !PF.fd[n])) return '<div class="hint">Carregant el comparador…</div>';

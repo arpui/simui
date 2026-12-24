@@ -302,6 +302,27 @@ def judici() -> Dict[str, Any]:
             "detectors": dets, "pendents": pendents}
 
 
+def porta(campanya: str) -> Dict[str, Any]:
+    """Què diu neudet de la porta (quocient ≤ llindar) al pas `05_geant4` dels passos de la campanya.
+
+    No hi ha cap camp `invalidada` als fitxers de xifres (`dimensionament.json`, `judici.json`): l'única font és el
+    text del pas 5 («Porta (invalidada)» i un `surt` que ho diu). Si el pas no ho diu, `invalidada` és fals; si ho
+    diu a la taula però no al `surt`, peta: el motiu no s'inventa."""
+    if "/" in campanya or ".." in campanya:
+        raise Esp3Error(f"porta: la campanya {campanya!r} de {DIMENSIONAMENT} no és un nom de directori.")
+    rel = f"disseny/campanyes/{campanya}/passos/05_geant4.json"
+    d = _json(rel, "porta")
+    if not isinstance(d, dict) or not isinstance(d.get("vistes"), list) or not isinstance(d.get("surt"), list):
+        raise Esp3Error(f"porta: {rel} no porta `vistes[]` i `surt[]`. {_on_buscar(rel)}")
+    a_taula = any("invalidada" in str(v.get("titol", "")).lower() for v in d["vistes"] if isinstance(v, dict))
+    motius = [x for x in d["surt"] if isinstance(x, str) and "invalidada" in x.lower()]
+    if a_taula and not motius:
+        raise Esp3Error(f"porta: {rel} marca la porta com a invalidada a una taula però cap `surt` en diu el motiu. "
+                        f"{_on_buscar(rel)}")
+    return {"invalidada": bool(motius), "motiu": motius[0] if motius else None, "font": rel,
+            "passos": [x for x in d["surt"] if isinstance(x, str)]}
+
+
 def _radi(clau: str, rel: str) -> float:
     """`r9` → 9. El fitxer no diu la unitat del radi: no se n'inventa cap (la UI mostra `r 9`, tal com és)."""
     try:
@@ -326,5 +347,9 @@ def comparador() -> Dict[str, Any]:
         geom.append({"nom": nom, "origen": ori, "canals": d["canals"], "motor": d["motor"], "lectura": d.get("lectura"),
                      "disposicio": [{"clau": k, "r": _radi(k, e["rel"]), "tubs": v} for k, v in d["disposicio"].items()],
                      "estat": {"estat": "valor"}})
-    return {"geometries": geom, "lectures": lectures(), "dimensionament": dimensionament(), "judici": judici(),
-            "dades": [list(x) for x in DADES]}
+    dim = dimensionament()
+    camp = dim.get("campanya")
+    if not isinstance(camp, str) or not camp:
+        raise Esp3Error(f"porta: {DIMENSIONAMENT} no diu la `campanya`. {_on_buscar(DIMENSIONAMENT)}")
+    return {"geometries": geom, "lectures": lectures(), "dimensionament": dim, "judici": judici(),
+            "porta": porta(camp), "dades": [list(x) for x in DADES]}

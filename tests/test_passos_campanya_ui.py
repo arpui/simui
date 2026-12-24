@@ -3,7 +3,7 @@
 Què es fixa
 -----------
 - **Test bessó:** es llegeixen els fitxers reals de `fin_caixa_01` (`NEUDET_ROOT/disseny/campanyes/fin_caixa_01/passos/`):
-  set passos, estats `fet×4, pendent×3` (neudet 1b2d7358: la cerca ja és feta), s'obre el darrer que no és pendent (el 4t), procedència neta.
+  set passos, estats `fet×6, pendent×1` (neudet 83937650: Geant4 i judici fets, porta invalidada), s'obre el darrer que no és pendent (el 6è), procedència neta.
 - **La UI no calcula res:** el lector només passa el que hi ha a les fitxes. La mida del tub surt del catàleg de neudet
   (`Rcan`), i el `radi` de la geometria és el de la **corona** (distància a la font), no el del tub: divergència fixada.
 - **Les altres campanyes no canvien:** només surten les que tenen `passos/index.json`.
@@ -68,15 +68,20 @@ def tot():
 def test_fin_caixa_01_set_passos_amb_els_estats_reals(tot):
     idx = json.loads((_NEU / PC.CAMP_REL / "fin_caixa_01" / PC.PASSOS_DIR / PC.INDEX_FITXER).read_text(encoding="utf-8"))
     assert [p["id"] for p in tot["passos"]] == [e["id"] for e in sorted(idx["passos"], key=lambda e: e["ordre"])]
-    assert [p["estat"] for p in tot["passos"]] == ["fet", "fet", "fet", "fet", "pendent", "pendent", "pendent"]
-    assert [p["estat_text"] for p in tot["passos"]][3] == "fet" and [p["estat_text"] for p in tot["passos"]][4] == "pendent"   # l'estat va amb text, no només color
+    ordre = sorted(idx["passos"], key=lambda e: e["ordre"])
+    assert [p["estat"] for p in tot["passos"]] == [e["estat"] for e in ordre]
+    # neudet 83937650: els passos 5 i 6 són fets i el 7 (tancament) és l'únic pendent
+    assert [p["estat"] for p in tot["passos"]] == ["fet", "fet", "fet", "fet", "fet", "fet", "pendent"]
+    assert [p["estat_text"] for p in tot["passos"]][3] == "fet" and [p["estat_text"] for p in tot["passos"]][6] == "pendent"   # l'estat va amb text, no només color
+    # el pas 5 diu que la porta és invalidada (és d'on ho llegeix el comparador del perfil)
+    assert any("invalidada" in x for x in tot["passos"][4]["fitxa"]["surt"])
     assert tot["regla"] == idx["regla"] and tot["titol"] == idx["titol"]
     assert not tot["avisos"] and all(not p["avisos"] for p in tot["passos"])
 
 
 @real
 def test_obre_el_darrer_pas_que_no_es_pendent(tot):
-    assert tot["obre"] == 3 and tot["passos"][tot["obre"]]["estat"] == "fet" and tot["passos"][tot["obre"] + 1]["estat"] == "pendent"
+    assert tot["obre"] == 5 and tot["passos"][tot["obre"]]["estat"] == "fet" and tot["passos"][tot["obre"] + 1]["estat"] == "pendent"
 
 
 @real
@@ -109,7 +114,7 @@ def test_la_fitxa_conserva_els_camps_de_neudet_sense_tocar_res(tot):
 
 @real
 def test_els_pendents_porten_la_pregunta_i_cap_figura(tot):
-    for p in tot["passos"][4:]:
+    for p in tot["passos"][6:]:
         assert p["pregunta"] and p["estat"] == "pendent"
         assert p["fitxa"]["vistes"] == [] and p["fitxa"]["fet"] == [] and p["fitxa"]["aprenem"] is None
 
@@ -144,8 +149,8 @@ def test_la_llista_porta_fin_caixa_01_i_cap_campanya_sense_passos():
 def test_pagina_els_set_passos_en_linia_amb_estat_en_text(tot, tmp_path):
     h = _js("psLinia(R, R.obre)", tot, tmp_path)
     assert h.count('data-pas="') == 7 and h.count('aria-current="step"') == 1
-    assert 'data-pas="3"' in h.split('aria-current="step"')[0].rsplit("<li>", 1)[1]
-    assert h.count(">fet<") == 4 and h.count(">en curs<") == 0 and h.count(">pendent<") == 3
+    assert 'data-pas="5"' in h.split('aria-current="step"')[0].rsplit("<li>", 1)[1]
+    assert h.count(">fet<") == 6 and h.count(">en curs<") == 0 and h.count(">pendent<") == 1
 
 
 @real
@@ -177,9 +182,9 @@ def test_pagina_pas_4_els_dos_finalistes_i_amb_les_seves_corones(tot, tmp_path):
 @real
 @node
 def test_pagina_pendent_diu_encara_no_s_ha_fet_i_mostra_la_pregunta(tot, tmp_path):
-    h = _js("psPas(R, 4)", tot, tmp_path)
+    h = _js("psPas(R, 6)", tot, tmp_path)
     assert "Encara no s&#39;ha fet" in h or "Encara no s'ha fet" in h
-    assert tot["passos"][4]["pregunta"].split()[0] in h and "Límits" in h
+    assert tot["passos"][6]["pregunta"].split()[0] in h and "Límits" in h
 
 
 @real

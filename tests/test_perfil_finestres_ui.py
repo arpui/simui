@@ -343,9 +343,79 @@ def test_pagina_comparador_dues_preguntes_que_no_es_barregen(tot, tmp_path):
     import re
     cls = lambda h: {c for x in re.findall(r'class="([^"]*)"', h) for c in x.split()}
     g = cls(_js("(() => { ini('C1 caixa', 'comp'); return pfCompGuany(); })()", tot, tmp_path))
-    assert {"pf-g-si", "pf-g-no"} <= g and not ({"pf-ok", "pf-no"} & g)
+    # la porta és invalidada (neudet 83937650): cap quocient no té el color de «millora» ni el de «no millora»
+    assert "pf-reg" in g and not ({"pf-g-si", "pf-g-no"} & g) and not ({"pf-ok", "pf-no"} & g)
     n = cls(_js("(() => { ini('C1 caixa', 'comp'); return pfCompNivells(); })()", tot, tmp_path))
     assert {"pf-ok", "pf-no"} <= n and not ({"pf-g-si", "pf-g-no"} & n)
+
+
+# ── la porta invalidada (neudet 83937650, pas 05_geant4): quocients «registre, no vàlid» i cap guanyador ─
+@real
+def test_porta_es_llegeix_del_pas_05_real_i_diu_que_esta_invalidada(tot):
+    p = tot["cmp"]["porta"]
+    d = _raw("disseny/campanyes/fin_caixa_01/passos/05_geant4.json")
+    assert p["font"] == "disseny/campanyes/fin_caixa_01/passos/05_geant4.json" and p["passos"] == d["surt"]
+    assert p["invalidada"] is True and p["motiu"] == d["surt"][0] and "invalidada" in p["motiu"]
+    # la taula del pas ho diu igual: el motiu no surt d'un altre lloc
+    assert any("invalidada" in v["titol"].lower() for v in d["vistes"])
+    assert {r[-1] for v in d["vistes"] for r in v.get("files", []) if v["titol"].startswith("Porta")} == {"referència", "invalidat"}
+    # els fitxers de xifres no porten cap camp d'invalidació: la UI no se'l pot inventar d'enlloc més
+    assert "invalidada" not in json.dumps(tot["cmp"]["dimensionament"]).lower()
+    assert "invalidada" not in json.dumps(tot["cmp"]["judici"]).lower()
+
+
+def _fals_pas(tmp_path, monkeypatch, surt, titol="Porta (invalidada)"):
+    neu = _faux(tmp_path, monkeypatch)
+    d = neu / "disseny" / "campanyes" / "x" / "passos"
+    d.mkdir(parents=True)
+    (d / "05_geant4.json").write_text(json.dumps({"surt": surt, "vistes": [{"titol": titol, "files": []}]}), encoding="utf-8")
+
+
+def test_porta_no_invalidada_si_el_pas_no_ho_diu(tmp_path, monkeypatch):
+    _fals_pas(tmp_path, monkeypatch, ["Ha passat la porta."], titol="Porta")
+    p = PF.porta("x")
+    assert p["invalidada"] is False and p["motiu"] is None
+
+
+def test_porta_marcada_a_la_taula_sense_motiu_peta_amb_on_mirar(tmp_path, monkeypatch):
+    _fals_pas(tmp_path, monkeypatch, ["Ha passat la porta."])
+    with pytest.raises(Esp3Error, match="cap `surt` en diu el motiu"):
+        PF.porta("x")
+    with pytest.raises(Esp3Error, match="no és un nom de directori"):
+        PF.porta("../x")
+
+
+@real
+@node
+def test_pagina_quocients_antics_son_registre_no_valid_i_cap_candidat_guanya(tot, tmp_path):
+    import re
+    cls = lambda h: {c for x in re.findall(r'class="([^"]*)"', h) for c in x.split()}
+    for f in ("pfCompGuany", "pfCompJudici"):
+        raw = _js(f"(() => {{ ini('C1 caixa', 'comp'); return {f}(); }})()", tot, tmp_path)
+        h = _js(f"(() => {{ ini('C1 caixa', 'comp'); return strip({f}()); }})()", tot, tmp_path).replace("&#39;", "'")
+        assert "Porta invalidada." in h and "registre, no vàlid" in h and tot["cmp"]["porta"]["motiu"] in h.replace("'", "'")
+        assert "cap candidat no hi surt com a guanyador" in h
+        c = cls(raw)
+        assert "pf-reg" in c and not ({"pf-g-si", "pf-g-no"} & c)
+        assert 't-ok">sí' not in raw and ">sí<" not in raw and "guanyador validat" not in h
+    g = _js("(() => { ini('C1 caixa', 'comp'); return strip(pfCompGuany()); })()", tot, tmp_path)
+    # la columna «millora el C1» ja no diu sí/no: diu registre, una vegada per candidat
+    assert g.count("registre, no vàlid") >= len(tot["cmp"]["dimensionament"]["quocients"]) + 1
+    j = _js("(() => { ini('C1 caixa', 'comp'); return strip(pfCompJudici()); })()", tot, tmp_path)
+    assert j.count("registre, no vàlid") >= len(tot["cmp"]["judici"]["detectors"])
+    # u ≤ 1 (pregunta 1) segueix tenint el seu color: la invalidació és del quocient, no de la u
+    n = cls(_js("(() => { ini('C1 caixa', 'comp'); return pfCompNivells(); })()", tot, tmp_path))
+    assert {"pf-ok", "pf-no"} <= n and "pf-reg" not in n
+
+
+@real
+@node
+def test_pagina_si_la_porta_no_fos_invalidada_els_quocients_tornarien_als_seus_colors(tot, tmp_path):
+    import copy
+    t = copy.deepcopy(tot)
+    t["cmp"]["porta"] = {"invalidada": False, "motiu": None, "font": "x", "passos": []}
+    raw = _js("(() => { ini('C1 caixa', 'comp'); return pfCompGuany(); })()", t, tmp_path)
+    assert "pf-g-si" in raw and "pf-reg" not in raw and "registre, no vàlid" not in raw
 
 
 @real
