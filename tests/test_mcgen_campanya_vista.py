@@ -549,8 +549,14 @@ def test_eixos_pareto_buit_sense_regla_o_amb_format_dolent_continua_petant(obj):
         V._eixos({"objectius": obj}, ["u", "cv"])
 
 
-def test_campanya_real_fin_caixa_01_s_obre_com_a_proposta_amb_les_etapes_i_sense_objectiu_d_eficiencia():
-    """Prova real contra neudet (claude/task-6jn58g, mínim 1b2d7358): `objectius.pareto: []` + `regla_de_seleccio: finestres_v1`."""
+def _estat_del_yaml(d: Path) -> str:
+    import yaml
+    return str(yaml.safe_load((d / "campanya.yaml").read_text(encoding="utf-8"))["estat"])
+
+
+def test_campanya_real_fin_caixa_01_s_obre_amb_les_etapes_i_sense_objectiu_d_eficiencia():
+    """Prova real contra neudet (claude/task-6jn58g, mínim 1b2d7358): `objectius.pareto: []` + `regla_de_seleccio: finestres_v1`.
+    L'estat d'una campanya real canvia sol (proposta → confirmada → …): es compara amb el que diu el seu campanya.yaml."""
     try:
         d = V.dir_de("fin_caixa_01")
     except V.CampanyaError as e:
@@ -558,5 +564,25 @@ def test_campanya_real_fin_caixa_01_s_obre_com_a_proposta_amb_les_etapes_i_sense
     v = V.vista(d)
     assert v["pareto"] == {"eixos": None, "motiu": _MOTIU_REGLA}
     assert [e["nom"] for e in v["etapes"]] == ["R1_A", "R1_I"]
-    assert v["estat_yaml"] == "proposta" and v["estat"] == "draft"        # proposta no confirmada
+    assert v["estat_yaml"] == _estat_del_yaml(d)                           # tal com és al yaml, sigui quin sigui
     assert v["metriques"] == [] and v["pareto"]["eixos"] is None           # cap objectiu d'eficiència (ni eixos ni mètriques)
+
+
+def test_campanya_amb_regla_com_a_proposta_amb_un_fitxer_de_prova(tmp_path):
+    """El cas «proposta» es prova amb una còpia de fin_caixa_01 a la qual es posa `estat: proposta` (no amb l'estat de neudet)."""
+    try:
+        real = V.dir_de("fin_caixa_01")
+    except V.CampanyaError as e:
+        pytest.skip(str(e))
+    dst = tmp_path / "fin_caixa_01"
+    shutil.copytree(real, dst)
+    import re
+    y = dst / "campanya.yaml"
+    txt = y.read_text(encoding="utf-8")
+    txt, n1 = re.subn(r"(?m)^estat: .*$", "estat: proposta", txt, count=1)
+    txt, n2 = re.subn(r"(?m)^draft: .*$", "draft: true", txt, count=1)
+    assert n1 == n2 == 1
+    y.write_text(txt, encoding="utf-8")
+    v = V.vista(dst)
+    assert v["estat_yaml"] == "proposta" and v["pareto"] == {"eixos": None, "motiu": _MOTIU_REGLA}
+    assert [e["nom"] for e in v["etapes"]] == ["R1_A", "R1_I"]
