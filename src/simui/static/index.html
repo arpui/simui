@@ -3135,13 +3135,21 @@ function psCorbes(v, opts){
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px" role="img" aria-label="${escD(v.titol || 'corbes')}">${g}</svg>` +
     `<div class="ps-llegenda">${llegenda.join('')}</div>`;
 }
-// Geometria: tot en cm, centrat a la font; vista XY (secció del bloc). Un color per radi (corona). La mida del
+// Fins a 8 radis, un color de `PS_COL` per radi; amb més, escala contínua segons el radi (cap color repetit).
+const PS_ESCALA = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]];
+function psColorEscala(t){
+  const n = PS_ESCALA.length - 1, k = Math.min(n - 1, Math.max(0, Math.floor(t * n))), u = t * n - k;
+  return 'rgb(' + PS_ESCALA[k].map((c, j) => Math.round(c + (PS_ESCALA[k + 1][j] - c) * u)).join(',') + ')';
+}
+// Geometria: tot en cm, centrat a la font; vista XY (secció del bloc). Color segons la distància a la font. La mida del
 // tub és el `Rcan` del catàleg de tubs de neudet (consulta); sense catàleg, punts sense escala (i l'avís ho diu).
 function psGeometria(v){
   const [bx, by] = v.bloc || [0, 0], [hx, hy] = v.forat || [0, 0];
   if(!(bx > 0 && by > 0)) return '<div class="panel warn">La geometria no porta les mides del bloc.</div>';
   const radis = [...new Set((v.tubs || []).map(t => t.radi))].sort((a, b) => a - b);
-  const col = r => PS_COL[radis.indexOf(r) % PS_COL.length];
+  const continu = radis.length > PS_COL.length, r0 = radis[0], r1 = radis[radis.length - 1];
+  const col = r => continu ? psColorEscala((r - r0) / (r1 - r0)) : PS_COL[radis.indexOf(r)];
+  const aCm = r => `tubs a ${escD(fmtNum(r))} cm de la font`;
   const S = 340 / Math.max(bx, by), M = 22, W = bx * S + 2 * M, H = by * S + 2 * M, cx = W / 2, cy = H / 2;
   const X = a => cx + a * S, Y = a => cy - a * S;
   let g = `<rect x="${M}" y="${M}" width="${(bx * S).toFixed(1)}" height="${(by * S).toFixed(1)}" fill="#f1ede6" stroke="var(--ink)" stroke-width="1.2"><title>bloc ${bx} × ${by} cm</title></rect>` +
@@ -3149,7 +3157,7 @@ function psGeometria(v){
   for(const t of v.tubs || []){
     const c = (v.cataleg || {})[t.tipus], r = c && typeof c.Rcan === 'number' ? Math.max(c.Rcan * S, 1.6) : 3;
     g += `<circle cx="${X(t.x).toFixed(1)}" cy="${Y(t.y).toFixed(1)}" r="${r.toFixed(1)}" fill="${col(t.radi)}" stroke="#222" stroke-width=".6">` +
-      `<title>${escD(t.tipus)} · corona a ${escD(fmtNum(t.radi))} cm · (${escD(fmtNum(t.x))}, ${escD(fmtNum(t.y))}) cm</title></circle>`;
+      `<title>${escD(t.tipus)} · ${aCm(t.radi)} · (${escD(fmtNum(t.x))}, ${escD(fmtNum(t.y))}) cm</title></circle>`;
   }
   for(const p of v.lacl3 || [])
     g += `<rect x="${(X(p[0]) - 4).toFixed(1)}" y="${(Y(p[1]) - 4).toFixed(1)}" width="8" height="8" fill="#fff" stroke="var(--ink)" transform="rotate(45 ${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)})"><title>LaCl₃ · (${escD(fmtNum(p[0]))}, ${escD(fmtNum(p[1]))}) cm</title></rect>`;
@@ -3158,7 +3166,10 @@ function psGeometria(v){
   // barra d'escala de 10 cm
   g += `<line x1="${M}" y1="${H - 8}" x2="${(M + 10 * S).toFixed(1)}" y2="${H - 8}" stroke="var(--ink)" stroke-width="2"></line>` +
     `<text x="${(M + 5 * S).toFixed(1)}" y="${H - 11}" font-size="10" text-anchor="middle" fill="var(--ink)">10 cm</text>`;
-  const llegenda = radis.map(r => `<span class="ps-leg"><i style="background:${col(r)}"></i>corona a ${escD(fmtNum(r))} cm de la font</span>`).join('') +
+  const perRadi = continu
+    ? `<span class="ps-leg">${aCm(r0)} <i class="ps-barra" style="display:inline-block;width:160px;height:10px;background:linear-gradient(90deg,${PS_ESCALA.map((c, k) => psColorEscala(k / (PS_ESCALA.length - 1))).join(',')})"></i> ${aCm(r1)}</span>`
+    : radis.map(r => `<span class="ps-leg"><i style="background:${col(r)}"></i>${aCm(r)}</span>`).join('');
+  const llegenda = perRadi +
     '<span class="ps-leg"><b style="color:var(--bad)">✕</b> font</span>' +
     ((v.lacl3 || []).length ? '<span class="ps-leg">◇ LaCl₃</span>' : '');
   return `<svg viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" style="width:100%;max-width:${W.toFixed(0)}px" role="img" aria-label="${escD(v.titol || 'geometria')}">${g}</svg>` +
@@ -3179,8 +3190,10 @@ function psLlista(titol, xs){
 function psEstat(p){
   return `<span class="tag ${PS_ESTAT_CLS[p.estat] || 't-nt'}">${escD(p.estat_text || p.estat)}</span>`;
 }
-// Els passos amb enllaç al perfil de capacitat: 2 (partida), 4 (cerca) i 5 (Geant4), segons el lliurament B.
-const PS_AMB_PERFIL = [2, 4, 5];
+// La campanya que s'obre si no se n'ha triat cap: la `vigent`; si cap ho és, `fin_caixa_01` i, sense, la primera.
+function psPerDefecte(cs){
+  return (cs.find(c => c.vigent) || cs.find(c => c.id === 'fin_caixa_01') || cs[0]).id;
+}
 function psPas(d, i){
   const p = d.passos[i], f = p.fitxa;
   let h = `<header class="ps-cap"><h4>Pas ${escD(p.ordre)} de ${d.passos.length} · ${escD(p.titol)}</h4> ${psEstat(p)}</header>` +
@@ -3195,10 +3208,8 @@ function psPas(d, i){
     // «Límits» sempre visible (contracte): si la fitxa no en porta, es diu.
     h += `<h5 class="ps-h">Límits</h5>` + (f.limits.length ? `<div class="panel warn"><ul class="ps-ul">${f.limits.map(x => `<li>${escD(x)}</li>`).join('')}</ul></div>`
       : (p.estat === 'pendent' ? '<div class="hint">Cap encara: el pas no s\'ha fet.</div>' : '<div class="panel warn">La fitxa no escriu cap límit.</div>'));
-    if(PS_AMB_PERFIL.includes(p.ordre))
-      h += `<div class="panel ps-perfil"><b>Perfil de capacitat</b> · ` +
-        (f.detector ? `<button data-perfil="${escD(f.detector)}">Obre el perfil de ${escD(f.detector)}</button>`
-          : `<button data-perfil="">Obre la galeria de detectors</button> <span class="hint">La fitxa no diu quin detector és el d'aquest pas (falta el camp <code>detector</code> al contracte): s'obre la galeria.</span>`) + '</div>';
+    if(f.detector)
+      h += `<div class="panel ps-perfil"><b>Perfil de capacitat</b> · <button data-perfil="${escD(f.detector)}">Obre el perfil de ${escD(f.detector)}</button></div>`;
     if(f.seguent) h += `<h5 class="ps-h">Pas següent</h5><div class="ps-seg">${escD(f.seguent)}</div>`;
     if(f.fonts.length) h += `<div class="hint ps-fonts">Fonts a neudet: ${f.fonts.map(x => `<code>${escD(x)}</code>`).join(' · ')}</div>`;
   }
@@ -3237,7 +3248,7 @@ async function psCarrega(id){
     if(!PS.llista) PS.llista = await api('/api/passos/llista');
     const cs = PS.llista.campanyes || [];
     if(!cs.length){ div.innerHTML = '<div class="panel warn">Cap campanya de neudet té <code>passos/index.json</code>: no hi ha vista de passos.</div>'; return; }
-    const triat = id || PS.id || (cs.find(c => c.id === 'fin_caixa_01') || cs[0]).id;
+    const triat = id || PS.id || psPerDefecte(cs);
     if(triat !== PS.id || !PS.d){
       PS.d = await api('/api/passos?id=' + encodeURIComponent(triat));
       PS.id = triat; PS.i = PS.d.obre; PS.err = null;

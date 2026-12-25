@@ -83,7 +83,8 @@ def llista() -> Dict[str, Any]:
                 continue
             try:
                 doc = json.loads(idx.read_text(encoding="utf-8"))
-                out.append({"id": d.name, "titol": doc.get("titol"), "passos": len(doc.get("passos") or [])})
+                out.append({"id": d.name, "titol": doc.get("titol"), "passos": len(doc.get("passos") or []),
+                            "vigent": doc.get("vigent") is True})
             except (ValueError, AttributeError) as exc:
                 out.append({"id": d.name, "titol": None, "passos": None, "error": f"{idx}: {exc}"})
     return {"rel": CAMP_REL, "campanyes": out}
@@ -167,7 +168,7 @@ def _pas(dir_: Path, entrada: Dict[str, Any], cataleg: Dict[str, Dict[str, Any]]
         "fet": f.get("fet") or [], "surt": f.get("surt") or [], "aprenem": f.get("aprenem"),
         "limits": f.get("limits") or [], "seguent": f.get("seguent"), "fonts": f.get("fonts") or [],
         "vistes": [_vista(v, cataleg) for v in vistes],
-        # camp que el contracte encara no porta: si neudet l'afegeix, l'enllaç al perfil el fa servir.
+        # opcional: sense `detector`, el pas no porta botó al perfil.
         "detector": f.get("detector"),
     }
     out["avisos"] = avisos

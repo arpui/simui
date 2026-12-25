@@ -14,6 +14,7 @@ Què es fixa
 from __future__ import annotations
 
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -157,7 +158,7 @@ def test_pagina_els_set_passos_en_linia_amb_estat_en_text(tot, tmp_path):
 @node
 def test_pagina_pas_2_geometria_amb_corones_i_corbes_de_la_fitxa(tot, tmp_path):
     h = _js("psPas(R, 1)", tot, tmp_path)
-    for c in ("corona a 9 cm de la font", "corona a 18 cm de la font", "corona a 28 cm de la font"):
+    for c in ("tubs a 9 cm de la font", "tubs a 18 cm de la font", "tubs a 28 cm de la font"):
         assert c in h
     assert h.count("<circle") == 18 and "<polyline" in h and "escala log" in h   # 18 tubs; N en log
     assert "Neutrons emesos" in h and "Límits" in h and "Pas següent" in h
@@ -173,9 +174,9 @@ def test_pagina_pas_4_els_dos_finalistes_i_amb_les_seves_corones(tot, tmp_path):
     h = _js("psPas(R, 3)", tot, tmp_path)
     assert h.count("<circle") == 36 and "Candidat I" in h and "Candidat A" in h   # 18 tubs per finalista
     for c in (9, 15, 18, 30):   # A
-        assert f"corona a {c} cm de la font" in h
+        assert f"tubs a {c} cm de la font" in h
     for c in ("14,5", "17,5", "28", "31"):   # I: la fitxa les porta amb decimals
-        assert f"corona a {c} cm de la font" in h or f"corona a {c.replace(',', '.')} cm de la font" in h
+        assert f"tubs a {c} cm de la font" in h or f"tubs a {c.replace(',', '.')} cm de la font" in h
     assert "<table" in h
 
 
@@ -187,13 +188,74 @@ def test_pagina_pendent_diu_encara_no_s_ha_fet_i_mostra_la_pregunta(tot, tmp_pat
     assert tot["passos"][6]["pregunta"].split()[0] in h and "Límits" in h
 
 
+@node
+def test_pagina_boto_del_perfil_nomes_si_la_fitxa_porta_detector(tmp_path):
+    base = {"estat": "fet", "estat_text": "fet", "pregunta": "p", "titol": "t", "avisos": []}
+    f = {"fet": [], "surt": [], "aprenem": None, "limits": [], "seguent": None, "fonts": [], "vistes": []}
+    d = {"passos": [dict(base, ordre=2, fitxa=dict(f, detector=None)), dict(base, ordre=3, fitxa=dict(f, detector="c1"))]}
+    sense, amb = _js("psPas(R, 0)", d, tmp_path), _js("psPas(R, 1)", d, tmp_path)
+    assert "data-perfil" not in sense and "Perfil de capacitat" not in sense and "falta el camp" not in sense
+    assert 'data-perfil="c1"' in amb and "Obre el perfil de c1" in amb
+
+
+@node
+def test_pagina_s_obre_la_campanya_vigent_i_sense_cap_com_abans(tmp_path):
+    cs = [{"id": "a"}, {"id": "fin_caixa_01", "vigent": False}, {"id": "fin_caixa_02", "vigent": True}]
+    assert _js("psPerDefecte(R)", cs, tmp_path) == "fin_caixa_02"
+    assert _js("psPerDefecte(R)", cs[:2], tmp_path) == "fin_caixa_01"
+    assert _js("psPerDefecte(R)", cs[:1], tmp_path) == "a"
+
+
+def test_llista_passa_el_camp_vigent(tmp_path, monkeypatch):
+    idx = {"schema": PC.SCHEMA_INDEX, "campanya": "c1", "titol": "C1", "vigent": True, "passos": []}
+    _faux(tmp_path, monkeypatch, index=idx)
+    assert PC.llista()["campanyes"][0]["vigent"] is True
+    _faux(tmp_path / "b", monkeypatch)
+    assert PC.llista()["campanyes"][0]["vigent"] is False
+
+
+def _geo(radis):
+    return {"tipus": "geometria", "bloc": [70, 70, 80], "forat": [10, 10], "cataleg": {},
+            "tubs": [{"x": r, "y": 0, "z": 0, "tipus": "t", "radi": r} for r in radis]}
+
+
+def _colors(h):
+    return re.findall(r'<circle [^>]*fill="([^"]+)"', h)
+
+
+@node
+def test_pagina_fins_a_8_radis_un_color_per_radi_i_llegenda_per_radi(tmp_path):
+    h = _js("psGeometria(R)", _geo([9, 12, 15, 18, 21, 24, 27, 30]), tmp_path)
+    assert _colors(h) == ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#b07aa1", "#76b7b2", "#edc949", "#9c755f"]
+    assert h.count("tubs a 9 cm de la font") == 2 and "ps-barra" not in h and "corona" not in h
+
+
+@node
+def test_pagina_9_radis_o_mes_escala_continua_sense_colors_repetits(tmp_path):
+    for radis in ([8.1, 10, 12, 14, 16, 18, 20, 22, 27.9], [8 + 0.5 * k for k in range(18)]):
+        h = _js("psGeometria(R)", _geo(radis), tmp_path)
+        c = _colors(h)
+        assert len(c) == len(radis) == len(set(c))
+        assert "ps-barra" in h and "corona" not in h
+        llegenda = h.split("</svg>")[1]
+        assert f"tubs a {radis[0]:g} cm de la font" in llegenda and f"tubs a {radis[-1]:g} cm de la font" in llegenda
+        assert llegenda.count("cm de la font") == 2
+
+
 @real
 @node
-def test_pagina_enllac_al_perfil_nomes_als_passos_2_4_i_5(tot, tmp_path):
-    amb = [i for i in range(7) if "data-perfil" in _js(f"psPas(R, {i})", tot, tmp_path)]
-    assert amb == [1, 3, 4]
-    # DIVERGÈNCIA fixada: la fitxa no diu de quin detector és el pas; sense camp `detector`, s'obre la galeria i es diu
-    assert "falta el camp" in _js("psPas(R, 1)", tot, tmp_path)
+@pytest.mark.skipif(not (_NEU / PC.CAMP_REL / "fin_caixa_02" / PC.PASSOS_DIR / PC.INDEX_FITXER).is_file(),
+                    reason="no hi ha neudet amb fin_caixa_02/passos/")
+def test_pagina_fin_caixa_02_cap_geometria_repeteix_color_entre_radis(tmp_path):
+    n = 0
+    for p in PC.passos("fin_caixa_02")["passos"]:
+        for v in (p["fitxa"] or {}).get("vistes", []):
+            if v["tipus"] != "geometria":
+                continue
+            parelles = set(zip([t["radi"] for t in v["tubs"]], _colors(_js("psGeometria(R)", v, tmp_path))))
+            assert len({c for _, c in parelles}) == len({r for r, _ in parelles}), v["titol"]
+            n += len({r for r, _ in parelles}) > 8
+    assert n, "cap geometria amb més de 8 radis: el cas que es volia provar ja no hi és"
 
 
 @node
