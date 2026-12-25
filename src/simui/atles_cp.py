@@ -10,6 +10,8 @@ PAGES = {
     "reduccio": "reduccio.html",
     "cp6": "cp6.html",
     "cp7": "cp7.html",
+    "xarxa-q-cp": "xarxa_q.html",
+    "informe-xarxa-q": "XARXA_Q.md",
     "ombra-caixa18-cp": "OMBRA_CAIXA18.md",
     "protocol-xarxa-q": "PROTOCOL_XARXA_Q.md",
     "genera-q-cp": "genera_q.html",
