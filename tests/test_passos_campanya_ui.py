@@ -434,3 +434,14 @@ def test_index_sense_parametres_no_pinta_res_ni_avisa(tmp_path, monkeypatch):
     assert t["parametres"] is None and not any("paràmetre" in a or "`parametres`" in a for a in t["avisos"])
     h = _js("psTot(R, 0)", t, tmp_path)
     assert "ps-par" not in h and "fix i què és lliure" not in h
+
+
+@node
+def test_gas_color_per_lectura(tmp_path):
+    g = _geo([8, 8, 12, 14])
+    g.update(forat=[0,0], forat_radi_cm=2)
+    for t,j in zip(g["tubs"], [1,2,1,2]):
+        t["lectura"] = j
+    h = _js("psGeometria(R)",g,tmp_path)
+    assert _colors(h)[-4:] == ["#4e79a7","#f28e2b"]*2
+    assert h.count("lectura 1")==3 and "forat de radi 2 cm" in h
