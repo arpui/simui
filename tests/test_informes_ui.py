@@ -135,3 +135,16 @@ def test_kmd_blocs_de_codi_i_enllacos_relatius():
     h = _js("kMd(R.t, R.b)", {"t": "Veure [dades](a/b.csv) i [web](https://x.org/y).\n\n```\n<b>**no**</b>\n```\n", "b": "etapes/S1"})
     assert 'href="/F?rel=etapes%2FS1%2Fa%2Fb.csv"' in h and 'href="https://x' not in h and "https://x.org/y" in h
     assert "<pre><code>&lt;b&gt;**no**&lt;/b&gt;</code></pre>" in h
+
+
+@node
+def test_grafic_informe_usa_la_campanya_del_candidat():
+    html = _js("infFitxaHtml(R)", {
+        "id": "mbg_P02_font",
+        "etapes": [{"informes": [{
+            "fitxer": "etapes/S1_g4/informes/corba.md",
+            "base": "etapes/S1_g4/informes",
+            "text": "![Eficiència](eficiencia_vs_base.png)",
+        }]}],
+    })
+    assert 'src="/api/campanya/fitxer?id=mbg_P02_font&rel=etapes%2FS1_g4%2Finformes%2Feficiencia_vs_base.png"' in html
