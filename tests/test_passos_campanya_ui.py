@@ -434,3 +434,34 @@ def test_index_sense_parametres_no_pinta_res_ni_avisa(tmp_path, monkeypatch):
     assert t["parametres"] is None and not any("paràmetre" in a or "`parametres`" in a for a in t["avisos"])
     h = _js("psTot(R, 0)", t, tmp_path)
     assert "ps-par" not in h and "fix i què és lliure" not in h
+
+
+@node
+def test_gas_color_per_lectura(tmp_path):
+    g = _geo([8, 8, 12, 14])
+    g.update(forat=[0,0], forat_radi_cm=2)
+    for t,j in zip(g["tubs"], [1,2,1,2]):
+        t["lectura"] = j
+    h = _js("psGeometria(R)",g,tmp_path)
+    assert _colors(h)[-4:] == ["#4e79a7","#f28e2b"]*2
+    assert h.count("lectura 1")==3 and "forat de radi 2 cm" in h
+
+
+@node
+def test_sense_forat_es_diu_i_no_es_pinta_un_zero(tmp_path):
+    g = _geo([8, 8, 12, 14])
+    g.update(forat=[0, 0], forat_radi_cm=0)
+    h = _js("psGeometria(R)", g, tmp_path)
+    assert "sense forat" in h and "0 × 0" not in h and "forat cilíndric" not in h
+
+
+@node
+@pytest.mark.parametrize("lectures", [[1, 2, 1, None], [0, 1, 0, 1]])
+def test_una_lectura_que_falta_o_comenca_per_zero_s_avisa(tmp_path, lectures):
+    g = _geo([8, 8, 12, 14])
+    abans = _js("psGeometria(R)", g, tmp_path)
+    for t, j in zip(g["tubs"], lectures):
+        if j is not None:
+            t["lectura"] = j
+    h = _js("psGeometria(R)", g, tmp_path)
+    assert _colors(h) == _colors(abans) and "no per lectura" in h and "no per lectura" not in abans

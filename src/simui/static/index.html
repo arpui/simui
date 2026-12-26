@@ -3279,18 +3279,24 @@ function psColorEscala(t){
 function psGeometria(v){
   const [bx, by] = v.bloc || [0, 0], [hx, hy] = v.forat || [0, 0];
   if(!(bx > 0 && by > 0)) return '<div class="panel warn">La geometria no porta les mides del bloc.</div>';
-  const radis = [...new Set((v.tubs || []).map(t => t.radi))].sort((a, b) => a - b);
+  const lectura = v.tubs?.length && v.tubs.every(t => Number.isInteger(t.lectura) && t.lectura > 0);
+  // si algun tub en porta però no tots (o no són 1, 2, 3…), es torna als colors per distància i es diu
+  const lecturaMal = !lectura && (v.tubs || []).some(t => t.lectura !== undefined && t.lectura !== null);
+  const clau = t => lectura ? t.lectura : t.radi;
+  const cilindre = Number(v.forat_radi_cm) > 0 && !hx && !hy;
+  const radis = [...new Set((v.tubs || []).map(clau))].sort((a, b) => a - b);
   const continu = radis.length > PS_COL.length, r0 = radis[0], r1 = radis[radis.length - 1];
   const col = r => continu ? psColorEscala((r - r0) / (r1 - r0)) : PS_COL[radis.indexOf(r)];
-  const aCm = r => `tubs a ${escD(fmtNum(r))} cm de la font`;
+  const aCm = r => lectura ? `lectura ${r}` : `tubs a ${escD(fmtNum(r))} cm de la font`;
   const S = 340 / Math.max(bx, by), M = 22, W = bx * S + 2 * M, H = by * S + 2 * M, cx = W / 2, cy = H / 2;
   const X = a => cx + a * S, Y = a => cy - a * S;
   let g = `<rect x="${M}" y="${M}" width="${(bx * S).toFixed(1)}" height="${(by * S).toFixed(1)}" fill="#f1ede6" stroke="var(--ink)" stroke-width="1.2"><title>bloc ${bx} × ${by} cm</title></rect>` +
     `<rect x="${(cx - hx / 2 * S).toFixed(1)}" y="${(cy - hy / 2 * S).toFixed(1)}" width="${(hx * S).toFixed(1)}" height="${(hy * S).toFixed(1)}" fill="#fff" stroke="var(--muted)" stroke-dasharray="3 2"><title>forat ${hx} × ${hy} cm</title></rect>`;
+  if(cilindre) g += `<circle cx="${cx}" cy="${cy}" r="${(Number(v.forat_radi_cm)*S).toFixed(1)}" fill="#fff" stroke="var(--muted)" stroke-dasharray="3 2"><title>forat cilíndric</title></circle>`;
   for(const t of v.tubs || []){
     const c = (v.cataleg || {})[t.tipus], r = c && typeof c.Rcan === 'number' ? Math.max(c.Rcan * S, 1.6) : 3;
-    g += `<circle cx="${X(t.x).toFixed(1)}" cy="${Y(t.y).toFixed(1)}" r="${r.toFixed(1)}" fill="${col(t.radi)}" stroke="#222" stroke-width=".6">` +
-      `<title>${escD(t.tipus)} · ${aCm(t.radi)} · (${escD(fmtNum(t.x))}, ${escD(fmtNum(t.y))}) cm</title></circle>`;
+    g += `<circle cx="${X(t.x).toFixed(1)}" cy="${Y(t.y).toFixed(1)}" r="${r.toFixed(1)}" fill="${col(clau(t))}" stroke="#222" stroke-width=".6">` +
+      `<title>${escD(t.tipus)} · ${aCm(clau(t))} · (${escD(fmtNum(t.x))}, ${escD(fmtNum(t.y))}) cm</title></circle>`;
   }
   for(const p of v.lacl3 || [])
     g += `<rect x="${(X(p[0]) - 4).toFixed(1)}" y="${(Y(p[1]) - 4).toFixed(1)}" width="8" height="8" fill="#fff" stroke="var(--ink)" transform="rotate(45 ${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)})"><title>LaCl₃ · (${escD(fmtNum(p[0]))}, ${escD(fmtNum(p[1]))}) cm</title></rect>`;
@@ -3299,7 +3305,7 @@ function psGeometria(v){
   // barra d'escala de 10 cm
   g += `<line x1="${M}" y1="${H - 8}" x2="${(M + 10 * S).toFixed(1)}" y2="${H - 8}" stroke="var(--ink)" stroke-width="2"></line>` +
     `<text x="${(M + 5 * S).toFixed(1)}" y="${H - 11}" font-size="10" text-anchor="middle" fill="var(--ink)">10 cm</text>`;
-  const perRadi = continu
+  const perRadi = continu && !lectura
     ? `<span class="ps-leg">${aCm(r0)} <i class="ps-barra" style="display:inline-block;width:160px;height:10px;background:linear-gradient(90deg,${PS_ESCALA.map((c, k) => psColorEscala(k / (PS_ESCALA.length - 1))).join(',')})"></i> ${aCm(r1)}</span>`
     : radis.map(r => `<span class="ps-leg"><i style="background:${col(r)}"></i>${aCm(r)}</span>`).join('');
   const llegenda = perRadi +
@@ -3307,7 +3313,8 @@ function psGeometria(v){
     ((v.lacl3 || []).length ? '<span class="ps-leg">◇ LaCl₃</span>' : '');
   return `<svg viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" style="width:100%;max-width:${W.toFixed(0)}px" role="img" aria-label="${escD(v.titol || 'geometria')}">${g}</svg>` +
     `<div class="ps-llegenda">${llegenda}</div>` +
-    `<div class="hint">Secció XY, en cm, centrada a la font · bloc ${escD(fmtNum(bx))} × ${escD(fmtNum(by))} × ${escD(fmtNum((v.bloc || [])[2]))} · forat ${escD(fmtNum(hx))} × ${escD(fmtNum(hy))} (passa tot el bloc)</div>` +
+    `<div class="hint">Secció XY, en cm, centrada al bloc · bloc ${escD(fmtNum(bx))} × ${escD(fmtNum(by))} × ${escD(fmtNum((v.bloc || [])[2]))} · ${cilindre ? `forat de radi ${escD(fmtNum(v.forat_radi_cm))} cm (passa tot el bloc)` : hx > 0 && hy > 0 ? `forat ${escD(fmtNum(hx))} × ${escD(fmtNum(hy))} cm (passa tot el bloc)` : 'sense forat'}</div>` +
+    (lecturaMal ? '<div class="panel warn">Alguns tubs no porten una <code>lectura</code> vàlida (1, 2, 3…): els colors són per distància a la font, no per lectura.</div>' : '') +
     (v.avis_escala ? `<div class="panel warn">${escD(v.avis_escala)}</div>` : '');
 }
 function psVista(v){

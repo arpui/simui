@@ -212,6 +212,9 @@ GRUPS = (
             ("gas-familia-cp", "Visor", "gas_familia.html"),
             ("informe-gas-familia", "Informe", "GAS_FAMILIA.md"),
             ("protocol-gas-familia", "Protocol", "PROTOCOL_GAS_FAMILIA.md"),
+            ("gas-mostres-cp", "Quatre configuracions sintètiques", "nuvol_exemple.html"),
+            ("gas-nuvol-cp", "Núvol de tubs", "GAS_NUVOL.md"),
+            ("gas-exposicio-cp", "Gas exterior i exposició", "GAS_BLOC_EXPOSICIO.md"),
             ("demandes-gas-cp", "Demandes", "GAS_DEMANDES.md"),
         )),
         ("Evolució de la cerca", (
