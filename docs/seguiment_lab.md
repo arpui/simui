@@ -1,17 +1,17 @@
 # Espectrometria fora de main · 26 de desembre de 2026
 
-[Obre l’evolució](http://127.0.0.1:18797/lab/q#cerca-gas-cp) ·
-[Obre els sis repartiments](http://127.0.0.1:18797/lab/q#gas-familia-cp)
+[Obre l’evolució](http://192.168.192.66:18797/lab/q#cerca-gas-cp) ·
+[Obre els sis repartiments](http://192.168.192.66:18797/lab/q#gas-familia-cp)
 
 ## Quin Lab estic veient?
 
 - **8765**. SimUI de `~/projects/simui`, NEUDET_ROOT real `/home/albert/projects/wt/neudet_perfil` (ba9d7cda). HTTP 404 a /lab/q. Els dos main coincideixen amb origin, neudet e2c88135 i SimUI 67abaced. A main ja hi ha C-FAST i Funcionals ESP-3F.
 - **18796**. Parella de l’agent de gas a `~/.codex/worktrees/esp3-gas-lliure/{simui,neudet}`. [Visor existent](http://127.0.0.1:18796/lab/q#gas-familia-cp). No s’ha reiniciat.
-- **18797**. Parella local pròpia `codex/seguiment-lab`, neudet e3cde3dd sobre 7f87f8b7 i SimUI sobre 00bd8bb. El SHA actual de SimUI surt a la comanda de refresc. Laboratori → Q → Experiments → Gas lliure de ³He → Evolució de la cerca o Visor. Si s’atura, des del mateix ordinador es pot tornar a obrir així
+- **18797**. Parella pròpia accessible a `127.0.0.1` i `192.168.192.66` `codex/seguiment-lab`, neudet e3cde3dd sobre 7f87f8b7 i SimUI sobre 00bd8bb. El SHA actual de SimUI surt a la comanda de refresc. Laboratori → Q → Experiments → Gas lliure de ³He → Evolució de la cerca o Visor. Si s’atura, des del mateix ordinador es pot tornar a obrir així
 
 ```sh
 cd ~/.codex/worktrees/seguiment-lab/simui
-NEUDET_ROOT="$(realpath ../neudet)" ~/envs/simneu/bin/python scripts/serve.py --host 127.0.0.1 --port 18797
+NEUDET_ROOT="$(realpath ../neudet)" ~/envs/simneu/bin/python scripts/serve.py --host 127.0.0.1,192.168.192.66 --port 18797
 ```
 
 ## Q, CP i gas
