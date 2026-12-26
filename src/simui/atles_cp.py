@@ -10,6 +10,11 @@ PAGES = {
     "reduccio": "reduccio.html",
     "cp6": "cp6.html",
     "cp7": "cp7.html",
+    "dossier-q-cp": "dossier_q.html",
+    "index-q-cp": "INDEX_Q.md",
+    "perdues-q-cp": "perdues_q.html",
+    "informe-perdues-q": "PERDUES_Q.md",
+    "protocol-perdues-q": "PROTOCOL_PERDUES_Q.md",
     "ambiguitat-q-cp": "ambiguitat_q.html",
     "informe-ambiguitat-q": "AMBIGUITAT_Q.md",
     "protocol-ambiguitat-q": "PROTOCOL_AMBIGUITAT_Q.md",
@@ -120,7 +125,12 @@ def pagina(key: str):
             file = root / "disseny/experiments/esp3f/cp0" / PAGES[key]
             if file.resolve(strict=True) == file and file.is_file():
                 mime = "text/html; charset=utf-8" if file.suffix == ".html" else plain
-                return 200, file.read_bytes(), mime, headers
+                data = file.read_bytes()
+                if key == "dossier-q-cp":
+                    for route, filename in PAGES.items():
+                        data = data.replace(f'href="{filename}"'.encode(), f'href="{route}"'.encode())
+                    data = data.replace(b'href="dual_q.py"', b'href="informe-ambiguitat-q"')
+                return 200, data, mime, headers
         except (OSError, RuntimeError, ValueError):
             pass
     return 404, "Falta el document de CP.0. Comprova la versió de neudet a NEUDET_ROOT.".encode(), plain, headers
