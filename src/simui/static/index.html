@@ -671,6 +671,7 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
     <button data-sub="cfast" id="e-sub-cfast" hidden>C-FAST</button>
     <button data-sub="passos" id="e-sub-passos" hidden>Campanya pas a pas</button>
     <button data-sub="perfil" id="e-sub-perfil" hidden>Perfil de capacitat</button>
+    <button data-sub="atles" aria-controls="e-atles">Atles de tubs</button>
     <button data-sub="funcionals" aria-controls="e-funcionals">Funcionals</button>
   </div>
   <div class="panel" id="e-selbar" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:10px 0">
@@ -713,6 +714,59 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
   <article class="card" data-e-sub="perfil" hidden>
     <header><h3>Perfil de capacitat espectromètrica</h3><span class="hint" id="e-pf-comte"></span></header>
     <div id="e-perfil" style="padding:4px 14px 14px"></div>
+  </article>
+  <article class="card" data-e-sub="atles" hidden>
+    <header><h3>Camp de resposta · CP.0–3</h3>
+      <label>Veure <select id="e-atles-page">
+        <option value="atles">Atles i generadors</option><option value="gradient">Gradient i moviment</option>
+        <option value="pilot">Atles 50 cm i soroll · CP.1g–2b</option><option value="informe-pilot">Informe del pilot</option><option value="protocol-camp">Protocol del camp</option>
+        <option value="trajectories">Trajectòries i K · CP.3</option><option value="informe-k">Guia de K i B1</option><option value="protocol-k">Protocol CP.3</option>
+        <option value="supervivencia">Supervivència virtual · CP.4</option><option value="informe-sv">Guia i validació CP.4</option>
+        <option value="operador">Operador local de PE · CP.5</option><option value="informe-op">Guia i costos CP.5</option>
+        <option value="reduccio">Llindar, angles i malla · CP.5c–f</option><option value="informe-reduccio">Resultats CP.5c–f</option><option value="protocol-reduccio">Protocol CP.5c–f</option>
+        <option value="cp6">Camp buit x04 · CP.6</option><option value="informe-cp6">Informe CP.6</option><option value="protocol-cp6">Protocol CP.6</option>
+        <option value="cp7">Vora i ombra · CP.6b–7b</option><option value="informe-cp7">Informe CP.7</option><option value="protocol-cp7">Protocol CP.7</option>
+        <option value="qsl6">QSL.6 · Geometries i intervals</option><option value="informe-qsl6">Informe QSL.6</option><option value="protocol-qsl6">Protocol QSL.6</option>
+        <option value="qsl5">QSL.5 · Sense informació de font</option><option value="informe-qsl5">Informe QSL.5</option><option value="protocol-qsl5">Protocol QSL.5</option><option value="control-qsl5">Contraexemples QSL.5</option>
+        <option value="qsl4">QSL.4 · Les 26 geometries i el lector</option><option value="informe-qsl4">Informe QSL.4</option><option value="protocol-qsl4">Protocol QSL.4</option>
+        <option value="lector-qsl">Q, S i el lector · Estat i decisió</option>
+        <option value="qsl">QSL · Detector, font i lector</option><option value="informe-qsl">Informe QSL.0–3</option><option value="protocol-qsl">Protocol QSL</option><option value="metode-qsl">Mètode i reproducció QSL</option>
+        <option value="finestres-lliures-cp">Q · Mapa de finestres lliures</option><option value="informe-finestres-lliures">Teoria i finestres lliures</option><option value="protocol-finestres-lliures">Protocol de finestres lliures</option>
+        <option value="dossier-q-cp">Q · Dossier de recerca</option><option value="index-q-cp">Arxiu Q</option>
+        <option value="perdues-q-cp">Q · Separació de pèrdues</option><option value="informe-perdues-q">Informe de pèrdues</option><option value="protocol-perdues-q">Protocol de pèrdues</option>
+        <option value="ambiguitat-q-cp">Q · Informació sense lector</option><option value="informe-ambiguitat-q">Ambigüitat per finestra</option><option value="protocol-ambiguitat-q">Protocol d’ambigüitat</option>
+        <option value="fora-q-cp">Q · Lector i extrapolació</option><option value="informe-fora-q">Diagnòstic de fora</option><option value="integracio-q">Integració de Q</option>
+        <option value="replica-b1-cp">Q · Sis parelles B1</option><option value="informe-replica-b1">Informe de les sis parelles</option><option value="protocol-replica-b1">Protocol de les sis parelles</option>
+        <option value="replica-q-cp">Q · 30 repeticions</option><option value="informe-replica-q">Informe de repetibilitat</option><option value="protocol-replica-q">Protocol de repetibilitat</option>
+        <option value="xarxa-q-cp">Q · Contrast B1</option><option value="informe-xarxa-q">Informe del contrast B1</option>
+        <option value="ombra-caixa18-cp">Q · Correcció d’ombres</option><option value="protocol-xarxa-q">Protocol Q amb B1</option>
+        <option value="genera-q-cp">Q · Geometries noves</option><option value="informe-genera-q">Informe de generació Q</option><option value="protocol-genera-q">Protocol de generació Q</option><option value="suport-genera-q">Control del model d’ombres</option>
+        <option value="disseny-q-cp">Q · Selecció i marge d’error</option><option value="informe-disseny-q">Informe de disseny Q</option><option value="bibliografia-q">Bibliografia Q</option><option value="protocol-disseny-q">Protocol de disseny Q</option>
+        <option value="contrastos-cp">Qualitat exclusiva</option><option value="informe-contrastos">Informe de contrastos</option><option value="protocol-contrastos">Protocol de contrastos</option>
+        <option value="perfil-cp">Perfil per energia</option><option value="informe-perfil">Informe del perfil</option><option value="protocol-perfil">Protocol del perfil</option>
+        <option value="canvi-cp">Canvi de banc</option><option value="informe-canvi">Informe del canvi</option><option value="protocol-canvi">Protocol del canvi</option>
+        <option value="subespais-cp">Canvis espectrals</option><option value="informe-subespais">Informe de canvis espectrals</option><option value="protocol-subespais">Protocol de canvis espectrals</option>
+        <option value="parelles-cp">Canals complementaris</option><option value="informe-parelles-cp">Informe de parelles</option><option value="protocol-parelles-cp">Protocol de parelles</option>
+        <option value="innovacio">Informació pendent</option><option value="informe-innovacio">Informe de posicions</option><option value="protocol-innovacio">Protocol de posicions</option>
+        <option value="projeccio">Projecció i cerca</option><option value="informe-projeccio">Informe de projecció</option><option value="protocol-projeccio">Protocol de projecció</option>
+        <option value="volum">Volum i informació</option><option value="informe-volum">Informe del volum</option><option value="protocol-volum">Protocol del volum</option>
+        <option value="terna">Terna 3D</option><option value="informe-terna">Informe de la terna</option><option value="protocol-terna">Protocol de la terna</option>
+        <option value="signatures">Signatures ideals</option><option value="informe-signatures">Informe de signatures</option><option value="protocol-signatures">Protocol de signatures</option>
+        <option value="continu">Invers continu i lectura</option><option value="informe-continu">Informe del continu</option><option value="protocol-continu">Protocol del continu</option>
+        <option value="tria">Cribratge · camp buit i radial</option><option value="informe-tria">Informe de cribratge</option><option value="protocol-tria">Protocol de cribratge</option>
+        <option value="cp8def">Cordes i transferència · CP.8d–f</option><option value="informe-cp8def">Informe CP.8d–f</option><option value="protocol-cp8def">Protocol CP.8d–f</option>
+        <option value="cp8bc">Convergència i interfícies · CP.8b–c</option><option value="informe-cp8bc">Informe CP.8b–c</option><option value="protocol-cp8bc">Protocol CP.8b–c</option>
+        <option value="cp8">Malla, material i cost · CP.7c–8a</option><option value="informe-cp8">Informe CP.8a</option><option value="protocol-cp8">Protocol CP.8a</option>
+        <option value="ombra">Ombra i finestres · CP.1</option><option value="protocol-ombra">Protocol d’ombra</option>
+        <option value="forma">Forma i selecció · CP.1b–d</option><option value="informe-forma">Informe de forma</option>
+        <option value="unitat">Tubs i llistes · CP.1f/e</option><option value="informe-unitat">Informe per tub</option>
+        <option value="protocol-unitat">Protocol per tub</option><option value="inventari-cp2">Inventari CP.2</option>
+        <option value="protocol-forma">Protocol de forma</option><option value="protocol-cp0">Protocol inicial</option>
+        <option value="informe">Decisions i límits</option><option value="protocol">Protocol de l’atles</option>
+        <option value="origen">Antecedent CP.0</option><option value="prediccions">Prediccions congelades</option>
+      </select></label>
+    </header>
+    <iframe id="e-atles" title="Atles de tubs i documentació" sandbox="allow-scripts" style="border:0;width:100%;height:78vh"></iframe>
   </article>
   <article class="card" data-e-sub="funcionals" hidden>
     <header><h3>Funcionals · ESP-3F</h3><span class="hint">Només lectura · esquema provisional i exploratori</span></header>
@@ -903,7 +957,7 @@ function e3SubActiva(name){
   E3_SUB = name;
   Q('#e-fun-info').hidden = name !== 'funcionals';
   // les vistes pròpies (funcionals, campanya pas a pas) no depenen de la demanda/finestra triades a dalt
-  for(const id of ['#e-esp3-info','#e-avis','#e-selbar']) Q(id).hidden = name === 'funcionals' || name === 'passos' || name === 'perfil';
+  for(const id of ['#e-esp3-info','#e-avis','#e-selbar']) Q(id).hidden = name === 'funcionals' || name === 'passos' || name === 'perfil' || name === 'atles';
   QA('#e-sub button').forEach(b => b.classList.toggle('on', b.dataset.sub === name));
   QA('#pg-esp3 .card[data-e-sub]').forEach(c => { c.hidden = c.dataset.eSub !== name; });
 }
@@ -1066,6 +1120,12 @@ async function e3Inicia(){
 // la resta canvia de contingut si hi ha una campanya triada.
 function e3SubObre(s){
   e3SubActiva(s);
+  if(s === 'atles'){
+    const page = Q('#e-atles-page'), frame = Q('#e-atles');
+    page.onchange = () => { frame.src = '/lab/cp0/' + page.value; };
+    if(!frame.hasAttribute('src')) page.onchange();
+    return;
+  }
   if(s === 'funcionals') return e3FunCarrega();
   // La galeria és una vista pròpia del banc de geometries: no passa per la campanya seleccionada.
   if(s === 'galeria') return E3_GAL || E3_GAL_ERR ? e3GaleriaPinta() : e3GalCarrega();
