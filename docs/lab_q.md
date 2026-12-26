@@ -38,3 +38,8 @@ el transport amb la cavitat d’aire i el gas instal·lat.
 3. Executa `python -m unittest discover -s tests -p test_atles_cp.py`.
    Comprova el visor en el marc aïllat, el retorn i els documents amb
    la versió corresponent de neudet.
+
+**Evolució de la cerca** obre `/lab/q#cerca-gas-cp`. Compara els passos
+dels tres ajustos i les rèpliques. **Demandes** explica la sintaxi de les
+finestres. Vegeu [l’inventari entre branques](seguiment_lab.md) per triar
+la parella de revisions i comprovar quin Lab les serveix.

@@ -11,6 +11,8 @@ PAGES = {
     "cp6": "cp6.html",
     "cp7": "cp7.html",
     "gas-familia-cp": "gas_familia.html",
+    "cerca-gas-cp": "cerca_gas.html",
+    "demandes-gas-cp": "GAS_DEMANDES.md",
     "informe-gas-familia": "GAS_FAMILIA.md",
     "protocol-gas-familia": "PROTOCOL_GAS_FAMILIA.md",
     "informe-gas-lliure": "GAS_LLIURE.md",
