@@ -415,6 +415,12 @@ def _amb_claus_retirades(y) -> bool:
     return isinstance(b, dict) and any(k in b for k in ("reflectors", "barres"))
 
 
+def _sense_objectius(y) -> bool:
+    """Campanyes amb `metriques` i `pareto` buits: no trien cap candidat per mètriques (finestres, camp de gas)."""
+    o = (y or {}).get("objectius") if isinstance(y, dict) else None
+    return not (isinstance(o, dict) and (o.get("metriques") or o.get("objectius")))
+
+
 def _campanyes_desables():
     """Les campanyes de neudet que `desa_proposta` pot tornar a escriure (estat proposta/interpretada/confirmada/aturada):
     la primera de cada estat, més `mb10a_01` (la que Albert edita) i `mb_01` (l'arrel). Certificar costa ~25 s cadascuna."""
@@ -427,6 +433,8 @@ def _campanyes_desables():
             continue
         e = y.get("estat") if isinstance(y, dict) else None
         if _amb_claus_retirades(y):      # llegades de neudet: vegeu test_una_campanya_amb_claus_retirades_no_es_desa
+            continue
+        if _sense_objectius(y):          # vegeu test_una_campanya_sense_objectius_no_es_desa_i_queda_intacta
             continue
         if e in ("proposta", "interpretada", "confirmada", "aturada") and (
                 e not in vistos or f.parent.name in ("mb10a_01", "mb_01")):
@@ -450,6 +458,28 @@ def test_desa_proposta_sense_tocar_res_no_canvia_el_campanya_yaml(tmp_path, id_)
     r = CD.desa_proposta(form, root=tmp_path)
     assert (d / "campanya.yaml").read_bytes() == p.read_bytes()
     assert r["sense_canvis"] is True
+
+
+def test_una_campanya_sense_objectius_no_es_desa_i_queda_intacta(tmp_path):
+    """Divergència escrita (26-12): neudet té campanyes sense mètriques ni Pareto (`fin_caixa_02`, `camp_58x50_01`) i el
+    formulari en demana almenys una. No es desen des de la UI: ho diu, i el fitxer no canvia. Es mira a totes les que hi ha."""
+    import yaml as _y
+    from simui import campanya_desa as CD
+    ids = [f.parent.name for f in sorted((_neudet() / "disseny" / "campanyes").glob("*/campanya.yaml"))
+           for y in [_y.safe_load(f.read_text(encoding="utf-8"))]
+           if _sense_objectius(y) and isinstance(y.get("objectius"), dict) and y.get("estat") in ("proposta", "interpretada", "confirmada")]
+    if not ids:
+        pytest.skip("cap campanya de neudet sense objectius")
+    for id_ in ids:
+        p = _yaml_neudet(f"campanyes/{id_}")
+        (tmp_path / id_).mkdir()
+        c = tmp_path / id_ / "campanya.yaml"
+        c.write_bytes(p.read_bytes())
+        form = CF.de_fitxer(c, marca=True)
+        form["id"] = id_
+        with pytest.raises(CD.DesaError, match="objectius.metriques"):
+            CD.desa_proposta(form, root=tmp_path)
+        assert c.read_bytes() == p.read_bytes(), id_
 
 
 def test_una_campanya_amb_claus_retirades_no_es_desa_i_diu_per_que(tmp_path):
