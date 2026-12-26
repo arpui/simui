@@ -143,8 +143,19 @@ def test_els_jocs_de_talls_comuns_son_quatre_per_detector_amb_sis_escenaris(tot)
 
 @real
 def test_la_geometria_nomes_hi_es_si_una_campanya_amb_passos_la_porta(tot):
+    """El lligam es fa pel títol de la vista: aquí es comprova que el dibuix sigui del mateix detector que el perfil, corona a corona."""
+    import re
+    from collections import Counter
+    rep = json.loads((_NEU / PC.REL / "representatius.json").read_text(encoding="utf-8"))["detectors"]
     for nom in NOMS:
-        assert (tot["dd"][nom].get("geometria") is not None) == (nom == "C1 caixa"), nom
+        g = tot["dd"][nom].get("geometria")
+        if g is None:
+            continue
+        vol = Counter()
+        for clau, n in rep[nom]["disposicio"].items():
+            vol[int(re.match(r"r(\d+)", clau).group(1))] += n
+        assert Counter(round(t["radi"]) for t in g["vista"]["tubs"]) == vol, f"{nom}: el dibuix de {g['campanya']} és d'un altre detector"
+    assert tot["dd"]["c_d3c G01"].get("geometria") is None                     # cap campanya amb passos no el porta
     g = tot["dd"]["C1 caixa"]["geometria"]
     assert g["campanya"] == "fin_caixa_01" and g["ordre"] == 2 and g["vista"]["tipus"] == "geometria"
     assert len(g["vista"]["tubs"]) == 18 and len(g["vista"]["lacl3"]) == 4   # els 18 tubs i els 4 LaCl₃ del pas 2
