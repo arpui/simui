@@ -3290,8 +3290,8 @@ function psGeometria(v){
   const aCm = r => lectura ? `lectura ${r}` : `tubs a ${escD(fmtNum(r))} cm de la font`;
   const S = 340 / Math.max(bx, by), M = 22, W = bx * S + 2 * M, H = by * S + 2 * M, cx = W / 2, cy = H / 2;
   const X = a => cx + a * S, Y = a => cy - a * S;
-  let g = `<rect x="${M}" y="${M}" width="${(bx * S).toFixed(1)}" height="${(by * S).toFixed(1)}" fill="#f1ede6" stroke="var(--ink)" stroke-width="1.2"><title>bloc ${bx} × ${by} cm</title></rect>` +
-    `<rect x="${(cx - hx / 2 * S).toFixed(1)}" y="${(cy - hy / 2 * S).toFixed(1)}" width="${(hx * S).toFixed(1)}" height="${(hy * S).toFixed(1)}" fill="#fff" stroke="var(--muted)" stroke-dasharray="3 2"><title>forat ${hx} × ${hy} cm</title></rect>`;
+  let g = `<rect x="${M}" y="${M}" width="${(bx * S).toFixed(1)}" height="${(by * S).toFixed(1)}" fill="#f1ede6" stroke="var(--ink)" stroke-width="1.2"><title>bloc ${bx} × ${by} cm</title></rect>`;
+  if(hx > 0 && hy > 0) g += `<rect x="${(cx - hx / 2 * S).toFixed(1)}" y="${(cy - hy / 2 * S).toFixed(1)}" width="${(hx * S).toFixed(1)}" height="${(hy * S).toFixed(1)}" fill="#fff" stroke="var(--muted)" stroke-dasharray="3 2"><title>forat ${hx} × ${hy} cm</title></rect>`;
   if(cilindre) g += `<circle cx="${cx}" cy="${cy}" r="${(Number(v.forat_radi_cm)*S).toFixed(1)}" fill="#fff" stroke="var(--muted)" stroke-dasharray="3 2"><title>forat cilíndric</title></circle>`;
   for(const t of v.tubs || []){
     const c = (v.cataleg || {})[t.tipus], r = c && typeof c.Rcan === 'number' ? Math.max(c.Rcan * S, 1.6) : 3;
