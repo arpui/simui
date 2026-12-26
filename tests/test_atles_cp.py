@@ -63,6 +63,8 @@ class TestAtles(unittest.TestCase):
         routes = set(re.findall(r"'([a-z0-9]+(?:-[a-z0-9]+)+)'", groups))
         routes.update(re.findall(r'href="#([^"]+)"', page))
         self.assertTrue({'dossier-q-cp', 'finestres-lliures-cp', 'informe-finestres-lliures',
+                         'gas-familia-cp', 'informe-gas-familia', 'protocol-gas-familia',
+                         'informe-gas-lliure', 'informe-gas-robust',
                          'perfil-cp', 'canvi-cp', 'replica-b1-cp'} <= routes)
         self.assertFalse(routes - cp.PAGES.keys())
         self.assertEqual(set(re.findall(r'href="/lab/cp0/([^"]+)"', page)), cp.DOWNLOADS.keys())

@@ -17,6 +17,17 @@ La portada manté el resum datat de B1. Si es canvia d’edició, revisa també
 la data, el nombre de pàgines, els recomptes i les hipòtesis amb el dossier
 i l’informe de finestres lliures.
 
+## Gas lliure de ³He
+
+Al grup **Experiments**, obre **Gas lliure de ³He → Visor** o entra a
+`/lab/q#gas-familia-cp`. També hi ha accés des del selector de l’Atles.
+Cal una revisió de neudet amb `gas_familia.html` i els informes del gas.
+La primera edició de l’arxiu no els inclou. El visor permet comparar sis
+dissenys, explorar el mapa de talls i calcular la qualitat de finestres
+pròpies amb les respostes arxivades. Aquest estudi compara
+distribucions de gas en camp de PE massís. Encara queda pendent validar
+el transport amb la cavitat d’aire i el gas instal·lat.
+
 ## Afegir un estudi
 
 1. Registra els documents estàtics a `PAGES` de `src/simui/atles_cp.py`
