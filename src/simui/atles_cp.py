@@ -116,19 +116,23 @@ PAGES = {
     "protocol": "PROTOCOL_ATLES.md",
     "prediccions": "PREDICCIONS.md",
 }
+DOWNLOADS = {"pdf-q": "Dossier_Q.pdf", "font-q": "DOSSIER_Q.md"}
 POLICY = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'"
 
 
 def pagina(key: str):
     headers = {"Content-Security-Policy": POLICY, "X-Content-Type-Options": "nosniff"}
     plain = "text/plain; charset=utf-8"
-    if key in PAGES:
+    if key in PAGES or key in DOWNLOADS:
         try:
             root = Path(design.neudet_root()).resolve(strict=True)
-            file = root / "disseny/experiments/esp3f/cp0" / PAGES[key]
+            file = root / "disseny/experiments/esp3f/cp0" / (PAGES.get(key) or DOWNLOADS[key])
             if file.resolve(strict=True) == file and file.is_file():
                 mime = "text/html; charset=utf-8" if file.suffix == ".html" else plain
                 data = file.read_bytes()
+                if key in DOWNLOADS:
+                    headers["Content-Disposition"] = f'attachment; filename="{file.name}"'
+                    mime = "application/pdf" if file.suffix == ".pdf" else plain
                 if key == "dossier-q-cp":
                     for route, filename in PAGES.items():
                         data = data.replace(f'href="{filename}"'.encode(), f'href="{route}"'.encode())

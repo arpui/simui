@@ -33,3 +33,36 @@ class TestAtles(unittest.TestCase):
                 status,body,mime,_ = cp.pagina(key)
                 self.assertEqual((status,body),(200,file.encode()))
                 self.assertEqual(mime.startswith('text/html'),file.endswith('.html'))
+
+    def test_descarregues_q(self):
+        with TemporaryDirectory() as tmp, patch.object(cp.design, 'neudet_root', return_value=tmp):
+            root = Path(tmp)/'disseny/experiments/esp3f/cp0'
+            root.mkdir(parents=True)
+            for key, filename in cp.DOWNLOADS.items():
+                self.assertEqual(cp.pagina(key)[0], 404)
+                file = root/filename
+                file.write_bytes(b'original')
+                status, body, mime, headers = cp.pagina(key)
+                self.assertEqual((status, body), (200, b'original'))
+                self.assertEqual(mime.startswith('application/pdf'), key == 'pdf-q')
+                self.assertEqual(headers['Content-Disposition'], f'attachment; filename="{filename}"')
+                file.unlink()
+                file.symlink_to(root/'other')
+                (root/'other').write_bytes(b'other')
+                self.assertEqual(cp.pagina(key)[0], 404)
+
+    def test_arxiu_q(self):
+        import re
+        static = Path(cp.__file__).parent/'static'
+        self.assertIn('href="/lab/q"', (static/'index.html').read_text())
+        page = (static/'q.html').read_text()
+        self.assertIn('sandbox="allow-scripts"', page)
+        self.assertIn('depèn de S', page)
+        self.assertIn('lectors lineals', page)
+        groups = page.split('const groups = {')[1].split('};')[0]
+        routes = set(re.findall(r"'([a-z0-9]+(?:-[a-z0-9]+)+)'", groups))
+        routes.update(re.findall(r'href="#([^"]+)"', page))
+        self.assertTrue({'dossier-q-cp', 'finestres-lliures-cp', 'informe-finestres-lliures',
+                         'perfil-cp', 'canvi-cp', 'replica-b1-cp'} <= routes)
+        self.assertFalse(routes - cp.PAGES.keys())
+        self.assertEqual(set(re.findall(r'href="/lab/cp0/([^"]+)"', page)), cp.DOWNLOADS.keys())
