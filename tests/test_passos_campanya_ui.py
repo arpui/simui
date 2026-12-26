@@ -3,7 +3,8 @@
 Què es fixa
 -----------
 - **Test bessó:** es llegeixen els fitxers reals de `fin_caixa_01` (`NEUDET_ROOT/disseny/campanyes/fin_caixa_01/passos/`):
-  set passos, estats `fet×6, pendent×1` (neudet 83937650: Geant4 i judici fets, porta invalidada), s'obre el darrer que no és pendent (el 6è), procedència neta.
+  set passos, amb els estats que diu el seu índex (des de neudet f6259901, tots fets); s'obre el darrer que no és pendent. El cas
+  «pendent» es prova amb una còpia on el 7è s'hi posa a mà.
 - **La UI no calcula res:** el lector només passa el que hi ha a les fitxes. La mida del tub surt del catàleg de neudet
   (`Rcan`), i el `radi` de la geometria és el de la **corona** (distància a la font), no el del tub: divergència fixada.
 - **Les altres campanyes no canvien:** només surten les que tenen `passos/index.json`.
@@ -71,9 +72,7 @@ def test_fin_caixa_01_set_passos_amb_els_estats_reals(tot):
     assert [p["id"] for p in tot["passos"]] == [e["id"] for e in sorted(idx["passos"], key=lambda e: e["ordre"])]
     ordre = sorted(idx["passos"], key=lambda e: e["ordre"])
     assert [p["estat"] for p in tot["passos"]] == [e["estat"] for e in ordre]
-    # neudet 83937650: els passos 5 i 6 són fets i el 7 (tancament) és l'únic pendent
-    assert [p["estat"] for p in tot["passos"]] == ["fet", "fet", "fet", "fet", "fet", "fet", "pendent"]
-    assert [p["estat_text"] for p in tot["passos"]][3] == "fet" and [p["estat_text"] for p in tot["passos"]][6] == "pendent"   # l'estat va amb text, no només color
+    assert [p["estat_text"] for p in tot["passos"]] == [e["estat"].replace("_", " ") for e in ordre]   # text, no només color
     # el pas 5 diu que la porta és invalidada (és d'on ho llegeix el comparador del perfil)
     assert any("invalidada" in x for x in tot["passos"][4]["fitxa"]["surt"])
     assert tot["regla"] == idx["regla"] and tot["titol"] == idx["titol"]
@@ -82,7 +81,7 @@ def test_fin_caixa_01_set_passos_amb_els_estats_reals(tot):
 
 @real
 def test_obre_el_darrer_pas_que_no_es_pendent(tot):
-    assert tot["obre"] == 5 and tot["passos"][tot["obre"]]["estat"] == "fet" and tot["passos"][tot["obre"] + 1]["estat"] == "pendent"
+    assert tot["obre"] == max(i for i, p in enumerate(tot["passos"]) if p["estat"] != "pendent")
 
 
 @real
@@ -115,8 +114,8 @@ def test_la_fitxa_conserva_els_camps_de_neudet_sense_tocar_res(tot):
 
 @real
 def test_els_pendents_porten_la_pregunta_i_cap_figura(tot):
-    for p in tot["passos"][6:]:
-        assert p["pregunta"] and p["estat"] == "pendent"
+    for p in [p for p in tot["passos"] if p["estat"] == "pendent"]:
+        assert p["pregunta"]
         assert p["fitxa"]["vistes"] == [] and p["fitxa"]["fet"] == [] and p["fitxa"]["aprenem"] is None
 
 
@@ -150,8 +149,9 @@ def test_la_llista_porta_fin_caixa_01_i_cap_campanya_sense_passos():
 def test_pagina_els_set_passos_en_linia_amb_estat_en_text(tot, tmp_path):
     h = _js("psLinia(R, R.obre)", tot, tmp_path)
     assert h.count('data-pas="') == 7 and h.count('aria-current="step"') == 1
-    assert 'data-pas="5"' in h.split('aria-current="step"')[0].rsplit("<li>", 1)[1]
-    assert h.count(">fet<") == 6 and h.count(">en curs<") == 0 and h.count(">pendent<") == 1
+    assert f'data-pas="{tot["obre"]}"' in h.split('aria-current="step"')[0].rsplit("<li>", 1)[1]
+    for e in ("fet", "en curs", "pendent"):
+        assert h.count(f">{e}<") == sum(p["estat_text"] == e for p in tot["passos"])
 
 
 @real
@@ -183,7 +183,10 @@ def test_pagina_pas_4_els_dos_finalistes_i_amb_les_seves_corones(tot, tmp_path):
 @real
 @node
 def test_pagina_pendent_diu_encara_no_s_ha_fet_i_mostra_la_pregunta(tot, tmp_path):
-    h = _js("psPas(R, 6)", tot, tmp_path)
+    d = json.loads(json.dumps(tot))   # fin_caixa_01 ja no té cap pas pendent: se n'hi posa un a la còpia
+    d["passos"][6].update(estat="pendent", estat_text="pendent")
+    d["passos"][6]["fitxa"].update(vistes=[], fet=[], surt=[], aprenem=None)
+    h = _js("psPas(R, 6)", d, tmp_path)
     assert "Encara no s&#39;ha fet" in h or "Encara no s'ha fet" in h
     assert tot["passos"][6]["pregunta"].split()[0] in h and "Límits" in h
 
@@ -378,3 +381,56 @@ def test_rutes_de_l_api(tmp_path, monkeypatch):
     assert api.passos("c1")["passos"][0]["id"] == "01"
     srv = (ROOT / "src" / "simui" / "server.py").read_text(encoding="utf-8")
     assert "/api/passos/llista" in srv and "/api/passos" in srv
+
+
+# ── què és fix i què és lliure (`parametres` de l'índex) ─────────────────────────────────────────────
+def _index_real(camp):
+    f = _NEU / PC.CAMP_REL / camp / PC.PASSOS_DIR / PC.INDEX_FITXER
+    return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+
+
+@node
+@pytest.mark.parametrize("camp, lliures", [("fin_caixa_01", 2), ("fin_caixa_02", 4)])
+def test_pagina_parametres_dels_fitxers_reals(camp, lliures, tmp_path):
+    idx = _index_real(camp)
+    if "parametres" not in idx:
+        pytest.skip(f"el neudet de NEUDET_ROOT no porta `parametres` a {camp} (branca claude/festive-wright-29pcdd)")
+    tot = PC.passos(camp)
+    assert tot["parametres"] == idx["parametres"] and not tot["avisos"]
+    h = _js("psTot(R, 0)", tot, tmp_path)
+    bloc = h[h.index('<details class="ps-par" open>'):h.index("</details>")]
+    assert bloc.count('class="ps-lliure"') == bloc.count(">lliure<") == lliures
+    assert bloc.count("<li") == len(idx["parametres"])
+    titols = re.findall(r"<h6>(.*?)</h6>", bloc)
+    assert titols == ["He-3", "Caixa de PE", "Finestres", "Font"]
+    for p in idx["parametres"]:
+        assert p["nom"].split("'")[0] in bloc
+    assert h.index("Objectiu:") < h.index("ps-par") < h.index("ps-linia")
+
+
+def _idx_param(**kw):
+    return dict({"schema": PC.SCHEMA_INDEX, "campanya": "c1", "titol": "C1", "regla": {}, "passos": [
+        {"id": "01", "ordre": 1, "titol": "u", "estat": "fet", "pregunta": "?", "fitxer": "01.json"}]}, **kw)
+
+
+@node
+def test_parametre_amb_estat_grup_o_clau_desconeguts_avisa_i_la_resta_es_veu(tmp_path, monkeypatch):
+    _faux(tmp_path, monkeypatch, pas=_fitxa(), index=_idx_param(parametres=[
+        {"grup": "he3", "nom": "Tubs", "estat": "mig", "valor": "18"},
+        {"grup": "sostre", "nom": "Sostre", "estat": "fix", "valor": "no"},
+        {"grup": "font", "nom": "Font", "estat": "lliure"}]))
+    t = PC.passos("c1")
+    a = " ".join(t["avisos"])
+    assert "'mig'" in a and "'sostre'" in a and "['valor']" in a
+    h = _js("psTot(R, 0)", t, tmp_path)
+    assert ">mig<" in h and "Grup desconegut: sostre" in h and "sense dada a la fitxa" in h
+    assert h.count('class="ps-lliure"') == 1 and "ps-linia" in h
+
+
+@node
+def test_index_sense_parametres_no_pinta_res_ni_avisa(tmp_path, monkeypatch):
+    _faux(tmp_path, monkeypatch, pas=_fitxa(), index=_idx_param())
+    t = PC.passos("c1")
+    assert t["parametres"] is None and not any("paràmetre" in a or "`parametres`" in a for a in t["avisos"])
+    h = _js("psTot(R, 0)", t, tmp_path)
+    assert "ps-par" not in h and "fix i què és lliure" not in h

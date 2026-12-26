@@ -107,6 +107,10 @@ border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:12.5px;
 .ps-llegenda{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11.5px;margin-top:4px}
 .ps-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
 .ps-anterior-seguent{margin-top:14px;display:flex;gap:8px}
+.ps-par{margin:6px 0;font-size:12px}.ps-par summary{cursor:pointer;font-weight:600}
+.ps-par-grups{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:4px 14px;margin-top:4px}
+.ps-par h6{margin:2px 0;font-size:12px}.ps-par ul{list-style:none;margin:0;padding:0}
+.ps-par li{padding:1px 4px;border-left:3px solid transparent}.ps-par li.ps-lliure{background:#fff1cc;border-left-color:#b7791f}
 .ps-capcalera{margin:4px 0}.ps-seg{font-size:13px}.ps-fonts{margin-top:10px}
 .pf-barra{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
 .pf-barra label{font-size:12.5px}.pf-barra input[type=number]{width:84px}.pf-barra input[type=range]{width:240px;vertical-align:middle}
@@ -3228,13 +3232,29 @@ function psProvenanca(d){
   if(d.citable && g.commit) h += `<div class="hint">Procedència neta: fitxes generades amb neudet <code>${escD(g.commit)}</code> (sense canvis sense commatar).</div>`;
   return h;
 }
+// Què és fix i què és lliure: `parametres` de l'índex, tal com ve. Sense el camp, no es pinta res.
+const PS_GRUPS = [['he3', 'He-3'], ['caixa', 'Caixa de PE'], ['finestres', 'Finestres'], ['font', 'Font']];
+function psParametres(ps, obert){
+  if(!ps || !ps.length) return '';
+  const coneguts = PS_GRUPS.map(g => g[0]);
+  const grups = PS_GRUPS.concat([...new Set(ps.map(p => p.grup).filter(g => !coneguts.includes(g)))]
+    .map(g => [g, 'Grup desconegut: ' + (g === undefined ? 'sense nom' : g)]));
+  const fila = p => `<li class="${p.estat === 'lliure' ? 'ps-lliure' : ''}"><span class="tag ${p.estat === 'lliure' ? 't-wa' : 't-nt'}">` +
+    `${psCela(p.estat)}</span> <b>${psCela(p.nom)}:</b> ${psCela(p.valor)}</li>`;
+  const cos = grups.map(([id, nom]) => {
+    const xs = ps.filter(p => p.grup === id);
+    return xs.length ? `<div><h6>${escD(nom)}</h6><ul>${xs.map(fila).join('')}</ul></div>` : '';
+  }).join('');
+  return `<details class="ps-par"${obert === false ? '' : ' open'}><summary>Què és fix i què és lliure</summary><div class="ps-par-grups">${cos}</div></details>`;
+}
 function psTot(d, i){
   const r = d.regla || {};
   const t = r.tolerancia || {};
   const regla = Object.keys(r).length ? `<div class="hint ps-regla"><b>Objectiu:</b> ${escD(r.text)}<br>Regla <code>${escD(r.nom)}</code>: ${escD(r.finestres)} finestres · ` +
     `tolerància ${escD(typeof t === 'object' ? 'relativa ' + t.relativa + ', mínima ' + t.minima + ' (' + t.nivell + ')' : t)} · ` +
     `${e3K(r.N_comuna)} neutrons emesos per la font (N) comuns</div>` : '';
-  return `<div class="ps-capcalera"><b>${escD(d.titol || d.campanya)}</b> <span class="hint">· campanya <code>${escD(d.campanya)}</code></span>${regla}</div>` +
+  return `<div class="ps-capcalera"><b>${escD(d.titol || d.campanya)}</b> <span class="hint">· campanya <code>${escD(d.campanya)}</code></span>${regla}` +
+    psParametres(d.parametres, PS.parObert) + '</div>' +
     psProvenanca(d) +
     `<div class="ps-wrap"><nav class="ps-nav" aria-label="Passos de la campanya">${psLinia(d, i)}</nav>` +
     `<div class="ps-pas">${psPas(d, i)}` +
@@ -3264,6 +3284,8 @@ function psPinta(){
   Q('#e-ps-comte').textContent = `${PS.d.passos.length} passos · obert el ${PS.d.passos[PS.i].ordre}`;
   div.innerHTML = (cs.length > 1 ? `<label>Campanya <select id="e-ps-sel">${cs.map(c => `<option value="${escD(c.id)}" ${c.id === PS.id ? 'selected' : ''}>${escD(c.titol || c.id)}</option>`).join('')}</select></label>` : '') +
     psTot(PS.d, PS.i);
+  const par = Q('#e-passos .ps-par');
+  if(par) par.ontoggle = () => { PS.parObert = par.open; };
   const sel = Q('#e-ps-sel');
   if(sel) sel.onchange = () => psCarrega(sel.value);
   QA('#e-passos [data-pas]').forEach(b => b.onclick = () => { PS.i = Number(b.dataset.pas); psPinta(); });
@@ -3680,6 +3702,15 @@ const PF_COMP = ['C1 caixa', 'A', 'I'];
 const PF_MODELS = [['radi', 'radi'], ['corona', 'corona'], ['tub', 'tub']];
 const PF_MODELS_NOM = {radi: 'error de R correlat per radi', corona: 'correlat per corona', tub: 'independent per tub'};
 function pfSiNo(ok, si, no){ return `<span class="tag ${ok ? 't-ok' : 't-no'}">${ok ? si : no}</span>`; }
+// La porta (quocient ≤ llindar) la pot invalidar neudet al pas 05_geant4 (`cmp.porta`): llavors cap quocient no passa de registre.
+function pfInv(){ return !!(PF.cmp && PF.cmp.porta && PF.cmp.porta.invalidada); }
+const PF_REG = '<span class="tag t-no">registre, no vàlid</span>';
+function pfAvisPorta(){
+  const P = PF.cmp.porta;
+  if(!P || !P.invalidada) return '';
+  return '<div class="pf-reg-av"><b>Porta invalidada.</b> ' + escD(P.motiu) + ' Els quocients amb el C1 d\'aquesta pàgina són ' + PF_REG +
+    ': no s\'han de citar com a resultat i cap candidat no hi surt com a guanyador. Font: <code>' + escD(P.font) + '</code>.</div>';
+}
 function pfFamMax(uf){
   let m = -1, f = null; Object.keys(uf || {}).forEach(k => { const x = Math.max(...uf[k]); if(x > m){ m = x; f = k; } });
   return {u: m, familia: f};
@@ -3710,15 +3741,6 @@ function pfCompNivells(){
   const dC = PF.fd['C1 caixa'], W = PF.W, iN = PF.iN;
   const P = dC && pfPartW(dC, W);
   if(!P || !P.talls.length) return pfSenseParticio(dC || {}, W);
-// La porta (quocient ≤ llindar) la pot invalidar neudet al pas 05_geant4 (`cmp.porta`): llavors cap quocient no passa de registre.
-function pfInv(){ return !!(PF.cmp && PF.cmp.porta && PF.cmp.porta.invalidada); }
-const PF_REG = '<span class="tag t-no">registre, no vàlid</span>';
-function pfAvisPorta(){
-  const P = PF.cmp.porta;
-  if(!P || !P.invalidada) return '';
-  return '<div class="pf-reg-av"><b>Porta invalidada.</b> ' + escD(P.motiu) + ' Els quocients amb el C1 d\'aquesta pàgina són ' + PF_REG +
-    ': no s\'han de citar com a resultat i cap candidat no hi surt com a guanyador. Font: <code>' + escD(P.font) + '</code>.</div>';
-}
   const talls = P.talls[pfCtIdx(dC)];
   let h = `<h4>u en tres nivells · partició ${escD(pfTallsTxt(talls))} · N ${pfN(dC.N[iN])}</h4><div class="tblwrap"><table class="tbl"><thead><tr><th>detector</th><th>origen</th><th>estat</th><th>u agregada</th><th>u per família (màx.)</th><th>u pitjor espectre</th></tr></thead><tbody>`;
   const cond = [];

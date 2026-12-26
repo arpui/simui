@@ -31,6 +31,10 @@ SCHEMA_INDEX = "neudet_passos_v1"
 SCHEMA_PAS = "neudet_pas_v1"
 CATALEG_REL = "mc/geant4/detector/config/tubs.json"
 ESTATS = ("fet", "en_curs", "pendent")
+# `parametres` de l'índex (opcional): què és fix i què és lliure. Mai es dedueix del `campanya.yaml`.
+PARAM_GRUPS = ("he3", "caixa", "finestres", "font")
+PARAM_ESTATS = ("fix", "lliure")
+CLAUS_PARAM = ("grup", "nom", "estat", "valor")
 #: el text amb què es mostra l'estat (mai només color; contracte).
 ESTAT_TEXT = {"fet": "fet", "en_curs": "en curs", "pendent": "pendent"}
 CLAUS_INDEX_PAS = ("id", "ordre", "titol", "estat", "pregunta", "fitxer")
@@ -175,6 +179,29 @@ def _pas(dir_: Path, entrada: Dict[str, Any], cataleg: Dict[str, Dict[str, Any]]
     return out
 
 
+def _parametres(x: Any, avisos: List[str]) -> Any:
+    """`parametres` tal com ve (`None` si l'índex no en porta); el que no s'entén es diu i no atura res."""
+    if x is None:
+        return None
+    if not isinstance(x, list):
+        avisos.append(f"`parametres` de {INDEX_FITXER} no és una llista: {x!r}")
+        return None
+    bons = []
+    for i, p in enumerate(x):
+        if not isinstance(p, dict):
+            avisos.append(f"`parametres`[{i}] no és un objecte: {p!r}")
+            continue
+        qui = f"el paràmetre {p.get('nom', i)!r}"
+        falten = [k for k in CLAUS_PARAM if k not in p]
+        if falten:
+            avisos.append(f"{qui} no porta {falten}.")
+        for clau, valids in (("grup", PARAM_GRUPS), ("estat", PARAM_ESTATS)):
+            if clau in p and p[clau] not in valids:
+                avisos.append(f"{qui} té el {clau} desconegut {p[clau]!r} (els coneguts són {list(valids)}).")
+        bons.append(p)
+    return bons
+
+
 def passos(id_: str) -> Dict[str, Any]:
     """Tot el que el Laboratori pinta d'una campanya pas a pas. Vegeu el docstring del mòdul."""
     dir_ = _arrel() / _id_valid(id_) / PASSOS_DIR
@@ -206,6 +233,7 @@ def passos(id_: str) -> Dict[str, Any]:
     return {
         "schema": idx.get("schema"), "campanya": idx.get("campanya") or id_, "titol": idx.get("titol"),
         "regla": idx.get("regla"), "passos": llista_passos,
+        "parametres": _parametres(idx.get("parametres"), avisos),
         "obre": no_pend[-1] if no_pend else 0,
         "meta": meta, "citable": cit, "avisos_meta": avis_meta, "avisos": avisos,
         "rel": f"{CAMP_REL}{id_}/{PASSOS_DIR}/",
