@@ -361,3 +361,16 @@ cada constant la línia on el text és ara; el número escrit a mà només és e
 `schema()` peta amb «neudet ha canviat» (mai s'inventa una línia). `tests/test_linies_ancora.py` busca cada àncora pel seu compte,
 exigeix que la UI citi aquella línia, que no quedi cap `*_LINIA` sense àncora i que, desplaçant neudet N línies, totes les
 referències es desplacin N.
+
+
+## Laboratori: «Mètode i marc» i «Lab CP» (2026-12-26)
+
+- **Mètode i marc** (`marc.py`, `GET /api/marc`): trossos literals de `METODE_GENERAL.md`, `teoria/README.md` i `teoria/MARC.md`
+  de neudet, tallats pels seus títols. «Adoptat», «idea oberta» i «proposta» surten de les paraules del document, no de la UI.
+  L'interval sense suposar res al costat del ± del lector es llegeix de `x35_sense_suposar/resultat/costat/costat.json`
+  (`neudet_costat_v1`); mentre neudet no l'escrigui, la vista ho diu.
+- **Lab CP** (`atles_cp.py`, `GET /api/labcp` i `/lab/cp0/<clau>`): els 127 documents de `disseny/experiments/esp3f/cp0/`,
+  per grup, tema i document. Els visors van en un `iframe` tancat; els informes els dona format la pàgina.
+- **Si a neudet li falten fitxers** (`neudet_branques.py`): es diu d'on llegeix la consola, a quina branca ja baixada són i
+  les ordres per veure-la en un worktree a part. Mai no es llegeix el contingut d'una altra branca.
+- La pestanya «Mètode» d'abans es diu ara «Mètode ESP-3».

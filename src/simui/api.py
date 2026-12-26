@@ -618,6 +618,19 @@ def esp3_campanyes() -> Dict[str, Any]:
     return EC.campanyes()
 
 
+def labcp() -> Dict[str, Any]:
+    """Laboratori · Lab CP: el menú de documents de neudet (CP.0 a QSL.6) i, si en falten, on són. Vegeu `atles_cp.menu`."""
+    from . import atles_cp
+    return atles_cp.menu()
+
+
+def marc() -> Dict[str, Any]:
+    """Laboratori · «Mètode i marc»: els trossos dels documents de neudet, amb què és adoptat i què és proposta.
+    Només lectura. Vegeu `marc.marc`."""
+    from . import marc as MA
+    return MA.marc()
+
+
 def passos_llista() -> Dict[str, Any]:
     """Laboratori · campanya pas a pas: les campanyes de neudet amb `passos/index.json` (contracte
     `neudet_passos_v1`). Només lectura; les altres campanyes no hi surten i no canvien. Vegeu `passos_campanya.py`."""

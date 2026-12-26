@@ -158,6 +158,10 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/passos":                            # només lectura (GET): campanya pas a pas, `neudet_passos_v1`
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             self._tracta(api.passos, q.get("id", ""))
+        elif path == "/api/labcp":                             # només lectura (GET): Lab CP, el menú i què hi falta
+            self._tracta(api.labcp)
+        elif path == "/api/marc":                              # només lectura (GET): mètode i marc, trossos dels documents
+            self._tracta(api.marc)
         elif path == "/api/esp3/galeria":                      # només lectura (GET): LAB-D3C, banc de geometries
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             self._tracta(api.esp3_galeria, q.get("id", ""))

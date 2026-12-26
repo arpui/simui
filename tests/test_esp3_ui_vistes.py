@@ -196,7 +196,7 @@ def test_besso_les_quatre_vistes_renderitzen_sobre_l_exemple_sintetic():
         assert c["id"] in val
     assert "SINTÈTIC" in val and "Porta B" in val and "Pendent" in val
     avis = _js("e3Avis(R)", v)
-    assert "DADES SINTÈTQUES" in avis and "cap xifra és citable" in avis.lower()
+    assert "DADES SINTÈTIQUES" in avis and "cap xifra és citable" in avis.lower()
 
 
 @real

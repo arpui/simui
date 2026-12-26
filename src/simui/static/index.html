@@ -23,6 +23,8 @@ border-radius:4px;font-size:13px;font-weight:400;cursor:pointer;font-family:inhe
 .pg main{display:grid;grid-template-columns:minmax(330px,420px) 1fr;gap:0;min-height:calc(100vh - 62px)}
 main{display:grid;grid-template-columns:minmax(330px,420px) 1fr;gap:0;min-height:calc(100vh - 62px)}
 @media (max-width:900px){main,.pg main{grid-template-columns:minmax(0,1fr)}}
+.pg main.sense-aside{grid-template-columns:minmax(0,1fr)}
+.pg main.sense-aside > aside{display:none}
 aside{border-right:1px solid var(--line);padding:18px 22px 40px;overflow:auto}
 section.out{padding:18px 24px 40px;min-width:0}
 h2{font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);
@@ -114,7 +116,7 @@ border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:12.5px;
 .ps-capcalera{margin:4px 0}.ps-seg{font-size:13px}.ps-fonts{margin-top:10px}
 .pf-barra{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
 .pf-barra label{font-size:12.5px}.pf-barra input[type=number]{width:84px}.pf-barra input[type=range]{width:240px;vertical-align:middle}
-.pf-grup{margin:14px 0 4px}.pf-cartes{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
+.pf-grup{margin:14px 0 4px}.pf-cartes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,470px),1fr));gap:12px}
 .pf-carta{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fff;min-width:0}.pf-carta h5{margin:0 0 4px;font-size:14px}
 .pf-estat{font-style:italic}
 .pf-objectiu{margin:6px 0 10px;padding:8px 12px;border-left:4px solid var(--accent);background:var(--panel);border-radius:4px;font-size:13.5px}
@@ -240,6 +242,13 @@ svg.bloc.mou, svg.blocl.mou{cursor:crosshair;outline:2px solid #c00000}
 .tblw table{width:100%}
 .tblw td{word-break:break-word;vertical-align:top;white-space:normal}
 .tblw .ro{white-space:normal}
+.kresp .tblw table.tbl td,.ma-bloc .tblw table.tbl td{white-space:normal}   /* «table.tbl td» guanya «.tblw td»: sense això, el text llarg surt tallat */
+.ma-bloc{border-top:1px solid var(--line);padding:6px 0 10px;margin-top:10px}
+#e-marc{overflow-wrap:anywhere}
+.ma-bloc h4{font-size:16px;margin:8px 0}
+#e-cp-text h4,#e-marc details h4{font-size:18px}#e-cp-text h5,#e-marc details h5{font-size:15px;margin:16px 0 6px}
+.ma-cap{border-left:3px solid var(--line);padding-left:10px}
+.nd-ref{border-bottom:1px dotted currentColor}
 .kv{border-bottom:1px solid var(--line);padding:6px 0}
 .kv .ro{white-space:normal}
 .compta{margin:8px 0}
@@ -659,7 +668,9 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
 <section class="out">
   <div id="e-avis"></div>
   <div class="tabs" id="e-sub">
-    <button class="on" data-sub="metode">Mètode</button>
+    <button class="on" data-sub="marc">Mètode i marc</button>
+    <button data-sub="atles">Lab CP</button>
+    <button data-sub="metode">Mètode ESP-3</button>
     <button data-sub="demanda">Demanda</button>
     <button data-sub="avaluacio">Avaluació</button>
     <button data-sub="diagnostic">Diagnòstic</button>
@@ -671,7 +682,6 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
     <button data-sub="cfast" id="e-sub-cfast" hidden>C-FAST</button>
     <button data-sub="passos" id="e-sub-passos" hidden>Campanya pas a pas</button>
     <button data-sub="perfil" id="e-sub-perfil" hidden>Perfil de capacitat</button>
-    <button data-sub="atles" aria-controls="e-atles">Atles de tubs</button>
     <button data-sub="funcionals" aria-controls="e-funcionals">Funcionals</button>
   </div>
   <div class="panel" id="e-selbar" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:10px 0">
@@ -685,7 +695,11 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
     <label id="e-cf-esp-wrap" hidden>Espectre <select id="e-cf-esp"></select></label>
     <span class="hint" id="e-sel-pista">candidat · motor · parella: pendents (export de neudet §2.3)</span>
   </div>
-  <article class="card" data-e-sub="metode"><header><h3>Mètode</h3><span class="hint" id="e-met-comte"></span></header>
+  <article class="card" data-e-sub="marc">
+    <header><h3>Mètode i marc</h3><span class="hint">Text de neudet, tal com és escrit</span></header>
+    <div id="e-marc" style="padding:4px 14px 14px"></div>
+  </article>
+  <article class="card" data-e-sub="metode" hidden><header><h3>Mètode ESP-3</h3><span class="hint" id="e-met-comte"></span></header>
     <div id="e-metode"></div></article>
   <article class="card" data-e-sub="demanda" hidden><header><h3>Demanda</h3><span class="hint" id="e-dem-comte"></span></header>
     <div id="e-demanda"></div></article>
@@ -716,57 +730,14 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
     <div id="e-perfil" style="padding:4px 14px 14px"></div>
   </article>
   <article class="card" data-e-sub="atles" hidden>
-    <header><h3>Camp de resposta · CP.0–3</h3>
-      <label>Veure <select id="e-atles-page">
-        <option value="atles">Atles i generadors</option><option value="gradient">Gradient i moviment</option>
-        <option value="pilot">Atles 50 cm i soroll · CP.1g–2b</option><option value="informe-pilot">Informe del pilot</option><option value="protocol-camp">Protocol del camp</option>
-        <option value="trajectories">Trajectòries i K · CP.3</option><option value="informe-k">Guia de K i B1</option><option value="protocol-k">Protocol CP.3</option>
-        <option value="supervivencia">Supervivència virtual · CP.4</option><option value="informe-sv">Guia i validació CP.4</option>
-        <option value="operador">Operador local de PE · CP.5</option><option value="informe-op">Guia i costos CP.5</option>
-        <option value="reduccio">Llindar, angles i malla · CP.5c–f</option><option value="informe-reduccio">Resultats CP.5c–f</option><option value="protocol-reduccio">Protocol CP.5c–f</option>
-        <option value="cp6">Camp buit x04 · CP.6</option><option value="informe-cp6">Informe CP.6</option><option value="protocol-cp6">Protocol CP.6</option>
-        <option value="cp7">Vora i ombra · CP.6b–7b</option><option value="informe-cp7">Informe CP.7</option><option value="protocol-cp7">Protocol CP.7</option>
-        <option value="qsl6">QSL.6 · Geometries i intervals</option><option value="informe-qsl6">Informe QSL.6</option><option value="protocol-qsl6">Protocol QSL.6</option>
-        <option value="qsl5">QSL.5 · Sense informació de font</option><option value="informe-qsl5">Informe QSL.5</option><option value="protocol-qsl5">Protocol QSL.5</option><option value="control-qsl5">Contraexemples QSL.5</option>
-        <option value="qsl4">QSL.4 · Les 26 geometries i el lector</option><option value="informe-qsl4">Informe QSL.4</option><option value="protocol-qsl4">Protocol QSL.4</option>
-        <option value="lector-qsl">Q, S i el lector · Estat i decisió</option>
-        <option value="qsl">QSL · Detector, font i lector</option><option value="informe-qsl">Informe QSL.0–3</option><option value="protocol-qsl">Protocol QSL</option><option value="metode-qsl">Mètode i reproducció QSL</option>
-        <option value="finestres-lliures-cp">Q · Mapa de finestres lliures</option><option value="informe-finestres-lliures">Teoria i finestres lliures</option><option value="protocol-finestres-lliures">Protocol de finestres lliures</option>
-        <option value="dossier-q-cp">Q · Dossier de recerca</option><option value="index-q-cp">Arxiu Q</option>
-        <option value="perdues-q-cp">Q · Separació de pèrdues</option><option value="informe-perdues-q">Informe de pèrdues</option><option value="protocol-perdues-q">Protocol de pèrdues</option>
-        <option value="ambiguitat-q-cp">Q · Informació sense lector</option><option value="informe-ambiguitat-q">Ambigüitat per finestra</option><option value="protocol-ambiguitat-q">Protocol d’ambigüitat</option>
-        <option value="fora-q-cp">Q · Lector i extrapolació</option><option value="informe-fora-q">Diagnòstic de fora</option><option value="integracio-q">Integració de Q</option>
-        <option value="replica-b1-cp">Q · Sis parelles B1</option><option value="informe-replica-b1">Informe de les sis parelles</option><option value="protocol-replica-b1">Protocol de les sis parelles</option>
-        <option value="replica-q-cp">Q · 30 repeticions</option><option value="informe-replica-q">Informe de repetibilitat</option><option value="protocol-replica-q">Protocol de repetibilitat</option>
-        <option value="xarxa-q-cp">Q · Contrast B1</option><option value="informe-xarxa-q">Informe del contrast B1</option>
-        <option value="ombra-caixa18-cp">Q · Correcció d’ombres</option><option value="protocol-xarxa-q">Protocol Q amb B1</option>
-        <option value="genera-q-cp">Q · Geometries noves</option><option value="informe-genera-q">Informe de generació Q</option><option value="protocol-genera-q">Protocol de generació Q</option><option value="suport-genera-q">Control del model d’ombres</option>
-        <option value="disseny-q-cp">Q · Selecció i marge d’error</option><option value="informe-disseny-q">Informe de disseny Q</option><option value="bibliografia-q">Bibliografia Q</option><option value="protocol-disseny-q">Protocol de disseny Q</option>
-        <option value="contrastos-cp">Qualitat exclusiva</option><option value="informe-contrastos">Informe de contrastos</option><option value="protocol-contrastos">Protocol de contrastos</option>
-        <option value="perfil-cp">Perfil per energia</option><option value="informe-perfil">Informe del perfil</option><option value="protocol-perfil">Protocol del perfil</option>
-        <option value="canvi-cp">Canvi de banc</option><option value="informe-canvi">Informe del canvi</option><option value="protocol-canvi">Protocol del canvi</option>
-        <option value="subespais-cp">Canvis espectrals</option><option value="informe-subespais">Informe de canvis espectrals</option><option value="protocol-subespais">Protocol de canvis espectrals</option>
-        <option value="parelles-cp">Canals complementaris</option><option value="informe-parelles-cp">Informe de parelles</option><option value="protocol-parelles-cp">Protocol de parelles</option>
-        <option value="innovacio">Informació pendent</option><option value="informe-innovacio">Informe de posicions</option><option value="protocol-innovacio">Protocol de posicions</option>
-        <option value="projeccio">Projecció i cerca</option><option value="informe-projeccio">Informe de projecció</option><option value="protocol-projeccio">Protocol de projecció</option>
-        <option value="volum">Volum i informació</option><option value="informe-volum">Informe del volum</option><option value="protocol-volum">Protocol del volum</option>
-        <option value="terna">Terna 3D</option><option value="informe-terna">Informe de la terna</option><option value="protocol-terna">Protocol de la terna</option>
-        <option value="signatures">Signatures ideals</option><option value="informe-signatures">Informe de signatures</option><option value="protocol-signatures">Protocol de signatures</option>
-        <option value="continu">Invers continu i lectura</option><option value="informe-continu">Informe del continu</option><option value="protocol-continu">Protocol del continu</option>
-        <option value="tria">Cribratge · camp buit i radial</option><option value="informe-tria">Informe de cribratge</option><option value="protocol-tria">Protocol de cribratge</option>
-        <option value="cp8def">Cordes i transferència · CP.8d–f</option><option value="informe-cp8def">Informe CP.8d–f</option><option value="protocol-cp8def">Protocol CP.8d–f</option>
-        <option value="cp8bc">Convergència i interfícies · CP.8b–c</option><option value="informe-cp8bc">Informe CP.8b–c</option><option value="protocol-cp8bc">Protocol CP.8b–c</option>
-        <option value="cp8">Malla, material i cost · CP.7c–8a</option><option value="informe-cp8">Informe CP.8a</option><option value="protocol-cp8">Protocol CP.8a</option>
-        <option value="ombra">Ombra i finestres · CP.1</option><option value="protocol-ombra">Protocol d’ombra</option>
-        <option value="forma">Forma i selecció · CP.1b–d</option><option value="informe-forma">Informe de forma</option>
-        <option value="unitat">Tubs i llistes · CP.1f/e</option><option value="informe-unitat">Informe per tub</option>
-        <option value="protocol-unitat">Protocol per tub</option><option value="inventari-cp2">Inventari CP.2</option>
-        <option value="protocol-forma">Protocol de forma</option><option value="protocol-cp0">Protocol inicial</option>
-        <option value="informe">Decisions i límits</option><option value="protocol">Protocol de l’atles</option>
-        <option value="origen">Antecedent CP.0</option><option value="prediccions">Prediccions congelades</option>
-      </select></label>
-    </header>
-    <iframe id="e-atles" title="Atles de tubs i documentació" sandbox="allow-scripts" style="border:0;width:100%;height:78vh"></iframe>
+    <header><h3>Lab CP · del CP.0 al QSL.6</h3><span class="hint" id="e-cp-comte"></span></header>
+    <div style="padding:4px 14px 14px">
+      <div id="e-cp-falta"></div>
+      <label>Tema <select id="e-cp-tema"></select></label>
+      <div class="tabs" id="e-cp-docs" style="margin:8px 0"></div>
+      <iframe id="e-atles" title="Visor del Lab CP" sandbox="allow-scripts" style="border:0;width:100%;height:78vh" hidden></iframe>
+      <div id="e-cp-text" class="kresp" hidden></div>
+    </div>
   </article>
   <article class="card" data-e-sub="funcionals" hidden>
     <header><h3>Funcionals · ESP-3F</h3><span class="hint">Només lectura · esquema provisional i exploratori</span></header>
@@ -814,7 +785,7 @@ function e3Eix(dem){
 function e3Avis(v){
   const p = v.avaluacio, parts = [];
   if(p.sintetic || v.avis && v.avis.some(a => a.startsWith('SINTÈTIC')))
-    parts.push('<div class="panel warn"><b>DADES SINTÈTQUES — cap xifra és citable.</b> L\'exemple usa respostes R ' +
+    parts.push('<div class="panel warn"><b>DADES SINTÈTIQUES — cap xifra és citable.</b> L\'exemple usa respostes R ' +
       'inventades (16 canals gaussians); és l\'exemple d\'esquema de neudet (main), no un resultat.</div>');
   for(const a of v.avis || []) if(!a.startsWith('SINTÈTIC')) parts.push(`<div class="panel warn">${escD(a)}</div>`);
   parts.push(`<div class="hint">Provenance (<code>.meta.json</code>): ${v.meta ?
@@ -952,12 +923,15 @@ function e3Validacio(v){
   return out.join('');
 }
 // ── LABORATORI F1: sub-pestanyes + selecció comuna (demanda · finestra; candidat/motor/parella pendents) ──
-let E3_SUB = 'metode', E3_V = null, E3_FI = null;
+let E3_SUB = 'marc', E3_V = null, E3_FI = null;
 function e3SubActiva(name){
   E3_SUB = name;
   Q('#e-fun-info').hidden = name !== 'funcionals';
   // les vistes pròpies (funcionals, campanya pas a pas) no depenen de la demanda/finestra triades a dalt
-  for(const id of ['#e-esp3-info','#e-avis','#e-selbar']) Q(id).hidden = name === 'funcionals' || name === 'passos' || name === 'perfil' || name === 'atles';
+  const propia = ['funcionals', 'passos', 'perfil', 'atles', 'marc'].includes(name);
+  for(const id of ['#e-esp3-info','#e-avis','#e-selbar']) Q(id).hidden = propia;
+  // sense res a la columna de l'esquerra, la columna no hi és: només els funcionals hi tenen text propi
+  Q('#pg-esp3 main').classList.toggle('sense-aside', propia && name !== 'funcionals');
   QA('#e-sub button').forEach(b => b.classList.toggle('on', b.dataset.sub === name));
   QA('#pg-esp3 .card[data-e-sub]').forEach(c => { c.hidden = c.dataset.eSub !== name; });
 }
@@ -1114,22 +1088,19 @@ async function e3Inicia(){
   psBoto();
   pfBoto();
   await e3OriOmple();
-  e3SubActiva(E3_SUB);
+  if(E3_SUB === 'marc') e3SubObre('marc'); else e3SubActiva(E3_SUB);
 }
 // Obre una sub-pestanya sabent de quina font es: els funcionals són de l'ESP-3F (independent de l'origen) i
 // la resta canvia de contingut si hi ha una campanya triada.
 function e3SubObre(s){
   e3SubActiva(s);
-  if(s === 'atles'){
-    const page = Q('#e-atles-page'), frame = Q('#e-atles');
-    page.onchange = () => { frame.src = '/lab/cp0/' + page.value; };
-    if(!frame.hasAttribute('src')) page.onchange();
-    return;
-  }
+  if(s === 'atles') return cpCarrega();
+  if(s === 'marc') return maCarrega();
   if(s === 'funcionals') return e3FunCarrega();
   // La galeria és una vista pròpia del banc de geometries: no passa per la campanya seleccionada.
   if(s === 'galeria') return E3_GAL || E3_GAL_ERR ? e3GaleriaPinta() : e3GalCarrega();
   // El banc C-FAST: primer el resum (una sola lectura), després les vistes del pas obert.
+  if(s === 'cfast' && !CF_TOT && !CF_ERR) Q('#e-cfast').innerHTML = '<div class="hint">llegint el banc C-FAST de neudet…</div>';
   if(s === 'cfast') return cfCarrega().then(cfCarregaVista).then(cfOmpleSel).then(cfPinta);
   // La campanya pas a pas llegeix les fitxes de neudet (`passos/`): no passa per la campanya seleccionada.
   if(s === 'passos') return psCarrega();
@@ -1138,6 +1109,96 @@ function e3SubObre(s){
   if(E3_CREF) return e3CrefPinta();
   if(s === 'recerca') return e3RecCarrega();
   if(s === 'lab') return e3LabCarrega();
+}
+// ── LABORATORI: Lab CP i «Mètode i marc». Tot el text és de neudet; aquí només es col·loca. ──
+// LABCP-UI-BEGIN
+const LABCP = {menu: null, clau: null}, LABMA = {d: null};
+// Falten fitxers: d'on llegeix la consola, a quina branca són i què s'ha d'escriure per veure-los.
+function nbFalta(f){
+  if(!f) return '';
+  const n = f.falten.length;
+  return `<div class="panel bad"><b>${n === 1 ? 'Falta 1 fitxer' : `Falten ${n} fitxers`} a neudet.</b> ` +
+    `La consola llegeix <code>${escD(f.arrel)}</code>, a la branca <code>${escD(f.branca)}</code>.` +
+    (f.branques.length ? `<br>${n === 1 ? 'És' : 'Són'} a la branca <code>${escD(f.branques[0])}</code>. Per veure-ho sense canviar la teva, obre-la en una còpia a part:`
+      : '<br>Cap branca baixada no els té tots. Baixa les branques i torna-ho a provar:') +
+    `<pre>${f.ordres.map(escD).join('\n')}</pre><details><summary>Quins falten</summary><ul>${f.falten.map(x => `<li><code>${escD(x)}</code></li>`).join('')}</ul></details></div>`;
+}
+function cpDocs(m){ return m.grups.flatMap(g => g.temes.flatMap(t => t.docs.map(d => ({...d, tema: t.titol})))); }
+function cpTemes(m){
+  return m.grups.map(g => `<optgroup label="${escD(g.nom)}">` + g.temes.map(t =>
+    `<option value="${escD(t.docs[0].clau)}">${escD(t.titol)}</option>`).join('') + '</optgroup>').join('');
+}
+function cpBotons(m, clau){
+  const t = m.grups.flatMap(g => g.temes).find(x => x.docs.some(d => d.clau === clau));
+  return t.docs.map(d => `<button data-cp="${escD(d.clau)}" class="${d.clau === clau ? 'on' : ''}">${escD(d.nom)}${d.hi_es ? '' : ' · falta'}</button>`).join('');
+}
+// Un enllaç entre documents de neudet: si és un del Lab CP, s'hi va; si no, el text i prou, amb el camí en passar-hi per sobre.
+function cpEnllac(m){
+  const per = Object.fromEntries((m ? cpDocs(m) : []).map(d => [d.fitxer, d.clau]));
+  return (txt, h) => per[h] ? `<a href="#" data-cp="${escD(per[h])}">${txt}</a>` : `<span class="nd-ref" title="${h}">${txt}</span>`;
+}
+const MA_ESTAT = {adoptat: ['t-ok', 'adoptat'], obert: ['t-wa', 'idea oberta'], proposta: ['t-wa', 'proposta, per discutir'], sense_dir: ['t-nt', 'el document no diu si és adoptat']};
+function maBloc(b){
+  const e = MA_ESTAT[b.estat], md = t => kMd(t, null, null, cpEnllac(null));
+  return `<section class="ma-bloc" data-estat="${escD(b.estat || 'falta')}"><h4>${escD(b.titol)} ${e ? `<span class="tag ${e[0]}">${e[1]}</span>` : ''}</h4>` +
+    (b.capcalera ? `<div class="hint ma-cap">${md(b.capcalera)}</div>` : '') +
+    b.parts.map(p => `<div class="kresp">${md(p.text)}</div><div class="hint">Font: <code>${escD(p.rel)}</code></div>`).join('') +
+    b.errors.map(x => `<div class="panel warn">${escD(x)}</div>`).join('') + '</section>';
+}
+const maPct = x => (100 * x).toLocaleString('ca', {maximumFractionDigits: 1});
+function maCostat(c){
+  let h = '<section class="ma-bloc"><h4>L\'interval sense suposar res, al costat del ± del lector</h4>';
+  if(c.error) return h + `<div class="panel bad">${escD(c.error)}</div></section>`;
+  if(c.falta) return h + `<div class="panel warn">Encara no hi ha dades: neudet no ha escrit <code>${escD(c.rel)}</code>. Aquí no es calcula.</div></section>`;
+  const d = c.dades;
+  h += (c.avisos || []).map(a => `<div class="panel warn">${escD(a)}</div>`).join('');
+  h += '<div class="tblw"><table class="tbl"><thead><tr><th>Geometria</th><th>Font</th><th>Finestra (MeV)</th><th>Veritat (%)</th><th>Lector, si l\'espectre és llis (%)</th><th>Sense suposar res (%)</th><th>Tolerància (punts)</th></tr></thead><tbody>' +
+    d.files.map(f => `<tr><td>${escD(f.geometria)}</td><td>${escD(f.font)}</td><td>${f.finestra.map(escD).join('–')}</td><td>${maPct(f.veritat)}</td>` +
+      `<td>${maPct(f.lectura)} ± ${maPct(f.mes_menys)}</td><td>de ${maPct(f.interval[0])} a ${maPct(f.interval[1])}</td><td>${maPct(f.tolerancia)}</td></tr>`).join('') + '</tbody></table></div>';
+  h += Object.entries(d.definicions || {}).map(([k, v]) => `<div class="hint"><b>${escD(k)}:</b> ${escD(v)}</div>`).join('');
+  return h + `<div class="hint">Font: <code>${escD(c.rel)}</code></div></section>`;
+}
+function maTot(d){
+  const b = Object.fromEntries(d.blocs.map(x => [x.id, x]));
+  return nbFalta(d.falta) + ['fases', 'peces', 'esglaons'].map(k => maBloc(b[k])).join('') + maCostat(d.costat) +
+    ['diagnostic', 'segona', 'decidir'].map(k => maBloc(b[k])).join('') +
+    '<h4>Els documents sencers</h4>' + d.docs.map(x => `<details class="fold"><summary>${escD(x.nom)} <code>${escD(x.rel)}</code></summary>` +
+      (x.text === null ? '<div class="panel warn">Aquest neudet no el té.</div>' : `<div class="kresp">${kMd(x.text, null, null, cpEnllac(null))}</div>`) + '</details>').join('');
+}
+// LABCP-UI-END
+async function cpCarrega(){
+  try { LABCP.menu = await api('/api/labcp'); }
+  catch(e){ Q('#e-cp-falta').innerHTML = `<div class="panel bad pre">${escD(e.message)}</div>`; return; }
+  const m = LABCP.menu, sel = Q('#e-cp-tema');
+  Q('#e-cp-comte').textContent = `${m.total} documents de neudet · exploratori`;
+  Q('#e-cp-falta').innerHTML = nbFalta(m.falta);
+  sel.innerHTML = cpTemes(m);
+  sel.onchange = () => cpObre(sel.value);
+  // els enllaços d'un visor arriben per missatge: només compta el del nostre iframe, i només si és una clau del menú
+  window.onmessage = e => { if(e.source === Q('#e-atles').contentWindow && e.data && cpDocs(m).some(d => d.clau === e.data.labcp)) cpObre(e.data.labcp); };
+  return cpObre(LABCP.clau || cpDocs(m)[0].clau);
+}
+async function cpObre(clau){
+  const m = LABCP.menu, d = cpDocs(m).find(x => x.clau === clau), fr = Q('#e-atles'), tx = Q('#e-cp-text');
+  LABCP.clau = clau;
+  Q('#e-cp-tema').value = m.grups.flatMap(g => g.temes).find(t => t.docs.some(x => x.clau === clau)).docs[0].clau;
+  Q('#e-cp-docs').innerHTML = cpBotons(m, clau);
+  QA('#e-cp-docs [data-cp]').forEach(b => b.onclick = () => cpObre(b.dataset.cp));
+  fr.hidden = !(d.visor && d.hi_es); tx.hidden = !fr.hidden;
+  if(!d.hi_es){ tx.innerHTML = `<div class="panel warn">Aquest neudet no té <code>${escD(m.rel + '/' + d.fitxer)}</code>.</div>`; return; }
+  if(d.visor){ fr.src = '/lab/cp0/' + clau; return; }
+  tx.innerHTML = '<div class="hint">llegint…</div>';
+  try {
+    const r = await fetch('/lab/cp0/' + clau), t = await r.text();
+    if(LABCP.clau !== clau) return;                                   // mentrestant se n'ha obert un altre
+    tx.innerHTML = r.ok ? kMd(t, null, null, cpEnllac(m)) : `<div class="panel bad pre">${escD(t)}</div>`;
+  } catch(e){ tx.innerHTML = `<div class="panel bad pre">${escD(e.message)}</div>`; }
+  tx.querySelectorAll('a[data-cp]').forEach(a => a.onclick = ev => { ev.preventDefault(); cpObre(a.dataset.cp); });
+}
+async function maCarrega(){
+  if(!LABMA.d) Q('#e-marc').innerHTML = '<div class="hint">llegint neudet…</div>';
+  try { LABMA.d = await api('/api/marc'); Q('#e-marc').innerHTML = maTot(LABMA.d); }
+  catch(e){ Q('#e-marc').innerHTML = `<div class="panel bad pre">${escD(e.message)}</div>`; }
 }
 function e3DiaPinta(){
   const a = (E3_V || {}).avaluacio || {};
@@ -8237,7 +8298,7 @@ const kFitxers = v => {
 // FITXERS-DEF-END
 // Markdown mínim per al judici: títols, llistes, negreta i codi. El text ja és escapat abans.
 // `base` (opcional): la carpeta de la campanya on viu el text; les figures `![x](a/b.png)` es resolen contra ella.
-function kMd(t, base, campanya){
+function kMd(t, base, campanya, enllac){
   const fit = rel => campanya == null ? kFit(rel) : infFit(campanya, rel);
   const enll = (txt, h) => {            // enllaç relatiu dins la campanya → fitxer servit; la resta, el text i el camí (mai un enllaç fora)
     const rel = h.replace(/^\.\//, '');
@@ -8246,7 +8307,7 @@ function kMd(t, base, campanya){
     return `<a href="${fit(r)}" target="_blank" rel="noopener">${txt}</a>`;
   };
   const inl = s => s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, a, b) => enll(a, b));
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, a, b) => (enllac || enll)(a, b)).replace(/~~([^~]+)~~/g, '<s>$1</s>').replace(/(^|[\s(])\*([^*\s][^*]*)\*(?=$|[\s).,;:])/g, '$1<i>$2</i>').replace(/\\([*_|])/g, '$1');
   const out = [];
   let para = [], lst = null, taula = [], codi = null;
   const fila = l => l.replace(/^\||\|$/g, '').split('|').map(c => c.trim());
@@ -8281,6 +8342,10 @@ function kMd(t, base, campanya){
     if((m = /^[-*]\s+(.*)$/.exec(l))){
       if(lst !== 'ul'){ fin(); out.push('<ul>'); lst = 'ul'; }
       out.push(`<li>${inl(m[1])}</li>`); continue;
+    }
+    if((m = /^(\d+)[.)]\s+(.*)$/.exec(l))){                     // llista numerada: conserva el número del document
+      if(lst !== 'ol'){ fin(); out.push(`<ol start="${m[1]}">`); lst = 'ol'; }
+      out.push(`<li>${inl(m[2])}</li>`); continue;
     }
     if(lst){ fin(); }
     para.push(l);
