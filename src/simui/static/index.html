@@ -8303,7 +8303,7 @@ function kMd(t, base, campanya, enllac){
     const r = (base ? base + '/' : '') + rel;
     return `<a href="${fit(r)}" target="_blank" rel="noopener">${txt}</a>`;
   };
-  const inl = s => s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+  const inl = s => s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*((?:[^*]|\*(?!\*))+?)\*\*/g, '<b>$1</b>')
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, a, b) => (enllac || enll)(a, b)).replace(/~~([^~]+)~~/g, '<s>$1</s>').replace(/(^|[\s(])\*([^*\s][^*]*)\*(?=$|[\s).,;:])/g, '$1<i>$2</i>').replace(/\\([*_|])/g, '$1');
   const out = [];
   let para = [], lst = null, taula = [], codi = null;

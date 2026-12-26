@@ -34,7 +34,7 @@ def test_bessó_tots_els_blocs_hi_son_i_son_literals():
 @real
 def test_bessó_adoptat_nomes_amb_la_frase_que_ho_diu():
     b = _blocs()
-    assert {k for k, v in b.items() if v["estat"] != "adoptat"} == {"segona"} and b["segona"]["estat"] == "proposta"
+    assert {k: v["estat"] for k, v in b.items() if v["estat"] != "adoptat"} == {"segona": "proposta", "codi": "fet"} and b["segona"]["estat"] == "proposta"
     for v in b.values():
         assert (v["prova"] is not None) == (v["estat"] == "adoptat")
         assert v["prova"] is None or "Albert" in v["prova"]["text"] or v["id"] == "calibrar"
@@ -42,6 +42,7 @@ def test_bessó_adoptat_nomes_amb_la_frase_que_ho_diu():
         assert f"**{peca}**" in b["peces"]["text"]
     for surt in ("Prou", "Falta detector", "Falta font", "No se sap"):
         assert f"**{surt}**" in b["decisio"]["text"]
+    assert "La de quatre encara no hi és" in b["codi"]["text"]           # la pàgina no pot fer creure que el codi ja decideix
     assert "0. **Res.**" in b["esglaons"]["text"] and "Llis" in b["esglaons"]["text"]
     assert "quadra" in b["lector"]["text"].lower() and "Dona l'espectre" in b["lector"]["text"]
 
@@ -66,9 +67,10 @@ def test_sense_la_frase_res_no_surt_com_a_adoptat(neu):
     assert _blocs()["esglaons"]["estat"] == "sense_dir"
     f = neu / MA.MARC
     f.parent.mkdir(parents=True)
+    t = neu / MA.TEORIA
     f.write_text("Adoptat fins ara: res. La resta és proposta: **el detector es calibra** (pas 8).", encoding="utf-8")
     assert MA.adopcio({MA.MARC: f.read_text(encoding="utf-8")}, next(b for b in MA.BLOCS if b[0] == "calibrar")[5]) is None
-    f.write_text("> **Substituït per la [teoria](x),** adoptada per Albert el mateix dia. Més.", encoding="utf-8")
+    t.write_text(t.read_text(encoding="utf-8").replace("# T\n", "# T\n\nMarc adoptat per Albert.\n", 1), encoding="utf-8")
     assert _blocs()["esglaons"]["estat"] == "adoptat"
 
 
@@ -98,7 +100,7 @@ def test_bessó_la_pagina_pinta_el_marc_sense_marques_en_brut(tmp_path):
     h = _js("maTot(R)", api.marc(), tmp_path)
     blocs = h.split("Els documents sencers")[0]
     assert "**" not in blocs and "~~" not in blocs and "|---" not in blocs
-    assert blocs.count("proposta, per discutir") == 1 and blocs.count(">adoptat<") == len(MA.BLOCS) - 1
+    assert blocs.count("proposta, per discutir") == 1 and blocs.count(">adoptat<") == len(MA.BLOCS) - 2
     assert '<pre class="ind">' in h                                    # les fórmules de Q, sagnades al document
 
 
