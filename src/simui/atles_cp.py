@@ -1,4 +1,4 @@
-"""Laboratori · Lab CP (CP.0 a QSL.7). Documents estàtics de neudet, sense accés a les campanyes.
+"""Laboratori · Lab CP (CP.0 a QSL.8). Documents estàtics de neudet, sense accés a les campanyes.
 
 Els visors (`.html`) es serveixen tal com són, tancats en un `iframe` sense permisos. Els informes (`.md`) els dona
 format la pàgina. Aquí no es copia ni es calcula res: si un fitxer no hi és, es diu en quina branca de neudet és.
@@ -256,6 +256,13 @@ GRUPS = (
             ("qsl7", "Visor", "qsl7.html"),
             ("informe-qsl7", "Informe", "QSL7.md"),
             ("protocol-qsl7", "Protocol", "PROTOCOL_QSL7.md"),
+        )),
+        ("QSL.8 · Què continua sent ambigu amb comptatge perfecte", (
+            ("qsl8", "Visor", "qsl8.html"),
+            ("informe-qsl8", "Informe", "QSL8.md"),
+            ("protocol-qsl8", "Protocol", "PROTOCOL_QSL8.md"),
+            ("calcul-qsl8", "Càlcul", "QSL8_CALCUL.md"),
+            ("revisio-qsl8", "Revisió de la decisió", "QSL8_REVISIO.md"),
         )),
     )),
 )

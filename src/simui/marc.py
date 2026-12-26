@@ -20,8 +20,9 @@ from .esp3_ui import citable
 
 DIR = "docs/site/espectrometria/"
 METODE, TEORIA, MARC = DIR + "METODE_GENERAL.md", DIR + "teoria/README.md", DIR + "casos/MARC.md"
-COSTAT = "disseny/experiments/x35_sense_suposar/resultat/costat/costat.json"
+COSTAT = "disseny/campanyes/q_lectura_01/etapes/E0_q_lectura/costat.json"
 COSTAT_SCHEMA = "neudet_costat_v1"
+COSTAT_DALT = ("condicio", "lectura_amb", "interval_amb", "casos")      # sota quines suposicions val cada número: s'ensenya sempre
 COSTAT_CLAUS = ("geometria", "talls", "finestra", "font", "veritat", "lectura", "mes_menys", "tolerancia", "interval")
 CASOS = DIR + "casos/README.md"
 FET = "fet"                                                    # un estat de coses: ni adoptat ni proposta
@@ -32,7 +33,7 @@ BLOCS = (
     ("fases", "Les dues fases, i quan es passa a la segona", METODE, "**Dues fases", "**Què volem saber",
      (METODE, r"\*\*Dues fases \(Albert, [^)]*\)\.\*\*")),
     ("peces", "Les cinc peces", TEORIA, "## Les cinc peces", "### ", _TEORIA_OK),
-    ("esglaons", "Què se suposa de la font (S): els tres esglaons", TEORIA, "### S", "### ", _TEORIA_OK),
+    ("esglaons", "Què se suposa de la font (S)", TEORIA, "### S", "### ", _TEORIA_OK),
     ("lector", "El lector (L), i d'on surt el seu ±", TEORIA, "### L", "### ", _TEORIA_OK),
     ("decisio", "La decisió: prou, falta detector, falta font o no se sap", TEORIA, "### Decisió", "## ", _TEORIA_OK),
     ("codi", "Què fa ja el codi, i què encara no", CASOS, "## Cada peça: què en sabem i què hi ha al codi", "**Un exemple.**", FET),
@@ -47,6 +48,7 @@ DOCS = (("Mètode general", METODE), ("Teoria", TEORIA), ("Casos: què s'ha prov
         ("Q, amb les demostracions", DIR + "casos/Q.md"), ("El lector", DIR + "casos/LECTOR.md"),
         ("Afirmacions, una a una", DIR + "casos/AFIRMACIONS.md"), ("La proposta que va portar a la teoria", MARC),
         ("Sense suposar res (x35)", "disseny/experiments/x35_sense_suposar/README.md"),
+        ("La decisió de quatre sortides, provisional (x37)", "disseny/experiments/x37_diagnostic/README.md"),
         ("Calibrar el detector (x36)", "disseny/experiments/x36_calibratge/README.md"))
 ESTATS = ("adoptat", "fet", "proposta", "sense_dir")
 
@@ -82,7 +84,7 @@ def adopcio(textos: Dict[str, Optional[str]], on) -> Optional[Dict[str, str]]:
 
 
 def _costat(root: Path) -> Dict[str, Any]:
-    """L'interval sense suposar res al costat del ± del lector. Si neudet no l'ha escrit, es diu quin fitxer falta."""
+    """El ± del lector al costat d'un interval amb una S més ampla. Si neudet no l'ha escrit, es diu quin fitxer falta."""
     f = root / COSTAT
     if not f.is_file():
         return {"rel": COSTAT, "falta": True}
@@ -91,10 +93,12 @@ def _costat(root: Path) -> Dict[str, Any]:
         meta = json.loads(f.with_name("meta.json").read_text(encoding="utf-8"))
         if d.get("schema") != COSTAT_SCHEMA:
             raise ValueError(f"schema {d.get('schema')!r}, i s'esperava {COSTAT_SCHEMA!r}")
-        for i, x in enumerate(d["files"]):
+        if [k for k in COSTAT_DALT if not d.get(k)]:
+            raise ValueError("no porta " + ", ".join(k for k in COSTAT_DALT if not d.get(k)))
+        for i, x in enumerate(d["casos"]):
             falten = [k for k in COSTAT_CLAUS if k not in x]
             if falten:
-                raise ValueError(f"files[{i}] no porta {', '.join(falten)}")
+                raise ValueError(f"casos[{i}] no porta {', '.join(falten)}")
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         return {"rel": COSTAT, "error": f"{COSTAT}: {exc}"}
     net, avisos = citable(d, meta)

@@ -733,7 +733,7 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
     <div id="e-perfil" style="padding:4px 14px 14px"></div>
   </article>
   <article class="card" data-e-sub="atles" hidden>
-    <header><h3>Lab CP · del CP.0 al QSL.7</h3><span class="hint" id="e-cp-comte"></span></header>
+    <header><h3>Lab CP · del CP.0 al QSL.8</h3><span class="hint" id="e-cp-comte"></span></header>
     <div style="padding:4px 14px 14px">
       <div id="e-cp-falta"></div>
       <label>Tema <select id="e-cp-tema"></select></label>
@@ -1152,15 +1152,16 @@ function maBloc(b){
 }
 const maPct = x => (100 * x).toLocaleString('ca', {maximumFractionDigits: 1});
 function maCostat(c){
-  let h = '<section class="ma-bloc"><h4>L\'interval sense suposar res, al costat del ± del lector</h4>';
+  let h = '<section class="ma-bloc"><h4>Exemples: el ± del lector, al costat de l\'interval amb una suposició més ampla</h4>';
   if(c.error) return h + `<div class="panel bad">${escD(c.error)}</div></section>`;
   if(c.falta) return h + `<div class="panel warn">Encara no hi ha dades: neudet no ha escrit <code>${escD(c.rel)}</code>. Aquí no es calcula.</div></section>`;
-  const d = c.dades;
-  h += (c.avisos || []).map(a => `<div class="panel warn">${escD(a)}</div>`).join('');
-  h += '<div class="tblw"><table class="tbl"><thead><tr><th>Geometria</th><th>Font</th><th>Finestra (MeV)</th><th>Veritat (%)</th><th>Lector, si l\'espectre és llis (%)</th><th>Sense suposar res (%)</th><th>Tolerància (punts)</th></tr></thead><tbody>' +
-    d.files.map(f => `<tr><td>${escD(f.geometria)}</td><td>${escD(f.font)}</td><td>${f.finestra.map(escD).join('–')}</td><td>${maPct(f.veritat)}</td>` +
-      `<td>${maPct(f.lectura)} ± ${maPct(f.mes_menys)}</td><td>de ${maPct(f.interval[0])} a ${maPct(f.interval[1])}</td><td>${maPct(f.tolerancia)}</td></tr>`).join('') + '</tbody></table></div>';
-  h += Object.entries(d.definicions || {}).map(([k, v]) => `<div class="hint"><b>${escD(k)}:</b> ${escD(v)}</div>`).join('');
+  const d = c.dades, geos = [...new Set(d.casos.map(f => f.geometria))];
+  h += (c.avisos || []).map(a => `<div class="panel warn">${escD(a)}</div>`).join('') +
+    `<p>Cap dels dos números val sense la seva suposició. Lector: <b>${escD(d.lectura_amb)}</b>. Interval: <b>${escD(d.interval_amb)}</b>. Condicions: ${escD(d.condicio)}.</p>`;
+  h += geos.map((g, i) => `<details class="fold"${i ? '' : ' open'}><summary>Geometria ${escD(g)}</summary><div class="tblw"><table class="tbl"><thead><tr>` +
+    `<th>Font</th><th>Finestra (MeV)</th><th>Veritat (%)</th><th>Lector · ${escD(d.lectura_amb)} (%)</th><th>Interval · ${escD(d.interval_amb)} (%)</th><th>Tolerància (punts)</th></tr></thead><tbody>` +
+    d.casos.filter(f => f.geometria === g).map(f => `<tr><td>${escD(f.font)}</td><td>${f.finestra.map(escD).join('–')}</td><td>${maPct(f.veritat)}</td>` +
+      `<td>${maPct(f.lectura)} ± ${maPct(f.mes_menys)}</td><td>de ${maPct(f.interval[0])} a ${maPct(f.interval[1])}</td><td>${maPct(f.tolerancia)}</td></tr>`).join('') + '</tbody></table></div></details>').join('');
   return h + `<div class="hint">Font: <code>${escD(c.rel)}</code></div></section>`;
 }
 function maTot(d){

@@ -367,8 +367,8 @@ referències es desplacin N.
 
 - **Mètode i marc** (`marc.py`, `GET /api/marc`): trossos literals de `METODE_GENERAL.md` i `teoria/README.md` de
   neudet, tallats pels seus títols. Un bloc només surt «adoptat» si es troba la frase de neudet que ho diu, i s'ensenya.
-  L'interval sense suposar res al costat del ± del lector es llegeix de `x35_sense_suposar/resultat/costat/costat.json`
-  (`neudet_costat_v1`); mentre neudet no l'escrigui, la vista ho diu.
+  Els exemples amb el ± del lector al costat de l'interval es llegeixen de `q_lectura_01/etapes/E0_q_lectura/costat.json`
+  (`neudet_costat_v1`), amb la suposició de cada número. L'interval és amb S0 «diversos grups», no «sense suposar res».
 - **Lab CP** (`atles_cp.py`, `GET /api/labcp` i `/lab/cp0/<clau>`): els documents de `disseny/experiments/esp3f/cp0/`,
   per grup, tema i document. Els visors van en un `iframe` tancat; els informes els dona format la pàgina.
 - **Si a neudet li falten fitxers** (`neudet_branques.py`): es diu d'on llegeix la consola, a quina branca ja baixada són i

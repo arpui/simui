@@ -42,9 +42,10 @@ def test_bessó_adoptat_nomes_amb_la_frase_que_ho_diu():
         assert f"**{peca}**" in b["peces"]["text"]
     for surt in ("Prou", "Falta detector", "Falta font", "No se sap"):
         assert f"**{surt}**" in b["decisio"]["text"]
-    assert "La de quatre encara no hi és" in b["codi"]["text"]           # la pàgina no pot fer creure que el codi ja decideix
-    assert "0. **Res.**" in b["esglaons"]["text"] and "Llis" in b["esglaons"]["text"]
-    assert "quadra" in b["lector"]["text"].lower() and "Dona l'espectre" in b["lector"]["text"]
+    assert "**provisional**" in b["codi"]["text"]           # la pàgina no pot fer creure que la decisió ja és validada
+    for s in ("Res", "Diversos grups", "Llis"):
+        assert f"**{s}**" in b["esglaons"]["text"]
+    assert "quadra" in b["lector"]["text"].lower() and "l'espectre que millor quadra" in b["lector"]["text"]
 
 
 @pytest.fixture
@@ -79,7 +80,8 @@ def _costat(neu, **canvis):
     f.parent.mkdir(parents=True, exist_ok=True)
     fila = {"geometria": "C1", "talls": [1.5], "finestra": [0, 1.5], "font": "prova", "veritat": .41, "lectura": .4,
             "mes_menys": .04, "tolerancia": .05, "interval": [.1, .75], **canvis}
-    f.write_text(json.dumps({"schema": MA.COSTAT_SCHEMA, "files": [{k: v for k, v in fila.items() if v is not None}]}))
+    f.write_text(json.dumps({"schema": MA.COSTAT_SCHEMA, "condicio": "10⁶", "lectura_amb": "S1 · llis",
+                             "interval_amb": "S0 · diversos grups", "casos": [{k: v for k, v in fila.items() if v is not None}]}))
     f.with_name("meta.json").write_text(json.dumps({"git": {"neudet": {"commit": "a", "dirty": False}}}))
 
 
@@ -90,6 +92,7 @@ def test_l_interval_i_el_mes_menys_surten_junts_i_sense_fitxer_es_diu(neu, tmp_p
     _costat(neu)
     h = _js("maCostat(R)", api.marc()["costat"], tmp_path)
     assert "40 ± 4" in h and "de 10 a 75" in h
+    assert "S1 · llis" in h and "S0 · diversos grups" in h and "sense suposar res" not in h      # cada número amb la seva suposició
     _costat(neu, interval=None)
     assert "no porta interval" in api.marc()["costat"]["error"]
 
@@ -128,3 +131,13 @@ def test_les_taules_llargues_no_surten_tallades():
     """`table.tbl td{nowrap}` guanyava `.tblw td`, i a «Perfil» la carta era més estreta que la seva taula."""
     assert ".kresp .tblw table.tbl td,.ma-bloc .tblw table.tbl td{white-space:normal}" in INDEX
     assert "minmax(min(100%,470px),1fr)" in INDEX.split(".pf-cartes{")[1].split("}")[0]
+
+
+@pytest.mark.skipif(not (_NEU / MA.COSTAT).is_file(), reason="aquest neudet no té costat.json")
+@node
+def test_bessó_tots_els_casos_de_costat_surten_a_la_taula(tmp_path):
+    c = api.marc()["costat"]
+    casos = json.loads((_NEU / MA.COSTAT).read_text(encoding="utf-8"))["casos"]
+    assert c["citable"] and c["dades"]["casos"] == casos
+    h = _js("maCostat(R)", c, tmp_path)
+    assert h.count("<tr><td>") == len(casos) and c["dades"]["interval_amb"] in h

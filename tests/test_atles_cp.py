@@ -1,4 +1,4 @@
-"""test_atles_cp.py — Laboratori · Lab CP (CP.0 a QSL.7).
+"""test_atles_cp.py — Laboratori · Lab CP (CP.0 a QSL.8).
 
 L'error que va veure Albert (26-12): «Falta el document de CP.0. Comprova la versió de neudet a NEUDET_ROOT», sense dir
 quin fitxer, d'on llegia la consola ni on era el document. Era en una altra branca de neudet.
