@@ -33,11 +33,11 @@ def test_bessó_tots_els_blocs_hi_son_i_son_literals():
 
 
 @real
-def test_bessó_nomes_les_fases_son_adoptades():
+def test_bessó_nomes_les_fases_i_el_calibratge_son_adoptats():
     b = _blocs()
     assert {k: v["estat"] for k, v in b.items()} == {
         "fases": "adoptat", "peces": "obert", "esglaons": "proposta", "diagnostic": "proposta",
-        "segona": "proposta", "decidir": "proposta"}
+        "calibrar": "adoptat", "segona": "proposta", "decidir": "proposta"}
     assert "Quan es passa a la segona" in b["fases"]["parts"][0]["text"] and "llis" in b["fases"]["parts"][0]["text"]
     assert "Adoptat fins ara" in b["esglaons"]["capcalera"]            # l'esglaó 1 sí que ho és: ho diu MARC.md, literal
     for paraula in ("N'hi ha prou", "Falta detector", "Falta informació de la font", "No se sap"):
@@ -48,6 +48,9 @@ def test_un_document_que_no_diu_res_no_surt_com_a_adoptat():
     assert MA.estat("text qualsevol", "") == "sense_dir"
     assert MA.estat("text qualsevol", "**Per discutir amb Albert.**") == "proposta"
     assert MA.estat("no adoptat encara", "") == "sense_dir"
+    cap = "Adoptat fins ara: el calibratge (pas 8). La resta és proposta."
+    assert MA.adoptat_a_la_capcalera("calibrar", cap) and not MA.adoptat_a_la_capcalera("esglaons", cap)
+    assert not MA.adoptat_a_la_capcalera("calibrar", "Adoptat fins ara: res. La resta és proposta: (pas 8).")
 
 
 @pytest.fixture
@@ -92,7 +95,7 @@ def test_bessó_la_pagina_pinta_el_marc_sense_marques_en_brut(tmp_path):
     h = _js("maTot(R)", api.marc(), tmp_path)
     blocs = h.split("Els documents sencers")[0]
     assert "**" not in blocs and "~~" not in blocs and "|---" not in blocs
-    assert blocs.count("proposta, per discutir") == 4 and blocs.count(">adoptat<") == 1
+    assert blocs.count("proposta, per discutir") == 4 and blocs.count(">adoptat<") == 2
 
 
 def test_les_pestanyes_sense_columna_esquerra_no_la_deixen_buida():

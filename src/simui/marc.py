@@ -5,6 +5,7 @@ Si neudet canvia un títol, el bloc diu quin tros no troba i on, i la resta es v
 
 **Adoptat o proposta** tampoc no ho decideix la UI: surt de les paraules del document.
 - «adoptat/acceptat per Albert» al tros → `adoptat`;
+- la capçalera de MARC.md l'anomena entre «Adoptat fins ara» i «La resta és proposta» → `adoptat`;
 - «oberta a propostes» al tros → `obert`;
 - el document es declara «Per discutir» → `proposta`.
 Si no en diu res, `sense_dir`. El que MARC.md declara adoptat a la capçalera es mostra literal, a dalt dels seus blocs.
@@ -33,9 +34,12 @@ BLOCS = (
      ((METODE, "**Dues preguntes que convé separar", "**Dues fases"), (TEORIA, "## Tres peces", None))),
     ("esglaons", "Els tres esglaons", ((MARC, "## Els esglaons", None),)),
     ("diagnostic", "Què falta, quan no s'hi arriba", ((MARC, "## Què falta, quan no s'hi arriba", None),)),
+    ("calibrar", "Calibrar el detector abans de mesurar", ((METODE, "### 8. Calibrar el detector", "## "),)),
     ("segona", "Què demanaria la segona fase", ((METODE, "- Decidir què demana la segona fase", "- Fonts descentrades"),)),
     ("decidir", "El que ha de decidir Albert", ((MARC, "## El que ha de decidir Albert", None),)),
 )
+#: blocs que s'adopten per nom a la capçalera de MARC.md («Adoptat fins ara: … (pas 8) … La resta és proposta»).
+NOM_ADOPTAT = {"calibrar": "(pas 8)"}
 #: els documents sencers, per llegir-los a sota.
 DOCS = (("Mètode general", METODE), ("Marc general (proposta)", MARC), ("On som", TEORIA),
         ("Q: la geometria", DIR + "teoria/Q.md"), ("L: el lector", DIR + "teoria/LECTOR.md"),
@@ -81,6 +85,11 @@ def estat(cos: str, cap: str) -> str:
     return "sense_dir"
 
 
+def adoptat_a_la_capcalera(id_: str, cap_marc: str) -> bool:
+    m = re.search(r"Adoptat fins ara:(.*?)La resta és proposta", cap_marc, re.S)
+    return bool(m and id_ in NOM_ADOPTAT and NOM_ADOPTAT[id_] in m.group(1))
+
+
 def _costat(root: Path) -> Dict[str, Any]:
     """L'interval sense suposar res al costat del ± del lector. Si neudet no l'ha escrit, es diu quin fitxer falta."""
     f = root / COSTAT
@@ -106,6 +115,7 @@ def marc() -> Dict[str, Any]:
     textos = {rel: _llegeix(root, rel) for rel in dict.fromkeys(
         [r for _, _, ts in BLOCS for r, _, _ in ts] + [r for _, r in DOCS])}
     blocs: List[Dict[str, Any]] = []
+    cap_marc = capcalera(textos[MARC] or "")
     for id_, titol, ts in BLOCS:
         parts, errors = [], []
         for rel, a, b in ts:
@@ -120,8 +130,8 @@ def marc() -> Dict[str, Any]:
         cap = capcalera(textos[ts[0][0]] or "")
         cos = "\n".join(p["text"] for p in parts)
         blocs.append({"id": id_, "titol": titol, "parts": parts, "errors": errors,
-                      "estat": estat(cos, cap) if parts else None,
-                      "capcalera": cap if parts and ts[0][0] == MARC else None})
+                      "estat": None if not parts else "adoptat" if adoptat_a_la_capcalera(id_, cap_marc) else estat(cos, cap),
+                      "capcalera": cap_marc if parts and (ts[0][0] == MARC or id_ in NOM_ADOPTAT) else None})
     falten = [r for r, t in textos.items() if t is None]
     return {"blocs": blocs, "costat": _costat(root),
             "docs": [{"nom": n, "rel": r, "text": textos[r]} for n, r in DOCS],

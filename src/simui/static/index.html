@@ -1161,7 +1161,7 @@ function maCostat(c){
 function maTot(d){
   const b = Object.fromEntries(d.blocs.map(x => [x.id, x]));
   return nbFalta(d.falta) + ['fases', 'peces', 'esglaons'].map(k => maBloc(b[k])).join('') + maCostat(d.costat) +
-    ['diagnostic', 'segona', 'decidir'].map(k => maBloc(b[k])).join('') +
+    ['diagnostic', 'calibrar', 'segona', 'decidir'].map(k => maBloc(b[k])).join('') +
     '<h4>Els documents sencers</h4>' + d.docs.map(x => `<details class="fold"><summary>${escD(x.nom)} <code>${escD(x.rel)}</code></summary>` +
       (x.text === null ? '<div class="panel warn">Aquest neudet no el té.</div>' : `<div class="kresp">${kMd(x.text, null, null, cpEnllac(null))}</div>`) + '</details>').join('');
 }
