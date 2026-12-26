@@ -27,46 +27,49 @@ def test_bessó_tots_els_blocs_hi_son_i_son_literals():
     d = api.marc()
     assert d["falta"] is None
     for b in d["blocs"]:
-        assert b["errors"] == [] and b["parts"], b["id"]
-        for p in b["parts"]:
-            assert p["text"] in (_NEU / p["rel"]).read_text(encoding="utf-8")
+        assert b["error"] is None and b["text"] in (_NEU / b["rel"]).read_text(encoding="utf-8"), b["id"]
+        assert "\n## " not in b["text"] and not b["text"].startswith("#"), b["id"]      # no s'enduu el bloc del costat
 
 
 @real
-def test_bessó_nomes_les_fases_i_el_calibratge_son_adoptats():
+def test_bessó_adoptat_nomes_amb_la_frase_que_ho_diu():
     b = _blocs()
-    assert {k: v["estat"] for k, v in b.items()} == {
-        "fases": "adoptat", "peces": "obert", "esglaons": "proposta", "diagnostic": "proposta",
-        "calibrar": "adoptat", "segona": "proposta", "decidir": "proposta"}
-    assert "Quan es passa a la segona" in b["fases"]["parts"][0]["text"] and "llis" in b["fases"]["parts"][0]["text"]
-    assert "Adoptat fins ara" in b["esglaons"]["capcalera"]            # l'esglaó 1 sí que ho és: ho diu MARC.md, literal
-    for paraula in ("N'hi ha prou", "Falta detector", "Falta informació de la font", "No se sap"):
-        assert paraula in b["diagnostic"]["parts"][0]["text"]
-
-
-def test_un_document_que_no_diu_res_no_surt_com_a_adoptat():
-    assert MA.estat("text qualsevol", "") == "sense_dir"
-    assert MA.estat("text qualsevol", "**Per discutir amb Albert.**") == "proposta"
-    assert MA.estat("no adoptat encara", "") == "sense_dir"
-    cap = "Adoptat fins ara: el calibratge (pas 8). La resta és proposta."
-    assert MA.adoptat_a_la_capcalera("calibrar", cap) and not MA.adoptat_a_la_capcalera("esglaons", cap)
-    assert not MA.adoptat_a_la_capcalera("calibrar", "Adoptat fins ara: res. La resta és proposta: (pas 8).")
+    assert {k for k, v in b.items() if v["estat"] != "adoptat"} == {"segona"} and b["segona"]["estat"] == "proposta"
+    for v in b.values():
+        assert (v["prova"] is not None) == (v["estat"] == "adoptat")
+        assert v["prova"] is None or "Albert" in v["prova"]["text"] or v["id"] == "calibrar"
+    for peca in ("Detector", "Q", "S", "L", "Decisió"):
+        assert f"**{peca}**" in b["peces"]["text"]
+    for surt in ("Prou", "Falta detector", "Falta font", "No se sap"):
+        assert f"**{surt}**" in b["decisio"]["text"]
+    assert "0. **Res.**" in b["esglaons"]["text"] and "Llis" in b["esglaons"]["text"]
+    assert "quadra" in b["lector"]["text"].lower() and "Dona l'espectre" in b["lector"]["text"]
 
 
 @pytest.fixture
 def neu(tmp_path, monkeypatch):
     monkeypatch.setattr(MA.DES, "neudet_root", lambda: tmp_path)
-    f = tmp_path / MA.MARC
+    f = tmp_path / MA.TEORIA
     f.parent.mkdir(parents=True)
-    f.write_text("# M\n\n**Per discutir.**\n\n## Els esglaons\n\nres\n\n## Un altre\n\nx\n", encoding="utf-8")
+    f.write_text("# T\n\n### S\n\nres\n\n### L\n\nel lector\n\n## Fi\n\nx\n", encoding="utf-8")
     return tmp_path
 
 
 def test_un_titol_canviat_es_diu_i_no_atura_la_resta(neu):
     b = _blocs()
-    assert b["esglaons"]["parts"][0]["text"] == "res" and b["esglaons"]["estat"] == "proposta"
-    assert "Què falta, quan no s'hi arriba" in b["diagnostic"]["errors"][0] and b["diagnostic"]["estat"] is None
+    assert b["esglaons"]["text"] == "res" and b["lector"]["text"] == "el lector"
+    assert "### Decisió" in b["decisio"]["error"] and b["decisio"]["estat"] is None
     assert MA.METODE in api.marc()["falta"]["falten"]
+
+
+def test_sense_la_frase_res_no_surt_com_a_adoptat(neu):
+    assert _blocs()["esglaons"]["estat"] == "sense_dir"
+    f = neu / MA.MARC
+    f.parent.mkdir(parents=True)
+    f.write_text("Adoptat fins ara: res. La resta és proposta: **el detector es calibra** (pas 8).", encoding="utf-8")
+    assert MA.adopcio({MA.MARC: f.read_text(encoding="utf-8")}, next(b for b in MA.BLOCS if b[0] == "calibrar")[5]) is None
+    f.write_text("> **Substituït per la [teoria](x),** adoptada per Albert el mateix dia. Més.", encoding="utf-8")
+    assert _blocs()["esglaons"]["estat"] == "adoptat"
 
 
 def _costat(neu, **canvis):
@@ -95,7 +98,8 @@ def test_bessó_la_pagina_pinta_el_marc_sense_marques_en_brut(tmp_path):
     h = _js("maTot(R)", api.marc(), tmp_path)
     blocs = h.split("Els documents sencers")[0]
     assert "**" not in blocs and "~~" not in blocs and "|---" not in blocs
-    assert blocs.count("proposta, per discutir") == 4 and blocs.count(">adoptat<") == 2
+    assert blocs.count("proposta, per discutir") == 1 and blocs.count(">adoptat<") == len(MA.BLOCS) - 1
+    assert '<pre class="ind">' in h                                    # les fórmules de Q, sagnades al document
 
 
 def test_les_pestanyes_sense_columna_esquerra_no_la_deixen_buida():

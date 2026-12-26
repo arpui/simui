@@ -1,4 +1,4 @@
-"""test_atles_cp.py — Laboratori · Lab CP (CP.0 a QSL.6).
+"""test_atles_cp.py — Laboratori · Lab CP (CP.0 a QSL.7).
 
 L'error que va veure Albert (26-12): «Falta el document de CP.0. Comprova la versió de neudet a NEUDET_ROOT», sense dir
 quin fitxer, d'on llegia la consola ni on era el document. Era en una altra branca de neudet.
@@ -106,6 +106,8 @@ def test_bessó_tots_els_visors_i_informes_reals_hi_son():
     fets = {f for f in cp.PAGES.values()}
     html = {p.name for p in (_NEU / cp.DIR_REL).glob("*.html") if not p.name.endswith((".template.html", "_base.html"))}
     assert fets & html == {f for f in fets if f.endswith(".html")}
+    qsl = {p.name for p in (_NEU / cp.DIR_REL).glob("*") if re.fullmatch(r"(qsl\d*\.html|QSL\d*\.md)", p.name)}
+    assert qsl <= fets, f"documents QSL nous sense entrada al menú: {sorted(qsl - fets)}"
 
 
 @node
@@ -120,7 +122,7 @@ def test_els_informes_surten_amb_format_i_els_enllacos_porten_al_document(neu, t
 @node
 def test_l_avis_de_la_pagina_porta_la_branca_i_les_ordres(neu, tmp_path):
     h = _js("nbFalta(R.falta)", api.labcp(), tmp_path)
-    assert "amb-cp" in h and "worktree add" in h and "Falten 127 fitxers" in h
+    assert "amb-cp" in h and "worktree add" in h and f"Falten {len(cp.PAGES)} fitxers" in h
 
 
 def test_els_enllacos_del_dossier_els_rep_la_pagina(neu):

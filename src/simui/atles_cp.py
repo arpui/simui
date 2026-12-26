@@ -1,4 +1,4 @@
-"""Laboratori · Lab CP (CP.0 a QSL.6). Documents estàtics de neudet, sense accés a les campanyes.
+"""Laboratori · Lab CP (CP.0 a QSL.7). Documents estàtics de neudet, sense accés a les campanyes.
 
 Els visors (`.html`) es serveixen tal com són, tancats en un `iframe` sense permisos. Els informes (`.md`) els dona
 format la pàgina. Aquí no es copia ni es calcula res: si un fitxer no hi és, es diu en quina branca de neudet és.
@@ -230,6 +230,11 @@ GRUPS = (
             ("qsl6", "Visor", "qsl6.html"),
             ("informe-qsl6", "Informe", "QSL6.md"),
             ("protocol-qsl6", "Protocol", "PROTOCOL_QSL6.md"),
+        )),
+        ("QSL.7 · Quan el lector fa servir una resposta equivocada", (
+            ("qsl7", "Visor", "qsl7.html"),
+            ("informe-qsl7", "Informe", "QSL7.md"),
+            ("protocol-qsl7", "Protocol", "PROTOCOL_QSL7.md"),
         )),
     )),
 )

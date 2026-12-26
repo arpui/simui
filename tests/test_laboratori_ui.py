@@ -22,6 +22,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import sys
 from pathlib import Path
 
@@ -103,7 +104,8 @@ def test_un_yaml_sense_claus_estructurals_peta_dient_on_validar(tmp_path, monkey
 # ── test bessó (node sobre dades reals) ────────────────────────────────────────────────────────
 
 
-def _js(expr: str, r: dict, tmp_path: Path = Path("/tmp")):
+def _js(expr: str, r: dict, tmp_path: Path | None = None):
+    tmp_path = tmp_path or Path(tempfile.mkdtemp())        # un directori per crida: a /tmp, dos tests alhora es trepitjaven el fitxer
     a, b = INDEX.index("// ESP3-UI-BEGIN"), INDEX.index("// ESP3-UI-END")
     js = ("const escD = s => String(s ?? '').replace(/[&<>\"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));"
           "const fmtNum = x => { if(x === null || x === undefined || Number.isNaN(x)) return '—'; if(x === 0) return '0';"

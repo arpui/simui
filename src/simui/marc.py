@@ -1,14 +1,10 @@
-"""marc.py — Laboratori · «Mètode i marc»: les tres peces, els esglaons i el diagnòstic, llegits de neudet.
+"""marc.py — Laboratori · «Mètode i marc»: les fases, les peces, els esglaons i la decisió, llegits de neudet.
 
 **Cap text ni cap xifra no s'escriu aquí.** Cada bloc és un tros d'un document de neudet, tallat pels seus títols.
 Si neudet canvia un títol, el bloc diu quin tros no troba i on, i la resta es veu igual.
 
-**Adoptat o proposta** tampoc no ho decideix la UI: surt de les paraules del document.
-- «adoptat/acceptat per Albert» al tros → `adoptat`;
-- la capçalera de MARC.md l'anomena entre «Adoptat fins ara» i «La resta és proposta» → `adoptat`;
-- «oberta a propostes» al tros → `obert`;
-- el document es declara «Per discutir» → `proposta`.
-Si no en diu res, `sense_dir`. El que MARC.md declara adoptat a la capçalera es mostra literal, a dalt dels seus blocs.
+**Adoptat o proposta** tampoc no ho decideix la UI: cada bloc ensenya la frase de neudet que ho diu (`prova`).
+Si la frase no hi és, el bloc surt com a `proposta` (si el tros ho diu) o `sense_dir`, mai com a adoptat.
 """
 from __future__ import annotations
 
@@ -23,30 +19,33 @@ from . import neudet_branques as NB
 from .esp3_ui import citable
 
 DIR = "docs/site/espectrometria/"
-METODE, TEORIA, MARC = DIR + "METODE_GENERAL.md", DIR + "teoria/README.md", DIR + "teoria/MARC.md"
+METODE, TEORIA, MARC = DIR + "METODE_GENERAL.md", DIR + "teoria/README.md", DIR + "casos/MARC.md"
 COSTAT = "disseny/experiments/x35_sense_suposar/resultat/costat/costat.json"
 COSTAT_SCHEMA = "neudet_costat_v1"
 COSTAT_CLAUS = ("geometria", "talls", "finestra", "font", "veritat", "lectura", "mes_menys", "tolerancia", "interval")
-#: (id, títol, [(fitxer, comença amb, acaba abans de)]). «acaba» None = fins al següent títol `##`.
+#: (id, títol, fitxer, comença amb, acaba abans de, prova d'adopció). «acaba» és el títol següent, sigui quin sigui.
+_TEORIA_OK = (MARC, r"Substituït per la \[teoria\].*?adoptada per Albert[^.]*\.")
 BLOCS = (
-    ("fases", "Les dues fases, i quan es passa a la segona", ((METODE, "**Dues fases", "*Encara no és del tot així"),)),
-    ("peces", "Les tres peces: geometria (Q), suposició (S) i lector (L)",
-     ((METODE, "**Dues preguntes que convé separar", "**Dues fases"), (TEORIA, "## Tres peces", None))),
-    ("esglaons", "Els tres esglaons", ((MARC, "## Els esglaons", None),)),
-    ("diagnostic", "Què falta, quan no s'hi arriba", ((MARC, "## Què falta, quan no s'hi arriba", None),)),
-    ("calibrar", "Calibrar el detector abans de mesurar", ((METODE, "### 8. Calibrar el detector", "## "),)),
-    ("segona", "Què demanaria la segona fase", ((METODE, "- Decidir què demana la segona fase", "- Fonts descentrades"),)),
-    ("decidir", "El que ha de decidir Albert", ((MARC, "## El que ha de decidir Albert", None),)),
+    ("pregunta", "La pregunta", TEORIA, "**La pregunta.**", "## ", _TEORIA_OK),
+    ("fases", "Les dues fases, i quan es passa a la segona", METODE, "**Dues fases", "**Què volem saber",
+     (METODE, r"\*\*Dues fases \(Albert, [^)]*\)\.\*\*")),
+    ("peces", "Les cinc peces", TEORIA, "## Les cinc peces", "### ", _TEORIA_OK),
+    ("esglaons", "Què se suposa de la font (S): els tres esglaons", TEORIA, "### S", "### ", _TEORIA_OK),
+    ("lector", "El lector (L), i d'on surt el seu ±", TEORIA, "### L", "### ", _TEORIA_OK),
+    ("decisio", "La decisió: prou, falta detector, falta font o no se sap", TEORIA, "### Decisió", "## ", _TEORIA_OK),
+    ("calibrar", "Calibrar el detector abans de mesurar", METODE, "### 8. Calibrar el detector", "## ",
+     (MARC, r"Adoptat fins ara:(?:(?!La resta és proposta).)*?\*\*el detector es calibra[^*]*\*\* \(pas 8\)")),
+    ("recorregut", "Com es recorre, de la demanda a la resposta", TEORIA, "## Com es recorre", "## ", _TEORIA_OK),
+    ("segona", "Què demanaria la segona fase", METODE, "- Decidir què demana la segona fase", "- ", None),
+    ("promet", "El que no promet", TEORIA, "## El que no promet", "## ", _TEORIA_OK),
 )
-#: blocs que s'adopten per nom a la capçalera de MARC.md («Adoptat fins ara: … (pas 8) … La resta és proposta»).
-NOM_ADOPTAT = {"calibrar": "(pas 8)"}
 #: els documents sencers, per llegir-los a sota.
-DOCS = (("Mètode general", METODE), ("Marc general (proposta)", MARC), ("On som", TEORIA),
-        ("Q: la geometria", DIR + "teoria/Q.md"), ("L: el lector", DIR + "teoria/LECTOR.md"),
-        ("Afirmacions, una a una", DIR + "teoria/AFIRMACIONS.md"),
+DOCS = (("Mètode general", METODE), ("Teoria", TEORIA), ("Casos: què s'ha provat", DIR + "casos/README.md"),
+        ("Q, amb les demostracions", DIR + "casos/Q.md"), ("El lector", DIR + "casos/LECTOR.md"),
+        ("Afirmacions, una a una", DIR + "casos/AFIRMACIONS.md"), ("La proposta que va portar a la teoria", MARC),
         ("Sense suposar res (x35)", "disseny/experiments/x35_sense_suposar/README.md"),
         ("Calibrar el detector (x36)", "disseny/experiments/x36_calibratge/README.md"))
-ESTATS = ("adoptat", "obert", "proposta", "sense_dir")
+ESTATS = ("adoptat", "proposta", "sense_dir")
 
 
 def _llegeix(root: Path, rel: str) -> Optional[str]:
@@ -56,38 +55,27 @@ def _llegeix(root: Path, rel: str) -> Optional[str]:
         return None
 
 
-def tros(text: str, comenca: str, acaba: Optional[str]) -> Optional[str]:
-    """Les línies des de la que comença amb `comenca` fins abans de la que comença amb `acaba` (o del següent `## `)."""
+def tros(text: str, comenca: str, acaba: str) -> Optional[str]:
+    """Les línies des de la que comença amb `comenca` fins abans de la que comença amb `acaba`, o d'un títol de més amunt."""
     ls = text.splitlines()
-    i = next((k for k, l in enumerate(ls) if l.startswith(comenca)), None)
+    i = next((k for k, l in enumerate(ls) if l == comenca or l.startswith(comenca + ("" if comenca[-1] in "*." else " "))
+              or l.startswith(comenca) and not comenca.startswith("### ")), None)
     if i is None:
         return None
-    fi = acaba or "## "
-    j = next((k for k in range(i + 1, len(ls)) if ls[k].startswith(fi)), None)
-    if j is None and acaba:
-        return None                                            # sense el final no se sap què és del bloc: es diu, no s'endevina
-    cos = ls[i + 1 if comenca.startswith("#") else i:j]
-    return "\n".join(cos).strip()
+    nivell = len(acaba) - len(acaba.lstrip("#"))
+    fins = tuple("#" * n + " " for n in range(1, (nivell or 3) + 1)) + (acaba,)
+    j = next((k for k in range(i + 1, len(ls)) if ls[k].startswith(fins)), len(ls))
+    if j < len(ls) and not nivell and not ls[j].startswith(acaba):
+        return None                                            # el final que s'esperava no hi és: es diu, no s'endevina
+    return "\n".join(ls[i + 1 if comenca.startswith("#") else i:j]).strip()
 
 
-def capcalera(text: str) -> str:
-    """El primer paràgraf després del títol: on el document diu què és i què n'és adoptat."""
-    return next((p.strip() for p in re.split(r"\n\s*\n", text) if p.strip() and not p.startswith("#")), "")
-
-
-def estat(cos: str, cap: str) -> str:
-    if re.search(r"\b(adoptat|adoptada|acceptat|acceptada) per Albert", cos):
-        return "adoptat"
-    if "oberta a propostes" in cos:
-        return "obert"
-    if "Per discutir" in cap or re.search(r"\bProposta\b", cos):
-        return "proposta"
-    return "sense_dir"
-
-
-def adoptat_a_la_capcalera(id_: str, cap_marc: str) -> bool:
-    m = re.search(r"Adoptat fins ara:(.*?)La resta és proposta", cap_marc, re.S)
-    return bool(m and id_ in NOM_ADOPTAT and NOM_ADOPTAT[id_] in m.group(1))
+def adopcio(textos: Dict[str, Optional[str]], on) -> Optional[Dict[str, str]]:
+    """La frase literal de neudet que diu que és adoptat, i on és. `None` si no hi és."""
+    if on is None:
+        return None
+    m = re.search(on[1], textos.get(on[0]) or "", re.S)
+    return {"rel": on[0], "text": re.sub(r"\s*\n>?\s*", " ", m.group(0))} if m else None
 
 
 def _costat(root: Path) -> Dict[str, Any]:
@@ -113,25 +101,14 @@ def _costat(root: Path) -> Dict[str, Any]:
 def marc() -> Dict[str, Any]:
     root = Path(DES.neudet_root())
     textos = {rel: _llegeix(root, rel) for rel in dict.fromkeys(
-        [r for _, _, ts in BLOCS for r, _, _ in ts] + [r for _, r in DOCS])}
+        [b[2] for b in BLOCS] + [b[5][0] for b in BLOCS if b[5]] + [r for _, r in DOCS])}
     blocs: List[Dict[str, Any]] = []
-    cap_marc = capcalera(textos[MARC] or "")
-    for id_, titol, ts in BLOCS:
-        parts, errors = [], []
-        for rel, a, b in ts:
-            if textos[rel] is None:
-                errors.append(f"falta {rel}")
-                continue
-            t = tros(textos[rel], a, b)
-            if t is None:
-                errors.append(f"{rel} no té el tros que comença amb «{a}»" + (f" i acaba abans de «{b}»" if b else ""))
-                continue
-            parts.append({"rel": rel, "text": t})
-        cap = capcalera(textos[ts[0][0]] or "")
-        cos = "\n".join(p["text"] for p in parts)
-        blocs.append({"id": id_, "titol": titol, "parts": parts, "errors": errors,
-                      "estat": None if not parts else "adoptat" if adoptat_a_la_capcalera(id_, cap_marc) else estat(cos, cap),
-                      "capcalera": cap_marc if parts and (ts[0][0] == MARC or id_ in NOM_ADOPTAT) else None})
+    for id_, titol, rel, a, z, on in BLOCS:
+        cos = tros(textos[rel], a, z) if textos[rel] is not None else None
+        error = None if cos else f"falta {rel}" if textos[rel] is None else f"{rel} no té el tros que comença amb «{a}»"
+        prova = adopcio(textos, on) if cos else None
+        estat = None if not cos else "adoptat" if prova else "proposta" if re.search(r"\bProposta\b", cos) else "sense_dir"
+        blocs.append({"id": id_, "titol": titol, "rel": rel, "text": cos, "error": error, "estat": estat, "prova": prova})
     falten = [r for r, t in textos.items() if t is None]
     return {"blocs": blocs, "costat": _costat(root),
             "docs": [{"nom": n, "rel": r, "text": textos[r]} for n, r in DOCS],

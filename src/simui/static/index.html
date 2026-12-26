@@ -244,10 +244,10 @@ svg.bloc.mou, svg.blocl.mou{cursor:crosshair;outline:2px solid #c00000}
 .tblw .ro{white-space:normal}
 .kresp .tblw table.tbl td,.ma-bloc .tblw table.tbl td{white-space:normal}   /* «table.tbl td» guanya «.tblw td»: sense això, el text llarg surt tallat */
 .ma-bloc{border-top:1px solid var(--line);padding:6px 0 10px;margin-top:10px}
-#e-marc{overflow-wrap:anywhere}
+#e-marc summary code,#e-marc .hint code{overflow-wrap:anywhere}
+.kresp .tblw table.tbl td,.ma-bloc .tblw table.tbl td{word-break:normal;overflow-wrap:break-word}
 .ma-bloc h4{font-size:16px;margin:8px 0}
 #e-cp-text h4,#e-marc details h4{font-size:18px}#e-cp-text h5,#e-marc details h5{font-size:15px;margin:16px 0 6px}
-.ma-cap{border-left:3px solid var(--line);padding-left:10px}
 .nd-ref{border-bottom:1px dotted currentColor}
 .kv{border-bottom:1px solid var(--line);padding:6px 0}
 .kv .ro{white-space:normal}
@@ -730,7 +730,7 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
     <div id="e-perfil" style="padding:4px 14px 14px"></div>
   </article>
   <article class="card" data-e-sub="atles" hidden>
-    <header><h3>Lab CP · del CP.0 al QSL.6</h3><span class="hint" id="e-cp-comte"></span></header>
+    <header><h3>Lab CP · del CP.0 al QSL.7</h3><span class="hint" id="e-cp-comte"></span></header>
     <div style="padding:4px 14px 14px">
       <div id="e-cp-falta"></div>
       <label>Tema <select id="e-cp-tema"></select></label>
@@ -1137,13 +1137,12 @@ function cpEnllac(m){
   const per = Object.fromEntries((m ? cpDocs(m) : []).map(d => [d.fitxer, d.clau]));
   return (txt, h) => per[h] ? `<a href="#" data-cp="${escD(per[h])}">${txt}</a>` : `<span class="nd-ref" title="${h}">${txt}</span>`;
 }
-const MA_ESTAT = {adoptat: ['t-ok', 'adoptat'], obert: ['t-wa', 'idea oberta'], proposta: ['t-wa', 'proposta, per discutir'], sense_dir: ['t-nt', 'el document no diu si és adoptat']};
+const MA_ESTAT = {adoptat: ['t-ok', 'adoptat'], proposta: ['t-wa', 'proposta, per discutir'], sense_dir: ['t-nt', 'neudet no diu si és adoptat']};
 function maBloc(b){
   const e = MA_ESTAT[b.estat], md = t => kMd(t, null, null, cpEnllac(null));
   return `<section class="ma-bloc" data-estat="${escD(b.estat || 'falta')}"><h4>${escD(b.titol)} ${e ? `<span class="tag ${e[0]}">${e[1]}</span>` : ''}</h4>` +
-    (b.capcalera ? `<div class="hint ma-cap">${md(b.capcalera)}</div>` : '') +
-    b.parts.map(p => `<div class="kresp">${md(p.text)}</div><div class="hint">Font: <code>${escD(p.rel)}</code></div>`).join('') +
-    b.errors.map(x => `<div class="panel warn">${escD(x)}</div>`).join('') + '</section>';
+    (b.error ? `<div class="panel warn">${escD(b.error)}</div>` : `<div class="kresp">${md(b.text)}</div><div class="hint">Font: <code>${escD(b.rel)}</code></div>`) +
+    (b.prova ? `<details class="hint"><summary>On diu que és adoptat</summary>${md(b.prova.text.replace(/\*\*/g, ''))}<code>${escD(b.prova.rel)}</code></details>` : '') + '</section>';
 }
 const maPct = x => (100 * x).toLocaleString('ca', {maximumFractionDigits: 1});
 function maCostat(c){
@@ -1159,9 +1158,7 @@ function maCostat(c){
   return h + `<div class="hint">Font: <code>${escD(c.rel)}</code></div></section>`;
 }
 function maTot(d){
-  const b = Object.fromEntries(d.blocs.map(x => [x.id, x]));
-  return nbFalta(d.falta) + ['fases', 'peces', 'esglaons'].map(k => maBloc(b[k])).join('') + maCostat(d.costat) +
-    ['diagnostic', 'calibrar', 'segona', 'decidir'].map(k => maBloc(b[k])).join('') +
+  return nbFalta(d.falta) + d.blocs.map(b => maBloc(b) + (b.id === 'lector' ? maCostat(d.costat) : '')).join('') +
     '<h4>Els documents sencers</h4>' + d.docs.map(x => `<details class="fold"><summary>${escD(x.nom)} <code>${escD(x.rel)}</code></summary>` +
       (x.text === null ? '<div class="panel warn">Aquest neudet no el té.</div>' : `<div class="kresp">${kMd(x.text, null, null, cpEnllac(null))}</div>`) + '</details>').join('');
 }
@@ -8325,6 +8322,11 @@ function kMd(t, base, campanya, enllac){
   for(const raw of escD(t).split('\n')){
     const l = raw.trim();
     let m;
+    if(!l.startsWith('|') && /^( {4}|\t)/.test(raw) && !para.length && !lst && codi === null){   // fórmula o codi amb sagnat
+      if(!taula.length && /^<pre class="ind">/.test(out[out.length - 1] || '')) out[out.length - 1] = out[out.length - 1].replace('</pre>', '\n' + raw.slice(4) + '</pre>');
+      else { fin(); out.push(`<pre class="ind">${raw.slice(4)}</pre>`); }
+      continue;
+    }
     if(l.startsWith('```')){                                     // bloc de codi: sense interpretar res a dins
       if(codi === null){ fin(); codi = []; } else { out.push(`<pre><code>${codi.join('\n')}</code></pre>`); codi = null; }
       continue;
