@@ -86,6 +86,11 @@ class Handler(BaseHTTPRequestHandler):
         path = url.path
         if path in ("/", "/index.html"):
             self._send(200, PAGE_PATH.read_bytes(), "text/html; charset=utf-8")
+        elif path == "/lab/q":
+            self._send(200, PAGE_PATH.with_name("q.html").read_bytes(), "text/html; charset=utf-8")
+        elif path.startswith("/lab/cp0/"):
+            from .atles_cp import pagina
+            self._send(*pagina(path.removeprefix("/lab/cp0/")))
         elif path == "/api/meta":
             self._json(meta())
         elif path == "/api/llm":
