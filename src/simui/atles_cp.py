@@ -207,6 +207,27 @@ GRUPS = (
             ("protocol-finestres-lliures", "Protocol", "PROTOCOL_FINESTRES_LLIURES.md"),
         )),
     )),
+    ("Gas lliure · ³He", (
+        ("Sis repartiments i finestres", (
+            ("gas-familia-cp", "Visor", "gas_familia.html"),
+            ("informe-gas-familia", "Informe", "GAS_FAMILIA.md"),
+            ("protocol-gas-familia", "Protocol", "PROTOCOL_GAS_FAMILIA.md"),
+            ("demandes-gas-cp", "Demandes", "GAS_DEMANDES.md"),
+        )),
+        ("Evolució de la cerca", (
+            ("cerca-gas-cp", "Visor", "cerca_gas.html"),
+            ("informe-gas-lliure", "On separar les captures", "GAS_LLIURE.md"),
+            ("informe-gas-robust", "Modes i finestres", "GAS_ROBUST.md"),
+        )),
+        ("Què aporta la regió llunyana", (
+            ("informe-gas-bloc", "Informe", "GAS_BLOC.md"),
+            ("protocol-gas-bloc", "Protocol", "PROTOCOL_GAS_BLOC.md"),
+        )),
+        ("Q quan només canvia la malla de gas", (
+            ("informe-gas-q", "Informe", "GAS_Q.md"),
+            ("protocol-gas-q", "Protocol", "PROTOCOL_GAS_Q.md"),
+        )),
+    )),
     ("QSL · Detector, font i lector", (
         ("QSL.0–3 · Detector, font i lector", (
             ("qsl", "Visor", "qsl.html"),
@@ -239,6 +260,8 @@ GRUPS = (
     )),
 )
 PAGES = {clau: fitxer for _, temes in GRUPS for _, docs in temes for clau, _, fitxer in docs}
+#: fitxers que es baixen des de l'arxiu Q (`/lab/q`); no surten al menú.
+DOWNLOADS = {"pdf-q": "Dossier_Q.pdf", "font-q": "DOSSIER_Q.md"}
 POLICY = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'"
 #: el dossier enllaça altres documents: el clic el rep la pàgina, que els obre amb format (dins l'iframe sortirien en brut).
 ENLLACOS_JS = (b"<script>document.addEventListener('click',e=>{const a=e.target.closest('a[href]');if(!a)return;"
@@ -268,12 +291,16 @@ def menu() -> Dict[str, Any]:
 def pagina(key: str):
     headers = {"Content-Security-Policy": POLICY, "X-Content-Type-Options": "nosniff"}
     plain = "text/plain; charset=utf-8"
-    if key not in PAGES:
+    nom = PAGES.get(key) or DOWNLOADS.get(key)
+    if nom is None:
         return 404, f"No hi ha cap document «{key}» al Lab CP.".encode(), plain, headers
-    file = _fitxer(PAGES[key])
+    file = _fitxer(nom)
     if file is None:
-        return 404, NB.text(NB.on_es([f"{DIR_REL}/{PAGES[key]}"])).encode(), plain, headers
+        return 404, NB.text(NB.on_es([f"{DIR_REL}/{nom}"])).encode(), plain, headers
     data = file.read_bytes()
+    if key in DOWNLOADS:
+        headers["Content-Disposition"] = f'attachment; filename="{file.name}"'
+        return 200, data, "application/pdf" if file.suffix == ".pdf" else plain, headers
     if file.suffix != ".html":
         return 200, data, plain, headers
     if key == "dossier-q-cp":

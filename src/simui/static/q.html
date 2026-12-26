@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ca">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q · Laboratori de SimUI</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f8f8f5;color:#182f39;font:16px/1.5 system-ui,sans-serif}
+main{width:min(1120px,94%);margin:auto;padding-bottom:48px}
+nav,.links,.row,.heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+nav,.heading,.row{justify-content:space-between}
+nav{padding:18px 0;font-size:14px;color:#51656d}
+a{color:#17627d;text-underline-offset:3px}
+a:hover{text-decoration-thickness:2px}
+.hero,.catalog{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.hero{background:#123846;color:white;padding:clamp(20px,4vw,44px);border-radius:16px;align-items:center}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(30px,4vw,46px);line-height:1.08;letter-spacing:-.035em;margin:10px 0 16px}
+h2{font-size:21px}
+h3{font-size:16px}
+small{font-size:13px;color:#546873}
+.hero small,.hero a{color:#afe8de}
+.hero p{color:#e0eaed}
+.hero .links{margin-top:20px}
+a.action{display:inline-block;background:#b1eee0;color:#113e43;padding:9px 14px;border-radius:7px;font-weight:650;text-decoration:none}
+a.action:hover{background:#fff}
+figure{margin:0;padding:20px;background:#ffffff0b;border:1px solid #ffffff36;border-radius:10px}
+figcaption{font-weight:600;margin-bottom:12px}
+.bar{display:grid;grid-template-columns:1fr auto;gap:4px;font-size:14px;margin:12px 0}
+meter{width:100%;height:14px;grid-column:span 2;appearance:none;background:none;border:none}
+meter::-webkit-meter-bar{background:#365765;border:none}
+meter::-webkit-meter-optimum-value{background:#91dfce}
+meter::-moz-meter-bar{background:#91dfce}
+.note{padding:16px 18px;border-left:4px solid #ca923b;background:#fff3dc;margin:16px 0}
+.heading{margin:26px 0 12px}
+input{font:inherit;padding:8px 12px;max-width:100%;border:1px solid #bac8cb;border-radius:6px}
+.row{padding:15px 0;border-top:1px solid #d5dfe0;gap:6px}
+.row .links{gap:10px;font-size:14px}
+.row a:first-child{font-weight:650}
+.catalog section{background:white;border:1px solid #dee4e3;border-radius:12px;padding:18px 20px 4px}
+section h2{margin-bottom:14px}
+#reader{background:white}
+#reader nav{padding:10px 3%;background:#eef4f3}
+iframe{display:block;width:100%;border:0;height:80vh;flex:1}
+#reader:not([hidden]){display:flex;flex-direction:column;height:100dvh}
+#reader p{padding:6px 3%;font-size:14px;background:#fff3dc}
+[hidden]{display:none!important}
+@media(max-width:820px){.hero,.catalog{grid-template-columns:1fr;gap:16px}.heading input{width:100%}}
+</style>
+<main>
+<nav><a href="/#esp3">← SimUI · Laboratori</a><span>CP.0 &nbsp; / &nbsp; Recerca Q · 26.12.2026</span></nav>
+<div class="hero">
+<div>
+<small>ESPECTROMETRIA DE NEUTRONS</small>
+<h1>Q · Quines fraccions podem distingir?</h1>
+<p>Compara geometries a partir de la resposta per energia. Q mesura la reducció del cost quadràtic, no el percentatge de neutrons recuperats.</p>
+<div class="links"><a class="action" href="#dossier-q-cp">Llegir el dossier</a>
+<a href="/lab/cp0/pdf-q" download>PDF · 10 pàg.</a><a href="/lab/cp0/font-q" download>Font Markdown</a></div>
+</div>
+<figure>
+<figcaption>Finestres lliures · Quantes geometries admeten tres finestres contigües?</figcaption>
+<div class="bar"><span>Uniforme en MeV</span><b>24 / 26</b><meter aria-label="Uniforme en MeV" value="24" max="26"></meter></div>
+<div class="bar"><span>Triangular creixent</span><b>0 / 26</b><meter aria-label="Triangular creixent" value="0" max="26"></meter></div>
+<small>B1 · τ = 0,75 · 10⁶ primaris · soroll relatiu del 2 %</small>
+<div class="links"><a href="#finestres-lliures-cp">Explorar el mapa de talls →</a><a href="#informe-finestres-lliures">Veure les hipòtesis</a></div>
+</figure>
+</div>
+<p class="note"><strong>El sostre de modes depèn de S, la hipòtesi de fonts, i només val per a lectors lineals.</strong>
+És una cota anterior als talls. Les finestres contigües poden quedar per sota. Amb talls comuns es permet un lector diferent per a cada S. La validació física continua oberta.</p>
+<div class="heading"><h2>Arxiu d’estudis</h2><input type="search" aria-label="Cerca estudis" placeholder="Cerca per tema o recurs"></div>
+<div class="catalog"></div>
+<p id="empty" role="status" hidden>Cap coincidència. Prova un altre terme.</p>
+<div class="heading"><h2>Documents de referència</h2>
+<div class="links"><a href="#index-q-cp">Índex original</a><a href="#integracio-q">Integració a neudet</a><a href="#bibliografia-q">Bibliografia</a></div></div>
+<small>Els informes conserven les conclusions de cada etapa. El dossier incorpora els controls posteriors. Q ajuda a generar candidats, però l’ordre entre candidats optimitzats encara és incert.</small>
+</main>
+<div id="reader" hidden>
+<nav><a href="#" id="back">← Arxiu Q</a><strong></strong><a id="open" target="_blank" rel="noopener">Obrir a part ↗</a></nav>
+<p>El sostre de modes depèn de S i només és vàlid per a lectors lineals.</p>
+<iframe sandbox="allow-scripts" title="Document Q"></iframe>
+</div>
+<script>
+// Cada estudi conserva les claus públiques de l’Atles. Els annexos són opcionals.
+const groups = {
+  'Teoria': [
+    ['Perfil per energia','Com es combinen els intervals?','perfil-cp','informe-perfil','protocol-perfil'],
+    ['Contrastos','Quina informació és exclusiva de cada finestra?','contrastos-cp','informe-contrastos','protocol-contrastos'],
+    ['Disseny','Què podem anticipar abans de les proves?','disseny-q-cp','informe-disseny-q','protocol-disseny-q'],
+    ['Ambigüitat','Quins espectres es poden confondre?','ambiguitat-q-cp','informe-ambiguitat-q','protocol-ambiguitat-q'],
+    ['Pèrdues','Com pesen la geometria, el comptatge i les incerteses?','perdues-q-cp','informe-perdues-q','protocol-perdues-q'],
+    ['Finestres lliures','Quins talls són compatibles amb S?','finestres-lliures-cp','informe-finestres-lliures','protocol-finestres-lliures']
+  ],
+  'Experiments': [
+    ['Gas lliure de ³He','Sis dissenys, mapa de talls i càlcul de finestres pròpies','gas-familia-cp','informe-gas-familia','protocol-gas-familia',{'Evolució de la cerca':'cerca-gas-cp','Demandes':'demandes-gas-cp','Primer disseny':'informe-gas-lliure','Modes i finestres':'informe-gas-robust'}],
+    ['Canvi de banc','Estabilitat dels primers predictors','canvi-cp','informe-canvi','protocol-canvi'],
+    ['Generació directa','Cerca de geometries amb Q','genera-q-cp','informe-genera-q','protocol-genera-q',{'Control d’ombres':'suport-genera-q'}],
+    ['Primera comprovació B1','Tres geometries · S0, R0 i O0','xarxa-q-cp','informe-xarxa-q','protocol-xarxa-q',{'Correcció d’ombres':'ombra-caixa18-cp'}],
+    ['Repetibilitat','30 blocs de cerques','replica-q-cp','informe-replica-q','protocol-replica-q'],
+    ['Contrast B1','Sis parelles als dos bancs','replica-b1-cp','informe-replica-b1','protocol-replica-b1'],
+    ['Entrenament i extrapolació','Efecte del lector fora del banc','fora-q-cp','informe-fora-q']
+  ]
+};
+const $ = selector => document.querySelector(selector);
+for(const [group, studies] of Object.entries(groups)){
+  const section = document.createElement('section');
+  section.innerHTML = '<h2>'+group+'</h2>';
+  for(const [title, question, viewer, report, protocol, extra] of studies){
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = '<div><h3>'+title+'</h3><small>'+question+'</small></div><div class="links"></div>';
+    for(const [label,key] of Object.entries({Visor:viewer, Informe:report, Protocol:protocol, ...extra})){
+      if(!key) continue;
+      const link = document.createElement('a');
+      link.textContent = label;
+      link.href = '#'+key;
+      link.setAttribute('aria-label', label+' · '+title);
+      row.lastChild.append(link);
+    }
+    section.append(row);
+  }
+  $('.catalog').append(section);
+}
+const normalize = s => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
+$('input').oninput = event => {
+  const term = normalize(event.target.value.trim());
+  for(const row of document.querySelectorAll('.row')){
+    const terms = [row.parentNode.firstChild, ...row.querySelectorAll('h3,small,a')];
+    row.hidden = !normalize(terms.map(el => el.textContent).join(' ')).includes(term);
+  }
+  for(const section of document.querySelectorAll('section')) section.hidden = !section.querySelector('.row:not([hidden])');
+  $('#empty').hidden = !!$('.row:not([hidden])');
+};
+const links = [...document.querySelectorAll('main a[href^="#"]')];
+const frame = $('iframe');
+let previous;
+// Els informes (.md) els dona format el Lab CP; aquí, dins del marc, sortirien en brut.
+let informes = null;
+const llegits = fetch('/api/labcp').then(r => r.json())
+  .then(m => { informes = new Set(m.grups.flatMap(g => g.temes).flatMap(t => t.docs).filter(d => !d.visor).map(d => d.clau)); })
+  .catch(() => { informes = new Set(); });
+function route(){
+  const link = links.find(a => a === document.activeElement && a.hash === location.hash)
+    || links.find(a => a.hash === location.hash);
+  $('main').hidden = !!link;
+  $('#reader').hidden = !link;
+  if(!link){
+    frame.removeAttribute('src');
+    previous?.focus();
+    return;
+  }
+  const clau = link.hash.slice(1);
+  if(!informes) return void llegits.then(route);
+  if(informes.has(clau)) return location.replace('/?cp='+encodeURIComponent(clau)+'#esp3');
+  previous = link;
+  frame.title = $('#reader strong').textContent = link.getAttribute('aria-label') || link.textContent;
+  frame.src = $('#open').href = '/lab/cp0/'+link.hash.slice(1);
+  $('#back').focus();
+}
+window.addEventListener('hashchange',route);
+route();
+</script>
+</html>

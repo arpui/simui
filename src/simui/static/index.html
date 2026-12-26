@@ -82,7 +82,8 @@ article.card h3{margin:0;font-size:15px}
 .lint{padding:8px 14px 0;font-size:12px;color:var(--muted)}
 .lint .f{margin:3px 0}.lint code{font-size:11.5px}
 .tabs{display:flex;gap:4px;padding:10px 14px 0;flex-wrap:wrap}
-.tabs button{background:#fff;color:var(--muted);border:1px solid var(--line);
+.tabs a.lab-q{border-radius:5px;text-decoration:none;font-family:inherit}
+.tabs button,.tabs a.lab-q{background:#fff;color:var(--muted);border:1px solid var(--line);
 padding:3px 9px;font-size:12px;font-weight:400}
 .tabs button.on{color:var(--accent);border-color:var(--accent)}
 pre.deck{margin:10px 14px 14px;padding:10px 12px;background:#f7f6f3;border:1px solid var(--line);
@@ -670,6 +671,8 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
   <div class="tabs" id="e-sub">
     <button class="on" data-sub="marc">Mètode i marc</button>
     <button data-sub="atles">Lab CP</button>
+    <a class="lab-q" href="/?cp=gas-familia-cp#esp3">Gas lliure · ³He</a>
+    <a class="lab-q" href="/lab/q">Q · Espectrometria</a>
     <button data-sub="metode">Mètode ESP-3</button>
     <button data-sub="demanda">Demanda</button>
     <button data-sub="avaluacio">Avaluació</button>
@@ -1088,7 +1091,10 @@ async function e3Inicia(){
   psBoto();
   pfBoto();
   await e3OriOmple();
-  if(E3_SUB === 'marc') e3SubObre('marc'); else e3SubActiva(E3_SUB);
+  // `/?cp=<clau>#esp3` obre un document del Lab CP: hi arriben l'arxiu Q i els enllaços desats
+  const cp = new URLSearchParams(location.search).get('cp');
+  if(cp && !LABCP.dUrl){ LABCP.dUrl = true; LABCP.clau = cp; E3_SUB = 'atles'; }
+  if(E3_SUB === 'marc' || E3_SUB === 'atles') e3SubObre(E3_SUB); else e3SubActiva(E3_SUB);
 }
 // Obre una sub-pestanya sabent de quina font es: els funcionals són de l'ESP-3F (independent de l'origen) i
 // la resta canvia de contingut si hi ha una campanya triada.
@@ -1173,6 +1179,10 @@ async function cpCarrega(){
   sel.onchange = () => cpObre(sel.value);
   // els enllaços d'un visor arriben per missatge: només compta el del nostre iframe, i només si és una clau del menú
   window.onmessage = e => { if(e.source === Q('#e-atles').contentWindow && e.data && cpDocs(m).some(d => d.clau === e.data.labcp)) cpObre(e.data.labcp); };
+  if(LABCP.clau && !cpDocs(m).some(d => d.clau === LABCP.clau)){
+    Q('#e-cp-falta').insertAdjacentHTML('beforeend', `<div class="panel warn">No hi ha cap document «${escD(LABCP.clau)}» al Lab CP.</div>`);
+    LABCP.clau = null;
+  }
   return cpObre(LABCP.clau || cpDocs(m)[0].clau);
 }
 async function cpObre(clau){

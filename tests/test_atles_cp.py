@@ -95,7 +95,7 @@ def test_cada_document_surt_un_sol_cop_al_menu_i_cada_tema_obre_un_visor():
     assert len(claus) == len(set(claus)) == len(cp.PAGES)
     for _, ts in cp.GRUPS:
         for titol, docs in ts:
-            assert docs[0][1] == "Visor", titol
+            assert docs[0][1] == "Visor" or not any(f.endswith(".html") for _, _, f in docs), titol
             assert len({n for _, n, _ in docs}) == len(docs), titol      # cap parell de botons amb el mateix nom
     assert 'sandbox="allow-scripts"' in INDEX.split('id="e-atles"')[1].split(">")[0]
 
@@ -106,6 +106,8 @@ def test_bessó_tots_els_visors_i_informes_reals_hi_son():
     fets = {f for f in cp.PAGES.values()}
     html = {p.name for p in (_NEU / cp.DIR_REL).glob("*.html") if not p.name.endswith((".template.html", "_base.html"))}
     assert fets & html == {f for f in fets if f.endswith(".html")}
+    gas = {p.name for p in (_NEU / cp.DIR_REL).glob("*GAS*.md")}
+    assert gas <= fets, f"informes de gas sense entrada al menú: {sorted(gas - fets)}"
     qsl = {p.name for p in (_NEU / cp.DIR_REL).glob("*") if re.fullmatch(r"(qsl\d*\.html|QSL\d*\.md)", p.name)}
     assert qsl <= fets, f"documents QSL nous sense entrada al menú: {sorted(qsl - fets)}"
 
@@ -130,3 +132,37 @@ def test_els_enllacos_del_dossier_els_rep_la_pagina(neu):
     cos = cp.pagina("dossier-q-cp")[1].decode()
     assert 'href="informe"' in cos and "postMessage({labcp:h}" in cos
     assert "e.source === Q('#e-atles').contentWindow" in INDEX
+
+
+def test_descarregues_q(neu):
+    for clau, nom in cp.DOWNLOADS.items():
+        assert cp.pagina(clau)[0] == 404
+    _git(neu, "checkout", "-q", "amb-cp")
+    for clau, nom in cp.DOWNLOADS.items():
+        f = neu / cp.DIR_REL / nom
+        f.write_bytes(b"original")
+        codi, cos, mime, caps = cp.pagina(clau)
+        assert (codi, cos) == (200, b"original") and mime.startswith("application/pdf") == (clau == "pdf-q")
+        assert caps["Content-Disposition"] == f'attachment; filename="{nom}"'
+        f.unlink()
+        f.symlink_to(neu / "README.md")
+        assert cp.pagina(clau)[0] == 404
+
+
+def test_arxiu_q():
+    """La pàgina `/lab/q` només enllaça documents que existeixen, i conserva els avisos de la seva teoria."""
+    assert 'href="/lab/q"' in INDEX and 'href="/?cp=gas-familia-cp#esp3"' in INDEX
+    page = (Path(cp.__file__).parent / "static/q.html").read_text(encoding="utf-8")
+    assert 'sandbox="allow-scripts"' in page and "depèn de S" in page and "lectors lineals" in page
+    grups = page.split("const groups = {")[1].split("};")[0]
+    rutes = set(re.findall(r"'([a-z0-9]+(?:-[a-z0-9]+)+)'", grups)) | set(re.findall(r'href="#([^"]+)"', page))
+    assert {"dossier-q-cp", "finestres-lliures-cp", "gas-familia-cp", "cerca-gas-cp", "demandes-gas-cp",
+            "informe-gas-lliure", "informe-gas-robust", "perfil-cp", "canvi-cp", "replica-b1-cp"} <= rutes
+    assert rutes <= cp.PAGES.keys()
+    assert set(re.findall(r'href="/lab/cp0/([^"]+)"', page)) == cp.DOWNLOADS.keys()
+
+
+def test_les_claus_d_abans_no_es_perden():
+    """Les adreces `/lab/cp0/<clau>` ja circulen per informes i missatges."""
+    for clau in ("atles", "cp8", "qsl7", "gas-familia-cp", "cerca-gas-cp", "informe-gas-familia", "protocol-gas-familia"):
+        assert clau in cp.PAGES
