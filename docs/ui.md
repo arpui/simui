@@ -374,3 +374,11 @@ referències es desplacin N.
 - **Si a neudet li falten fitxers** (`neudet_branques.py`): es diu d'on llegeix la consola, a quina branca ja baixada són i
   les ordres per veure-la en un worktree a part. Mai no es llegeix el contingut d'una altra branca.
 - La pestanya «Mètode» d'abans es diu ara «Mètode ESP-3».
+
+## Campanyes del marc al formulari (2026-12-27)
+
+- Si `neudet.disseny.marc.te_marc(cfg)` és cert, cap funció de `campanya_check.py` no passa el yaml a `Campanya` (valida el format de
+  l'optimitzador i hi veuria una fitxa incompleta). El recompte diu el que dona `marc.falten`, i enllaça `/?passos=<id>#esp3`.
+- **No es desen ni es tantegen des del formulari** (`campanya_desa.NO_ES_DESA_MARC`): els blocs no es perden, però neudet encara no les
+  certifica i se'n perdrien els comentaris del yaml.
+- Cap missatge no ensenya el directori temporal: hi surt `disseny/campanyes/<id>/campanya.yaml` o «el formulari, sense desar».

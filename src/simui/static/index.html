@@ -1094,7 +1094,9 @@ async function e3Inicia(){
   // `/?cp=<clau>#esp3` obre un document del Lab CP: hi arriben l'arxiu Q i els enllaços desats
   const cp = new URLSearchParams(location.search).get('cp');
   if(cp && !LABCP.dUrl){ LABCP.dUrl = true; LABCP.clau = cp; E3_SUB = 'atles'; }
-  if(E3_SUB === 'marc' || E3_SUB === 'atles') e3SubObre(E3_SUB); else e3SubActiva(E3_SUB);
+  const pas = new URLSearchParams(location.search).get('passos');          // `/?passos=<id>#esp3`: una campanya pas a pas
+  if(pas && !PS.dUrl){ PS.dUrl = true; PS.id = pas; E3_SUB = 'passos'; }
+  if(['marc', 'atles', 'passos'].includes(E3_SUB)) e3SubObre(E3_SUB); else e3SubActiva(E3_SUB);
 }
 // Obre una sub-pestanya sabent de quina font es: els funcionals són de l'ESP-3F (independent de l'origen) i
 // la resta canvia de contingut si hi ha una campanya triada.
@@ -6120,9 +6122,9 @@ function cCongela(){
   const modificable = !hi || !it || it.modificable !== false;     // sense fila a la llista, el servidor decideix (refusa el que ja ha corregut)
   Q('#c-desa').textContent = hi ? 'Modifica la proposta' : 'Desa la proposta';   // contracte §13: cada desada refà la certificació i torna l'estat a «proposta»
   Q('#c-flux').hidden = c; Q('#c-desa').parentNode.hidden = false; Q('#c-baixa').hidden = c;
-  Q('#c-desa').disabled = c || !modificable;
-  Q('#c-desa-nota').textContent = !modificable ? `té resultats (estat: ${it.estat_yaml}): fes-ne una còpia` : c ? 'definició congelada: només lectura' : '';
-  Q('#c-desa-nova').hidden = !hi || !!CP.ro;                       // sense campanya a neudet no hi ha d'on derivar (una proposta nova es desa amb el seu id)
+  Q('#c-desa').disabled = c || !modificable || !!CP.marc;
+  Q('#c-desa-nota').textContent = CP.marc ? 'campanya del marc: no es desa des d\'aquí, s\'edita al campanya.yaml de neudet' : !modificable ? `té resultats (estat: ${it.estat_yaml}): fes-ne una còpia` : c ? 'definició congelada: només lectura' : '';
+  Q('#c-desa-nova').hidden = !hi || !!CP.ro || !!CP.marc;                       // sense campanya a neudet no hi ha d'on derivar (una proposta nova es desa amb el seu id)
   if(c) Q('#c-form').querySelectorAll('input,select,textarea,button').forEach(n => { n.disabled = n.dataset.etapa === undefined && !n.closest('#c-escenari'); });   // triar l'etapa és mirar, no editar
 }
 // Cada error del formulari comença pel camp (el data-p de l'entrada): es marca i el missatge surt a sota.
@@ -6160,6 +6162,14 @@ function cYaml(){
   cCompta(); cObjComprova(); cEscenari(); cPecesYaml();
 }
 
+// Una campanya del marc no té candidats per comptar: neudet diu si la fitxa és completa, i els resultats són a «Campanya pas a pas».
+function cMarcHtml(r){
+  const falten = r.falten || [];
+  return `<div class="panel ${falten.length ? 'warn' : 'ok'}" data-marc><b>${escD(r.text)}</b>` +
+    (falten.length ? `<ul class="msgs">${falten.map(x => `<li><code>${escD(x)}</code></li>`).join('')}</ul><div class="hint">${escD(r.fitxer)}</div>` : '') +
+    (r.passos ? `<p><a href="/?passos=${encodeURIComponent(r.id)}#esp3" target="_blank" rel="noopener">Veure-la a «Campanya pas a pas»</a></p>`
+      : '<div class="hint">Encara no té fitxes a «Campanya pas a pas».</div>') + '</div>';
+}
 // Quants candidats genera la regla de l'etapa, abans de les restriccions: neudet ho diu. Debounce de 400 ms.
 function cCompta(){
   clearTimeout(CP.tc);
@@ -6169,6 +6179,8 @@ function cCompta(){
     try{
       const r = await api('/api/campanya/compta', {form: CP.f, etapa: CP.etapa});
       if(seq !== CP.cseq) return;
+      CP.marc = !!r.marc; cCongela();
+      if(r.marc){ el.innerHTML = cMarcHtml(r); return; }
       const per = (r.tongades || []).map(t => `<li><code>${escD(t.nom)}</code>: ${t.recompte}${t.simetria ? ` <span class="hint">abans de la simetria</span> → <b>${t.simetria.despres}</b> després (${escD(t.simetria.en_paraules)})` : t.simetria_motiu ? ` <span class="hint">${escD(t.simetria_motiu)}</span>` : ''}` +
         `${t.avis ? `<div class="panel warn">${escD(t.avis)}</div>` : ''}</li>`).join('');
       el.innerHTML = `<div class="cres">aquesta etapa genera <span class="big ok">${r.n}</span> ${r.n === 1 ? 'candidat' : 'candidats'} <span class="hint">(la suma de les tongades, abans de treure repetits i de les restriccions; ho compta neudet)</span></div>${per ? `<ul class="hint">${per}</ul>` : ''}`;
@@ -6408,6 +6420,7 @@ function cObjComprova(){
     try{
       const r = await api('/api/campanya/objectius', {form: CP.f, etapa: CP.etapa});
       if(seq !== CP.oseq) return;
+      if(r.marc){ el.innerHTML = ''; return; }                    // el recompte ja diu que és del marc
       const av = r.avisos || [];
       el.innerHTML = av.filter(a => a.nivell !== 'info').map(a => `<div class="panel ${a.nivell === 'error' ? 'bad' : 'warn'}" data-objavis="${escD(a.codi)}"><b>${a.nivell === 'error' ? '⛔ neudet' : '⚠ neudet'}:</b> ${escD(a.text)}</div>`).join('')
         + av.filter(a => a.codi === 'no_aplica').map(a => `<div class="panel" data-objavis="no_aplica"><b>ℹ neudet:</b> ${escD(a.text)} <span class="hint">(no bloqueja res)</span></div>`).join('')   // OBJ·espectre
@@ -6761,7 +6774,7 @@ function cCarrega(form, nota, congelat, certAv, idOrig){
   const cv = form._conversio; delete form._conversio;
   const ne = Array.isArray(form._no_editables) ? form._no_editables : []; delete form._no_editables;   // `_conserva` s'ha de quedar: el desat el llegeix
   const ro = !!(cv && cv.nomes_lectura);
-  CP.f = form; CP.idOrig = idOrig || null; CP.ro = ro;   // DESA-NOVA: l'id de la campanya de neudet d'on ve (null: proposta nova, encara no desada)
+  CP.marc = false; CP.f = form; CP.idOrig = idOrig || null; CP.ro = ro;   // DESA-NOVA: l'id de la campanya de neudet d'on ve (null: proposta nova, encara no desada)
   CP.etapa = Object.keys(form.etapes || {})[0] || null; CP.res = null; CP.congelat = !!congelat || ro; CP.llavor = 1; CP.fontMoguda = true; CP.desat = null; CP.certAv = Array.isArray(certAv) ? certAv : null; CP.motorsSel = null; CP.esc = null; cEsperaStop(); { const e = Q('#c-espera'); if(e) e.innerHTML = ''; }
   Q('#c-nova').hidden = true;
   cPintaForm(); cYaml();
@@ -8100,7 +8113,7 @@ function cEscenari(forca){
       if(font === 'peces'){ if(E.valors) body.valors = E.valors; } else if(E.cand !== '' && E.cand !== undefined) body.candidat = /^\d+$/.test(E.cand) ? +E.cand : E.cand;
       const r = await api('/api/campanya/escenari', body);
       if(seq !== CP.eseq) return;
-      E.res = r; E.error = null;
+      E.res = r.marc ? null : r; E.error = null;                  // campanya del marc: no té candidats per dibuixar
     } catch(e){
       if(seq !== CP.eseq) return;
       E.res = null; E.error = e.message;
@@ -8570,10 +8583,12 @@ async function nzCampanya(id){
     await cInit();
     const r = await api('/api/campanya/carrega?id=' + encodeURIComponent(id));
     cCarrega(r.form, kAPunt(r.certificacio) + kPortes(r.certificacio) +      // A-PUNT/PORTES-NEUDET: el comprova.json de neudet, tal com és
+      (r.marc ? `Campanya del marc <code>${escD(id)}</code> (estat: proposta). Aquí només es mira: s'edita al <code>campanya.yaml</code> de neudet.` :
       `Proposta de neudet <code>${escD(id)}</code> (estat: proposta). «Desa la proposta» la torna a escriure: només una proposta es pot sobreescriure.` +
-      `<div class="hint">Missatge per a Albert (per enviar al planificador):</div><pre class="pre">${escD(`campanya \`${id}\` proposta`)}</pre>` +
+      `<div class="hint">Missatge per a Albert (per enviar al planificador):</div><pre class="pre">${escD(`campanya \`${id}\` proposta`)}</pre>`) +
       (r.resum_text ? `<details class="fold"><summary>Què entén neudet que farà (resum de l'última desada)</summary><div class="panel pre" style="white-space:pre-wrap">${escD(r.resum_text)}</div></details>` : '') + cCostBlocks(r.opcions_cost), false, r.avisos_en_paraules, id);
-    cEspera(id);                                                  // una proposta que encara no s'ha interpretat: s'espera la resposta de neudet
+    CP.marc = !!r.marc; cCongela();
+    if(r.marc){ cEsperaStop(); if(Q('#c-espera')) Q('#c-espera').innerHTML = ''; } else cEspera(id);                                                  // una proposta que encara no s'ha interpretat: s'espera la resposta de neudet
     NZ.sel = {k: 'form', id};
     return nzVeu();
   }

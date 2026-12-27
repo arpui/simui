@@ -41,6 +41,10 @@ FITXERS = ("campanya.yaml", "comprova.json")
 MISSATGE = "campanya `{id}` proposta"
 
 
+NO_ES_DESA_MARC = ("les campanyes del marc no es desen des del formulari: neudet encara no les certifica i se'n perdrien els "
+                   "comentaris. S'editen al campanya.yaml de neudet. No s'ha escrit res")
+
+
 class DesaError(ValueError):
     """Una proposta que no es pot desar, o un tanteig que no es pot fer. El missatge diu per què."""
 
@@ -118,6 +122,14 @@ def _tmp(dest: Path, text: str) -> Path:
 _SENSE_OBERT: Any = object()
 
 
+def _no_es_del_marc(form: Dict[str, Any], original: Path) -> None:
+    """Una campanya del marc no es desa des del formulari (Albert, 27-12): neudet encara no les certifica
+    (`comprova_campanya.py` és de l'optimitzador), i en tornar-la a escriure es perdrien els comentaris del yaml, que hi
+    expliquen cada bloc. Es mira el formulari i també el fitxer: un formulari que n'hagi perdut els blocs no el pot trepitjar."""
+    if CC.te_marc(form) or (original.is_file() and CC.te_marc(original.read_text(encoding="utf-8"))):
+        raise DesaError(NO_ES_DESA_MARC)
+
+
 def desa_proposta(form: Any, root: Optional[Path] = None, obert: Any = _SENSE_OBERT) -> Dict[str, Any]:
     """Desa el formulari com a proposta: `campanya.yaml` (estat: proposta) i `comprova.json` (certificació de
     neudet d'aquell yaml). Retorna els camins escrits i el missatge per a Albert. Llança `DesaError` (400) si:
@@ -144,6 +156,7 @@ def desa_proposta(form: Any, root: Optional[Path] = None, obert: Any = _SENSE_OB
         if not d.is_dir():
             raise DesaError(f"`{id_}` existeix i no és una carpeta: no es toca")
         _pot_sobreescriure(d, id_)
+    _no_es_del_marc(form, d / FITXERS[0])
     f = copy.deepcopy(form)
     # Res tocat → el yaml no canvia, ni l'estat: tornar una `interpretada`/`confirmada` a `proposta` és per a qui la modifica
     # (Albert, 2026-11-06), no per a qui només desa; el `hash_yaml` i la interpretació continuen sent vàlids (arrel de 29-11:
@@ -247,6 +260,8 @@ def _form_tanteig(form: Dict[str, Any], nou: str) -> Dict[str, Any]:
 def _ha_de_passar_el_formulari(f: Dict[str, Any], de: str) -> None:
     """Un tanteig que el formulari no pot escriure no s'ofereix: es diu per què, en lloc de deixar un formulari
     que no es pot desar."""
+    if CC.te_marc(f):
+        raise DesaError(f"no es pot tantejar «{de}» al formulari: {NO_ES_DESA_MARC}")
     try:
         CF.to_yaml(f)
     except CF.FormError as exc:

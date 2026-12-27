@@ -13,6 +13,10 @@ i es mostra el que diu.
   presentació: el recompte és de neudet). Els primers candidats vàlids porten el `.dat`/`.json` de
   neudet (`Candidat.to_dat`) i el SVG XY del visor de simphy (`design_view`).
 
+Campanyes del marc (blocs `detector`, `q`, `fonts_S`, `lector`, `decisio`): no són de l'optimitzador, i `Campanya` hi veuria una
+fitxa incompleta. Ho decideix `neudet.disseny.marc.te_marc`, i el que hi falta ho diu `marc.falten`; cap funció d'aquí no les passa
+a `Campanya`. Els camins del directori temporal no surten mai en un missatge (`_sense_tmp`).
+
 Qualsevol excepció de neudet arriba com a missatge: el de `SystemExit` tal com és (neudet fa servir
 `raise SystemExit("⛔ …")` als seus errors), i la resta com a `Tipus: missatge`.
 """
@@ -39,6 +43,78 @@ SCRIPT_REL = "scripts/disseny/comprova_campanya.py"
 MOSTRA = 50
 NO_CERTIFICAT = ("scripts/disseny/comprova_campanya.py no existeix a neudet (CAMP-1 pendent): "
                  "la comprovació no certifica res (ni «no validat», ni els avisos de Cd).")
+
+
+MARC_COMPLET = "Campanya del marc: fitxa completa"
+MARC_FALTEN = "Campanya del marc: hi falten o no quadren %d camps"
+
+
+def _cfg(yaml_text: Any) -> Dict[str, Any]:
+    """El yaml com a diccionari, o buit si no es llegeix: l'error de yaml l'ha de dir neudet, com sempre."""
+    import yaml
+    try:
+        d = yaml.safe_load(yaml_text) if isinstance(yaml_text, str) else yaml_text
+    except yaml.YAMLError:
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def te_marc(cfg: Any) -> bool:
+    """`neudet.disseny.marc.te_marc`. Un neudet d'abans del marc no té el mòdul: cap campanya seva no en porta."""
+    try:
+        DES._neudet()
+        from neudet.disseny import marc                     # neudet importat de NEUDET_ROOT/src
+    except DES.DesignError:
+        return False
+    except ModuleNotFoundError as exc:
+        if exc.name == "neudet.disseny.marc":
+            return False
+        raise ValueError(f"no es pot saber si la campanya és del marc: a aquest Python li falta «{exc.name}»") from None
+    return bool(marc.te_marc(_cfg(cfg)))
+
+
+def _on_es(cfg: Dict[str, Any]) -> str:
+    """Com s'anomena el yaml en un missatge: el fitxer de neudet si ja hi és; si no, el formulari."""
+    id_ = cfg.get("id")
+    if isinstance(id_, str) and re.fullmatch(r"[\w-]+", id_):
+        try:
+            if (DES.neudet_root() / "disseny" / "campanyes" / id_ / "campanya.yaml").is_file():
+                return f"disseny/campanyes/{id_}/campanya.yaml"
+        except DES.DesignError:
+            pass
+    return "el formulari, sense desar"
+
+
+def _sense_tmp(x: Any, dir_: Path, yaml_text: str) -> Any:
+    """El mateix `x` (text, llista o diccionari) sense cap camí del directori temporal on neudet ha llegit el yaml."""
+    if isinstance(x, str):
+        if str(dir_.parent) not in x:
+            return x
+        on = _on_es(_cfg(yaml_text))
+        x = x.replace(str(dir_ / "campanya.yaml"), on)
+        return x.replace(str(dir_), on.rsplit("/", 1)[0] if "/" in on else on).replace(str(dir_.parent), "(directori temporal)")
+    if isinstance(x, dict):
+        return {k: _sense_tmp(v, dir_, yaml_text) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_sense_tmp(v, dir_, yaml_text) for v in x]
+    return x
+
+
+def marc_de(yaml_text: str, etapa: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """Una campanya del marc: `falten` (de `neudet.disseny.marc.falten`, tal com és) i si té fitxes a «Campanya pas a pas».
+    `None` si no és del marc: llavors tot segueix com sempre."""
+    cfg = _cfg(yaml_text)
+    if not te_marc(cfg):
+        return None
+    from neudet.disseny import marc
+    try:
+        falten = list(marc.falten(cfg))
+    except (SystemExit, Exception) as exc:                  # noqa: BLE001 — un bloc amb una altra forma: el missatge de neudet
+        raise ValueError(f"Campanya del marc: neudet no la pot validar ({_motiu_de(exc)}). Reviseu els blocs a {_on_es(cfg)}") from None
+    on = _on_es(cfg)
+    passos = on.startswith("disseny/") and (DES.neudet_root() / on).with_name("passos").joinpath("index.json").is_file()
+    return {"marc": True, "id": cfg.get("id"), "etapa": etapa, "falten": falten, "fitxer": on, "passos": passos,
+            "text": MARC_FALTEN % len(falten) if falten else MARC_COMPLET}
 
 
 def _primera_etapa_de_xarxa(yaml_text: str) -> str:
@@ -183,11 +259,12 @@ def certifica_proposta(yaml_text: str, id_: str) -> Dict[str, Any]:
             raise ValueError(f"no s'ha pogut córrer comprova_campanya.py: {exc}") from None
         if not out.exists():
             detall = (p.stderr or p.stdout or "").strip()[-1500:] or "sense sortida"
-            raise ValueError(f"comprova_campanya.py no ha escrit la certificació (codi {p.returncode}): {detall}")
+            raise ValueError(_sense_tmp(f"comprova_campanya.py no ha escrit la certificació (codi {p.returncode}): {detall}", dir_, yaml_text))
         try:
             rep = json.loads(out.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             raise ValueError(f"la certificació de neudet no és JSON: {exc}") from None
+    rep = _sense_tmp(rep, dir_, yaml_text)
     if isinstance(rep, dict) and rep.get("camps_falten"):
         raise ValueError(f"neudet no pot llegir la campanya: {rep['camps_falten']}")
     if not isinstance(rep, dict) or "atura" not in rep or not isinstance(rep.get("elements"), list):
@@ -264,6 +341,9 @@ def comprova(yaml_text: str, etapa: Optional[str] = None) -> Dict[str, Any]:
         DES._neudet()                                       # comprova que neudet és el que corre
     except DES.DesignError as exc:
         raise ValueError(str(exc)) from None
+    m = marc_de(yaml_text, etapa)
+    if m is not None:
+        return m
     with tempfile.TemporaryDirectory(prefix="simphy_campanya_") as tmp:
         dir_ = Path(tmp) / "campanya"
         dir_.mkdir()
@@ -273,9 +353,9 @@ def comprova(yaml_text: str, etapa: Optional[str] = None) -> Dict[str, Any]:
                 etapa = _primera_etapa_de_xarxa(yaml_text)
             script = root / SCRIPT_REL
             # els candidats (per al visor) surten sempre de neudet; la certificació, del seu script
-            return _amb_candidats(dir_, etapa, Path(tmp), script if script.exists() else None)
+            return _sense_tmp(_amb_candidats(dir_, etapa, Path(tmp), script if script.exists() else None), dir_, yaml_text)
         except (SystemExit, Exception) as exc:              # noqa: BLE001 — el missatge de neudet, verbatim
-            raise ValueError(_motiu_de(exc)) from None
+            raise ValueError(_sense_tmp(_motiu_de(exc), dir_, yaml_text)) from None
 
 
 def _amb_simetria(C, etapa: str, e: Dict[str, Any], ts: List[Dict[str, Any]]) -> None:
@@ -328,6 +408,9 @@ def compta(yaml_text: str, etapa: Optional[str] = None) -> Dict[str, Any]:
         DES._neudet()
     except DES.DesignError as exc:
         raise ValueError(str(exc)) from None
+    m = marc_de(yaml_text, etapa)
+    if m is not None:
+        return m
     with tempfile.TemporaryDirectory(prefix="simphy_campanya_") as tmp:
         dir_ = Path(tmp) / "campanya"
         dir_.mkdir()
@@ -344,7 +427,7 @@ def compta(yaml_text: str, etapa: Optional[str] = None) -> Dict[str, Any]:
             _amb_simetria(C, etapa, e, ts)
             return {"etapa": etapa, "n": sum(t["recompte"] for t in ts), "tongades": ts}
         except (SystemExit, Exception) as exc:              # noqa: BLE001 — el missatge de neudet, verbatim
-            raise ValueError(_motiu_de(exc)) from None
+            raise ValueError(_sense_tmp(_motiu_de(exc), dir_, yaml_text)) from None
 
 
 def exemple(yaml_text: str, tubs: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -358,6 +441,9 @@ def exemple(yaml_text: str, tubs: List[Dict[str, Any]]) -> Dict[str, Any]:
         DES._neudet()
     except DES.DesignError as exc:
         raise ValueError(str(exc)) from None
+    m = marc_de(yaml_text)
+    if m is not None:
+        return m
     with tempfile.TemporaryDirectory(prefix="simphy_campanya_") as tmp:
         dir_ = Path(tmp) / "campanya"
         dir_.mkdir()
@@ -379,7 +465,7 @@ def exemple(yaml_text: str, tubs: List[Dict[str, Any]]) -> Dict[str, Any]:
             )
             mots = violacions(Candidat(C.bloc, ts), C.restr, C.tipus, C.font)
         except (SystemExit, Exception) as exc:              # noqa: BLE001 — el missatge de neudet, verbatim
-            raise ValueError(_motiu_de(exc)) from None
+            raise ValueError(_sense_tmp(_motiu_de(exc), dir_, yaml_text)) from None
     out, rebutjats = [], set()
     for m in mots:
         idx = sorted({int(n) + 1 for grup in re.findall(r"\btubs? (\d+)(?: i (\d+))?", m) for n in grup if n != ""})
@@ -401,6 +487,9 @@ def objectius(yaml_text: str, etapa: Optional[str] = None) -> Dict[str, Any]:
         DES._neudet()
     except DES.DesignError as exc:
         raise ValueError(str(exc)) from None
+    m = marc_de(yaml_text, etapa)
+    if m is not None:
+        return m
     with tempfile.TemporaryDirectory(prefix="simphy_campanya_") as tmp:
         dir_ = Path(tmp) / "campanya"
         dir_.mkdir()
@@ -425,7 +514,7 @@ def objectius(yaml_text: str, etapa: Optional[str] = None) -> Dict[str, Any]:
                                for k, v in canals.items() if v} or None,
                     "en_paraules": en_paraules(ob.info), "avisos": avisos(ob.info, C.energies, canals, grups_cd)}
         except (SystemExit, Exception) as exc:              # noqa: BLE001 — el missatge de neudet, verbatim
-            raise ValueError(_motiu_de(exc)) from None
+            raise ValueError(_sense_tmp(_motiu_de(exc), dir_, yaml_text)) from None
 
 
 def _hashos_tot_peca(C, etapa: str, noms: List[str]) -> List[str]:
@@ -453,6 +542,9 @@ def bases_c1(yaml_text: str, etapa: Optional[str] = None) -> Dict[str, Any]:
         DES._neudet()
     except DES.DesignError as exc:
         raise ValueError(str(exc)) from None
+    m = marc_de(yaml_text, etapa)
+    if m is not None:
+        return m
     with tempfile.TemporaryDirectory(prefix="simphy_campanya_") as tmp:
         dir_ = Path(tmp) / "campanya"
         dir_.mkdir()
@@ -479,7 +571,7 @@ def bases_c1(yaml_text: str, etapa: Optional[str] = None) -> Dict[str, Any]:
                      "n_tubs": len(b.tubs), "geometria": GEO.geometria_de_candidat(b, tpe)} for k, (b, _m) in enumerate(bases)]}
             return {"etapa": etapa, "bases": [], "motiu": "l'etapa %s no té cap tongada amb posicions.font: c1 (el tipus de tub i el Cd d'una base són els de la tongada)" % etapa}
         except (SystemExit, Exception) as exc:              # noqa: BLE001 — el missatge de neudet, verbatim
-            raise ValueError(_motiu_de(exc)) from None
+            raise ValueError(_sense_tmp(_motiu_de(exc), dir_, yaml_text)) from None
 
 
 def escenari(yaml_text: str, etapa: Optional[str] = None, candidat: Any = None, tongada: Optional[str] = None,
@@ -496,6 +588,9 @@ def escenari(yaml_text: str, etapa: Optional[str] = None, candidat: Any = None, 
         DES._neudet()
     except DES.DesignError as exc:
         raise ValueError(str(exc)) from None
+    m = marc_de(yaml_text, etapa)
+    if m is not None:
+        return m
     with tempfile.TemporaryDirectory(prefix="simphy_campanya_") as tmp:
         dir_ = Path(tmp) / "campanya"
         dir_.mkdir()
@@ -512,10 +607,10 @@ def escenari(yaml_text: str, etapa: Optional[str] = None, candidat: Any = None, 
             cand = r.pop("candidat_obj")
             r["geometria"] = GEO.geometria_de_candidat(cand, C.tpe, r.get("peces_dibuix"))
             return r
-        except ValueError:
-            raise
+        except ValueError as exc:
+            raise ValueError(_sense_tmp(str(exc), dir_, yaml_text)) from None
         except (SystemExit, Exception) as exc:              # noqa: BLE001 — el missatge de neudet, verbatim
-            raise ValueError(_motiu_de(exc)) from None
+            raise ValueError(_sense_tmp(_motiu_de(exc), dir_, yaml_text)) from None
 
 
 def escenari_de_candidat(dir_: Path, hash_: str, etapa: Optional[str] = None) -> Dict[str, Any]:
