@@ -142,7 +142,9 @@ def test_desar_des_del_formulari_esta_bloquejat_i_el_fitxer_queda_intacte(tmp_pa
     if com == "sense_blocs":                                   # un formulari que els hagués perdut no pot trepitjar el fitxer
         for b in BLOCS:
             form.pop(b)
-    with pytest.raises(CD.DesaError, match="campanyes del marc"):
+    # una del marc ja jutjada (fin_58x50_01, 27-12) es rebutja abans, per l'estat: el fitxer tampoc no es toca
+    motiu = "campanyes del marc" if yaml.safe_load(abans).get("estat") in CD.CV.ESTATS_MODIFICABLES else "no es modifica mai"
+    with pytest.raises(CD.DesaError, match=motiu):
         CD.desa_proposta(form, root=tmp_path, obert=id_)
     assert (d / "campanya.yaml").read_bytes() == abans and [f.name for f in d.iterdir()] == ["campanya.yaml"]
     if com != "sense_blocs":
