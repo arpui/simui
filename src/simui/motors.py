@@ -11,6 +11,7 @@ dient on buscar-la (MAI INVENTIS); una entrada amb un `estat` fora del vocabular
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -27,6 +28,25 @@ DOCS_MOTORS: Dict[str, str] = {
 CAP_LIMITS = ["motor", "fins a (MeV)", "avís a partir de (MeV)", "condició", "codi", "text de l'avís", "per què", "font"]
 ESTATS = ("obert", "explicat", "corregit", "acceptat")
 CAMPS_OBLIGATORIS = ("id", "data", "motors", "estat")
+
+
+def versio(rel: str) -> Dict[str, Any]:
+    """El darrer commit que ha tocat `rel` a `NEUDET_ROOT` (per veure si el registre queda abandonat) i si hi ha canvis sense commit.
+    Si git no ho pot dir, `commit` és `None` i `motiu` diu per què: les dades es mostren igual."""
+    root = str(DES.neudet_root())
+
+    def git(*a: str) -> str:
+        return subprocess.run(["git", "-C", root, *a, "--", rel], capture_output=True, text=True, timeout=10, check=True).stdout.strip()
+
+    try:
+        linia = git("log", "-1", "--format=%h %cs")
+        brut = bool(git("status", "--porcelain"))
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"commit": None, "data": None, "modificat": False, "motiu": (getattr(e, "stderr", None) or str(e)).strip()}
+    if not linia:
+        return {"commit": None, "data": None, "modificat": brut, "motiu": f"{rel} no té cap commit a {root}"}
+    commit, data = linia.split()
+    return {"commit": commit, "data": data, "modificat": brut, "motiu": None}
 
 
 def limits() -> Dict[str, Any]:
@@ -47,7 +67,7 @@ def limits() -> Dict[str, Any]:
             raise ValueError(f"{p}:{i + f['n']}: la fila té {len(f['cel'])} cel·les i la taula en té {len(CAP_LIMITS)}")
         files.append({"linia": i + f["n"], **dict(zip(CAP_LIMITS, f["cel"]))})
     notes = [l for l in linies[j + 1:] if l.strip()]
-    return {"font": str(p), "cap": CAP_LIMITS, "files": files, "notes": notes}
+    return {"font": str(p), "cap": CAP_LIMITS, "files": files, "notes": notes, "versio": versio(LIMITS_REL)}
 
 
 def _tokens_motor(m: str) -> str:
@@ -57,7 +77,9 @@ def _tokens_motor(m: str) -> str:
 
 
 def _tokens_material(m: str) -> List[str]:
-    net = re.sub(r"\([^)]*\)", "", str(m))
+    net, n = str(m), 1
+    while n:                                    # de dins cap enfora: «(canals (n,2n), …)» porta parèntesis niats
+        net, n = re.subn(r"\([^()]*\)", "", net)
     return [x.strip() for x in net.split(",") if x.strip() and x.strip() not in ("—", "-")]
 
 
@@ -91,7 +113,7 @@ def discrepancies() -> Dict[str, Any]:
                     "materials_norm": _tokens_material(e.get("material", "")),
                     # [0, 0] = «sense energia» a neudet (p. ex. una deficiència de model): no es filtra com a energia 0
                     "sense_energia": en is None or list(en) == [0, 0]})
-    return {"font": str(p), "entrades": out,
+    return {"font": str(p), "entrades": out, "versio": versio(DISCREP_REL), "darrera_data": max((e["data"] for e in out), default=None),
             "motors": sorted({m for e in out for m in e["motors_norm"]}, key=str.lower),
             "materials": sorted({m for e in out for m in e["materials_norm"]}, key=str.lower),
             "estats": [s for s in ESTATS if any(e["estat"] == s for e in out)],

@@ -141,3 +141,47 @@ def test_els_punts_pendents_de_simui_porten_estat_explicit_i_els_oberts_surten()
     assert T.estat_explicit("⏳ obert — cal X") == "obert"
     assert T.estat_explicit("- ✅ resolt 2026-12-02: fet") == "resolt"
     assert T.estat_explicit("Decisió sense estat") is None
+
+
+def test_motors_diu_de_quan_son_les_dades():
+    """Coordinador 27-12: data de l'entrada més recent i commit de cada fitxer, els reals de git (test bessó)."""
+    arrel = _neudet()
+    m = MOT.motors()
+    for dades, rel in ((m["limits"], MOT.LIMITS_REL), (m["discrepancies"], MOT.DISCREP_REL)):
+        want = subprocess.run(["git", "-C", str(arrel), "log", "-1", "--format=%h %cs", "--", rel], capture_output=True, text=True).stdout.split()
+        assert [dades["versio"]["commit"], dades["versio"]["data"]] == want, rel
+    D = m["discrepancies"]
+    assert D["darrera_data"] == max(e["data"] for e in D["entrades"])
+
+
+def test_versio_sense_git_no_inventa(tmp_path, monkeypatch):
+    monkeypatch.setattr(DES, "neudet_root", lambda: tmp_path)
+    v = MOT.versio(MOT.DISCREP_REL)
+    assert v["commit"] is None and v["data"] is None and v["motiu"]
+
+
+@node
+def test_la_pagina_pinta_de_quan_son_les_dades():
+    v = {"commit": "abc1234", "data": "2026-12-16", "modificat": True, "motiu": None}
+    s = {"commit": None, "data": None, "modificat": False, "motiu": "no és un repo"}
+    q = _js("MOTORS", "mtDeQuan({versio: D.s}, {versio: D.v, darrera_data: '2026-12-15'})", {"v": v, "s": s})
+    assert "no és un repo" in q["limits"]
+    for tros in ("2026-12-15", "abc1234", "2026-12-16", "amb canvis sense commit"):
+        assert tros in q["discrepancies"], tros
+    for marca in ('id="m-limits-quan"', 'id="m-disc-quan"'):
+        assert marca in INDEX, marca
+
+
+def test_material_amb_parentesis_niats_no_deixa_trossos():
+    assert MOT._tokens_material("Pb, Steel, Cd (canals (n,2n), nout >= 2)") == ["Pb", "Steel", "Cd"]
+
+
+def test_el_text_plegat_no_comparteix_classe_amb_la_llista_de_campanyes():
+    """`.cl` és el botó de la llista de campanyes (flex): amb ella el text de les taules sortia tallat (27-12)."""
+    assert 'class="plec" data-cl' in INDEX and 'class="cl" data-cl' not in INDEX and ".plec.obert" in INDEX
+
+
+def test_el_css_no_porta_comentaris_de_js():
+    """Un `//` darrere d'una regla CSS anul·la la regla següent sense cap error (27-12)."""
+    css = INDEX[INDEX.index("<style"):INDEX.index("</style>")]
+    assert not [l for l in css.splitlines() if "} " in l and "//" in l.split("}")[-1]]
