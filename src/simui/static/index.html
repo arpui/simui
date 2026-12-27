@@ -292,7 +292,7 @@ background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:4px;
 #pg-neudet main{grid-template-columns:48px minmax(0,1fr)}
 #pg-neudet main.nz-fix{grid-template-columns:270px minmax(0,1fr)}
 #n-llista{padding:10px 6px;overflow:visible}
-.n-enganxat{position:sticky;top:8px}
+.n-enganxat{position:sticky;top:8px;z-index:40}   /* «sticky» fa capa pròpia: sense z-index, la dreta es pintava per sobre del calaix */
 #n-obre{writing-mode:vertical-rl;transform:rotate(180deg);width:34px;padding:10px 4px}
 #n-calaix{display:none}
 main.nz-obert #n-calaix{display:block;position:absolute;left:46px;top:0;z-index:30;width:300px;max-height:calc(100vh - 80px);overflow:auto;

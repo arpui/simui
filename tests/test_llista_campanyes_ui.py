@@ -23,3 +23,8 @@ def test_la_llista_va_plegada_i_cada_fila_porta_data_nom_i_estat():
     cos = INDEX.split("function nzPintaLlista", 1)[1].split("function nzMarcaLlista", 1)[0]
     assert "n-dia" in cos and "n-nom" in cos and "kTagYaml(c.estat_yaml)" in cos and "perMes(princ)" in cos
     assert "#n-calaix{display:none}" in INDEX and 'id="n-fixa"' in INDEX and 'id="n-cerca"' in INDEX
+
+
+def test_el_calaix_obert_tapa_el_que_hi_ha_a_la_dreta():
+    """Albert, 27-12: els passos i «Modifica la proposta» es veien per sobre de la llista. «sticky» fa capa pròpia i necessita z-index."""
+    assert "z-index:40" in INDEX.split(".n-enganxat{")[1].split("}")[0]
