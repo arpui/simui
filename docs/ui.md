@@ -382,3 +382,7 @@ referències es desplacin N.
 - **No es desen ni es tantegen des del formulari** (`campanya_desa.NO_ES_DESA_MARC`): els blocs no es perden, però neudet encara no les
   certifica i se'n perdrien els comentaris del yaml.
 - Cap missatge no ensenya el directori temporal: hi surt `disseny/campanyes/<id>/campanya.yaml` o «el formulari, sense desar».
+
+- **Laboratori i campanyes (Albert, 27-12):** el Laboratori és per provar. El que ja forma part d'una campanya es veu a l'espai
+  de la campanya, sense sortir-ne: si neudet en té `passos/`, s'obre pel «Pas a pas», i la definició o els resultats són a l'altre
+  botó. Pendent: el perfil de capacitat encara s'obre al Laboratori.

@@ -161,8 +161,8 @@ def test_tantejar_una_campanya_del_marc_diu_per_que_no():
 
 @node
 @pytest.mark.parametrize("r,hi,no", [
-    ({"id": "gas_caixa_01", "text": "Campanya del marc: fitxa completa", "falten": [], "passos": True}, ["fitxa completa", "/?passos=gas_caixa_01#esp3"], ["<li>"]),
-    ({"id": "x", "text": "hi falten", "falten": ["q.delta"], "passos": False, "fitxer": "el formulari, sense desar"}, ["<code>q.delta</code>", "Encara no té fitxes"], ["href"]),
+    ({"id": "gas_caixa_01", "text": "Campanya del marc: fitxa completa", "falten": [], "passos": True}, ["fitxa completa", 'data-nv="passos"'], ["<li>"]),
+    ({"id": "x", "text": "hi falten", "falten": ["q.delta"], "passos": False, "fitxer": "el formulari, sense desar"}, ["<code>q.delta</code>", "Encara no té fitxes"], ["data-nv"]),
 ])
 def test_la_pagina_diu_l_estat_i_enllaca_els_passos(tmp_path, r, hi, no):
     a = INDEX.index("function cMarcHtml(")
@@ -170,3 +170,20 @@ def test_la_pagina_diu_l_estat_i_enllaca_els_passos(tmp_path, r, hi, no):
     f.write_text("const escD = s => String(s ?? '');" + INDEX[a:INDEX.index("\n}\n", a) + 3] + f"console.log(cMarcHtml({json.dumps(r)}));", encoding="utf-8")
     h = subprocess.run(["node", str(f)], capture_output=True, text=True, check=True).stdout
     assert all(x in h for x in hi) and not any(x in h for x in no)
+
+
+def test_el_pas_a_pas_es_veu_dins_de_l_espai_de_campanyes():
+    """Albert, 27-12: un enllaç al Laboratori treia la persona de la campanya. Les fitxes s'obren allà mateix."""
+    neudet = INDEX[INDEX.index('id="pg-neudet"'):INDEX.index('id="n-dis"')]
+    assert 'id="n-vista"' in neudet and 'id="n-passos"' in neudet
+    obre = INDEX.split("async function nzCampanya(id, def){")[1].split("\n}\n")[0]
+    assert "if(te && !def)" in obre and "nzPassos(id)" in obre
+    assert "div.innerHTML = psTot(NP.d, NP.i)" in INDEX          # la mateixa vista que al Laboratori, no una còpia
+    assert "Veure-la a «Campanya pas a pas»" not in INDEX
+
+
+def test_una_campanya_que_arriba_tard_no_trepitja_la_triada():
+    """Amb el pas a pas, que carrega de pressa, un formulari encara en camí podia tornar a canviar la pantalla."""
+    obre = INDEX.split("async function nzCampanya(id, def){")[1].split("\n}\n")[0]
+    assert "const seq = ++NZ_SEQ;" in obre and obre.index("if(seq !== NZ_SEQ) return;\n    cCarrega") > 0
+    assert "++NZ_SEQ" in INDEX.split("async function nzPassos(id){")[1].split("\n}\n")[0]

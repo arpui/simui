@@ -421,6 +421,8 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
 </aside>
 <section class="out">
   <div id="n-camp">
+    <div class="tabs" id="n-vista" hidden><button type="button" data-nv="passos">Pas a pas</button><button type="button" data-nv="def">Definició</button></div>
+    <div id="n-passos" hidden></div>
     <div id="n-form">
       <details class="fold" id="c-flux" open><summary>Com va: què fa aquesta pantalla i què ve després</summary>
         <ol class="flux">
@@ -1096,7 +1098,7 @@ async function e3Inicia(){
   if(cp && !LABCP.dUrl){ LABCP.dUrl = true; LABCP.clau = cp; E3_SUB = 'atles'; }
   const pas = new URLSearchParams(location.search).get('passos');          // `/?passos=<id>#esp3`: una campanya pas a pas
   if(pas && !PS.dUrl){ PS.dUrl = true; PS.id = pas; E3_SUB = 'passos'; }
-  if(['marc', 'atles', 'passos'].includes(E3_SUB)) e3SubObre(E3_SUB); else e3SubActiva(E3_SUB);
+  if(['marc', 'atles', 'passos', 'perfil'].includes(E3_SUB)) e3SubObre(E3_SUB); else e3SubActiva(E3_SUB);
 }
 // Obre una sub-pestanya sabent de quina font es: els funcionals són de l'ESP-3F (independent de l'origen) i
 // la resta canvia de contingut si hi ha una campanya triada.
@@ -6167,7 +6169,7 @@ function cMarcHtml(r){
   const falten = r.falten || [];
   return `<div class="panel ${falten.length ? 'warn' : 'ok'}" data-marc><b>${escD(r.text)}</b>` +
     (falten.length ? `<ul class="msgs">${falten.map(x => `<li><code>${escD(x)}</code></li>`).join('')}</ul><div class="hint">${escD(r.fitxer)}</div>` : '') +
-    (r.passos ? `<p><a href="/?passos=${encodeURIComponent(r.id)}#esp3" target="_blank" rel="noopener">Veure-la a «Campanya pas a pas»</a></p>`
+    (r.passos ? '<p><button type="button" class="ghost" data-nv="passos">Veure el pas a pas</button></p>'
       : '<div class="hint">Encara no té fitxes a «Campanya pas a pas».</div>') + '</div>';
 }
 // Quants candidats genera la regla de l'etapa, abans de les restriccions: neudet ho diu. Debounce de 400 ms.
@@ -6673,7 +6675,7 @@ function cEspera(id){
         cEsperaStop();
         const e2 = Q('#c-espera');
         if(e2){ e2.innerHTML = `<div class="panel ok" data-espera-fi><b>neudet ha respost:</b> la campanya <code>${escD(id)}</code> és <b>${escD(c.estat_yaml)}</b>. <button type="button" class="ghost" id="c-veu-interp">Veu la interpretació i confirma</button></div>`;
-          Q('#c-veu-interp').onclick = () => nzCampanya(id); }
+          Q('#c-veu-interp').onclick = () => nzCampanya(id, true); }
       }
     } catch(e){ /* sense xarxa: es torna a provar al tic següent */ }
   };
@@ -6959,7 +6961,7 @@ async function kCongela(){
     `<h3>Certificació de neudet</h3>${kCert(v)}`, true, null, id);
   NZ.sel = {k: 'form', id, congelat: true};
   nzVeu();
-  Q('#c-torna').onclick = () => nzCampanya(id);
+  Q('#c-torna').onclick = () => nzCampanya(id, true);
 }
 // CONF-UI (contracte §13): l'estat que diu neudet (si es pot córrer o no), el resum en paraules i la interpretació del planificador.
 function kEstatConf(v){
@@ -8484,7 +8486,7 @@ const nzObrirPestanya = (camp, hash) =>
 async function nzFull(camp, hash){
   if(!KC.lista.some(c => c.id === camp))
     throw new Error(`la campanya ${camp} no és a la llista de neudet (disseny/campanyes/)`);
-  await nzCampanya(camp);
+  await nzCampanya(camp, true);
   // etapes multi-motor: els candidats són a cada `motors[]`, no a l'arrel de l'etapa
   const cand = ((KC.v && KC.v.etapes) || []).flatMap(x => [...(x.candidats || []), ...(x.motors || []).flatMap(m => m.candidats || [])]).find(c => c.hash === hash);
   return nzObreCandidat({hash, nom: cand ? cand.nom : hash, de: camp});
@@ -8531,7 +8533,7 @@ function nzPintaLlista(){
 }
 function nzMarcaLlista(){
   const s = NZ.sel || {}, d = NZ.dis;
-  const cur = d ? (d.volta || {}).id : (['camp', 'form'].includes(s.k) ? s.id : null);
+  const cur = d ? (d.volta || {}).id : (['camp', 'form', 'passos'].includes(s.k) ? s.id : null);
   const kind = d ? (d.volta || {}).k : s.k;
   QA('#n-llista [data-id]').forEach(b => b.classList.toggle('on', !!cur && b.dataset.id === cur));
   QA('#n-llista [data-k]').forEach(b => b.classList.toggle('on', b.dataset.k === kind));
@@ -8546,7 +8548,7 @@ function nzHash(){
   }
   if(s.k === 'solt') return 'neudet/solt';
   if(s.k === 'nova') return 'neudet/nova';
-  if(s.k === 'camp' || s.k === 'form') return 'neudet/' + (s.id || '');
+  if(['camp', 'form', 'passos'].includes(s.k)) return 'neudet/' + (s.id || '');
   return 'neudet';
 }
 function nzBread(){
@@ -8566,13 +8568,59 @@ function nzVeu(){
   Q('#n-dis').hidden = !sheet;
   Q('#n-camp').hidden = sheet;
   Q('#n-form').hidden = !formul;
-  Q('#k-out').hidden = !!(d || s.k === 'solt' || formul);
+  Q('#k-out').hidden = !!(d || s.k === 'solt' || s.k === 'passos' || formul);
+  npBarra();
   dVisibilitat();
   nzMarcaLlista(); nzBread();
   history.replaceState(null, '', '#' + nzHash());
 }
-async function nzCampanya(id){
+// Una campanya amb fitxes (`passos/`) s'obre pel pas a pas, dins de l'espai de campanyes (Albert, 27-12); la definició o els
+// resultats són a l'altre botó. `def` els demana directament.
+let NP = {d: null, i: 0, amb: null};
+// Cada tria nova passa davant: el que encara s'estava carregant d'una tria anterior no toca la pantalla quan arriba.
+let NZ_SEQ = 0;
+async function npTe(id){
+  try { return ((await api('/api/passos/llista')).campanyes || []).some(c => c.id === id); } catch(e){ return false; }
+}
+function npBarra(){
+  const s = NZ.sel || {}, hi = !NZ.dis && !!s.id && s.id === NP.amb && ['camp', 'form', 'passos'].includes(s.k);
+  Q('#n-vista').hidden = !hi;
+  Q('#n-passos').hidden = !(hi && s.k === 'passos');
+  const c = (KC.lista || []).find(x => x.id === s.id);
+  QA('#n-vista button').forEach(b => b.classList.toggle('on', (b.dataset.nv === 'passos') === (s.k === 'passos')));
+  Q('#n-vista [data-nv="def"]').textContent = c && c.estat_yaml !== 'proposta' ? 'Resultats' : 'Definició';
+}
+function npPinta(){
+  const div = Q('#n-passos');
+  div.innerHTML = psTot(NP.d, NP.i);
+  const par = div.querySelector('.ps-par');
+  if(par) par.ontoggle = () => { PS.parObert = par.open; };
+  div.querySelectorAll('[data-pas]').forEach(b => b.onclick = () => { NP.i = Number(b.dataset.pas); npPinta(); });
+  div.querySelectorAll('[data-ps-anar]').forEach(b => b.onclick = () => { NP.i = Number(b.dataset.psAnar); npPinta(); });
+  // el perfil de capacitat viu al Laboratori: aquest botó sí que hi porta
+  div.querySelectorAll('[data-perfil]').forEach(b => b.onclick = () => { PF.det = b.dataset.perfil; E3_SUB = 'perfil'; showTab('esp3'); });
+}
+async function nzPassos(id){
+  ++NZ_SEQ; NZ.dis = null; NZ.sel = {k: 'passos', id}; NP.amb = id; NP.d = null;
+  cEsperaStop();
+  Q('#n-passos').innerHTML = '<div class="hint">llegint les fitxes de neudet…</div>';
+  nzVeu();
+  try {
+    const d = await api('/api/passos?id=' + encodeURIComponent(id));
+    if((NZ.sel || {}).k !== 'passos' || NZ.sel.id !== id) return;   // mentrestant se n'ha obert una altra
+    NP.d = d; NP.i = d.obre; npPinta();
+  } catch(e){ Q('#n-passos').innerHTML = `<div class="panel bad pre">${escD(e.message)}</div>`; }
+}
+Q('#n-camp').addEventListener('click', e => {
+  const b = e.target.closest('[data-nv]');
+  if(!b) return;
+  const id = (NZ.sel || {}).id;
+  (b.dataset.nv === 'passos' ? nzPassos(id) : nzCampanya(id, true)).catch(err => nzErr(err.message));
+});
+async function nzCampanya(id, def){
+  const seq = ++NZ_SEQ;
   NZ.dis = null;
+  if(id){ const te = await npTe(id); if(seq !== NZ_SEQ) return; NP.amb = te ? id : null; if(te && !def) return (NZ.ultima = id, nzPassos(id)); }
   if(!id){
     NZ.sel = {k: 'camp', id: null}; nzVeu();
     return kErr('neudet no té cap campanya a disseny/campanyes/ (cal un campanya.yaml).');
@@ -8582,6 +8630,7 @@ async function nzCampanya(id){
   if(hi && hi.estat_yaml === 'proposta'){
     await cInit();
     const r = await api('/api/campanya/carrega?id=' + encodeURIComponent(id));
+    if(seq !== NZ_SEQ) return;
     cCarrega(r.form, kAPunt(r.certificacio) + kPortes(r.certificacio) +      // A-PUNT/PORTES-NEUDET: el comprova.json de neudet, tal com és
       (r.marc ? `Campanya del marc <code>${escD(id)}</code> (estat: proposta). Aquí només es mira: s'edita al <code>campanya.yaml</code> de neudet.` :
       `Proposta de neudet <code>${escD(id)}</code> (estat: proposta). «Desa la proposta» la torna a escriure: només una proposta es pot sobreescriure.` +
@@ -8599,6 +8648,7 @@ async function nzCampanya(id){
 // «+ Nova»: els valors per defecte de neudet (c04_draft), amb un id que cal triar abans de desar.
 async function nzNova(){
   NZ.dis = null;
+  ++NZ_SEQ;
   await cInit();
   const d = await api('/api/campanya/defaults');
   const de = d.id;
@@ -8615,6 +8665,7 @@ async function nzNova(){
 }
 // «Obre un disseny» (nivell 3): un disseny solt. Entrar-hi des de fora de la pantalla el buida; re-entrar, no.
 async function nzSolt(){
+  ++NZ_SEQ;
   if(NZ.sel && NZ.sel.k === 'solt' && !NZ.dis) return nzVeu();
   NZ.dis = null; NZ.sel = {k: 'solt'};
   dBuit();
@@ -9173,7 +9224,8 @@ async function nzTorna(){
   NZ.dis = null;
   if(!v) return nzCampanya(NZ.ultima || nzPrincipal());
   if(v.k === 'form'){ NZ.sel = {k: 'form', id: v.id}; return nzVeu(); }
-  return nzCampanya(v.id);
+  if(v.k === 'passos') return nzPassos(v.id);
+  return nzCampanya(v.id, true);
 }
 Q('#n-llista').addEventListener('click', e => {
   const b = e.target.closest('button[data-id],button[data-k]');
@@ -9943,7 +9995,7 @@ document.addEventListener('keydown', e => { if(e.key === 'Escape' && !Q('#fx').h
 Q('#fx-form').onclick = () => {          // «obre al formulari», només per a `campanya.yaml`
   const id = FX.id; fxTanca();
   if(id === KC.id && NZ.sel && NZ.sel.k === 'camp') return kModifica().catch(err => kErr(err.message));
-  nzCampanya(id).catch(err => kErr(err.message));   // proposta: el formulari; si no, la vista (que ja té «Modifica»)
+  nzCampanya(id, true).catch(err => kErr(err.message));   // proposta: el formulari; si no, la vista (que ja té «Modifica»)
 };
 </script>
 </body></html>
