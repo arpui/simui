@@ -289,6 +289,25 @@ background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:4px;
 /* `flex:none`: dins d'un botó flex, una pilota llarga es mengeria fins a 0 i no se'n veuria cap paraula;
    així es queda el seu `max-width`, i el text complert el duu el títol. */
 #n-llista .cl .tag{flex:none;font-size:10px;padding:0 5px;max-width:14ch;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+#pg-neudet main{grid-template-columns:48px minmax(0,1fr)}
+#pg-neudet main.nz-fix{grid-template-columns:270px minmax(0,1fr)}
+#n-llista{padding:10px 6px;overflow:visible}
+.n-enganxat{position:sticky;top:8px}
+#n-obre{writing-mode:vertical-rl;transform:rotate(180deg);width:34px;padding:10px 4px}
+#n-calaix{display:none}
+main.nz-obert #n-calaix{display:block;position:absolute;left:46px;top:0;z-index:30;width:300px;max-height:calc(100vh - 80px);overflow:auto;
+  background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:10px 12px}
+main.nz-fix #n-obre{display:none}
+main.nz-fix #n-calaix{display:block;position:static;width:auto;max-height:calc(100vh - 20px);overflow:auto;border:0;box-shadow:none;padding:0 6px}
+#n-llista .cl{display:grid;grid-template-columns:18px minmax(0,1fr) auto;width:100%}
+#n-llista .cl:not([data-id]){display:block;width:auto}
+#n-llista .cl .n-dia{color:var(--muted);font-weight:400}
+#n-llista .cl .n-nom{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#n-llista .n-mes{margin:9px 0 2px;font-size:11px;color:var(--muted);text-transform:none}
+#n-cerca{width:100%;font-size:12px;padding:3px 6px;margin:2px 0 4px}
+#n-llista label.n-fixa{display:flex;align-items:center;gap:5px;margin:0 0 6px}#n-llista label.n-fixa input{width:auto;margin:0}
+@media (max-width:900px){#pg-neudet main,#pg-neudet main.nz-fix{grid-template-columns:minmax(0,1fr)}
+  #n-obre{writing-mode:horizontal-tb;transform:none;width:auto}main.nz-obert #n-calaix{left:0;top:40px}}
 #n-llista h2{margin:12px 0 4px}
 #n-llista label.hint{font-size:11px;margin:6px 0 2px}
 /* El filtre d'estat llista estats de text lliure i llarg; sense un sostre, el desplegable faria tota la
@@ -412,13 +431,20 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
 <nav class="bread" id="n-bread" aria-label="on ets"></nav>
 <main>
 <aside id="n-llista">
+  <div class="n-enganxat">
+  <button type="button" id="n-obre" aria-expanded="false" aria-controls="n-calaix" title="obre la llista de campanyes">☰ <span>Campanyes</span></button>
+  <div id="n-calaix">
+  <label class="hint n-fixa"><input type="checkbox" id="n-fixa"> deixa la llista sempre oberta</label>
   <button class="cl nova" data-k="nova">+ Nova campanya</button>
   <h2>Campanyes</h2>
+  <input type="search" id="n-cerca" placeholder="cerca pel nom" aria-label="cerca una campanya pel nom">
   <label class="hint" id="n-estat-wrap" hidden>estat: <select id="n-estat" aria-label="filtra les campanyes per estat"></select></label>
   <div id="n-camps"><div class="hint">Carregant les campanyes de neudet…</div></div>
   <label class="hint"><input type="checkbox" id="n-subst"> mostra les substituïdes</label>
   <h2>Disseny</h2>
   <button class="cl" data-k="solt">Obre un disseny</button>
+  </div>
+  </div>
 </aside>
 <section class="out">
   <div id="n-camp">
@@ -8520,6 +8546,22 @@ async function nzLlegeixLlista(){
 // títol duu el text complert; Albert 10-12: la columna ha d'estrenyir-se).
 let NZ_ESTAT = '';
 const NZ_SENSE_ESTAT = '__sense_estat';
+const NZ_MESOS = ['Gener', 'Febrer', 'Març', 'Abril', 'Maig', 'Juny', 'Juliol', 'Agost', 'Setembre', 'Octubre', 'Novembre', 'Desembre'];
+function nzMes(c){
+  const m = /^(\d{4})-(\d{2})/.exec(c.creada || '');
+  return m ? `${NZ_MESOS[m[2] - 1] || m[2]} ${m[1]}` : 'Sense data';
+}
+// La llista va plegada i s'obre per sobre (Albert, 27-12: es mira la dreta tota l'estona). «Sempre oberta» la torna columna.
+function nzCalaix(obert){
+  const main = Q('#pg-neudet main');
+  main.classList.toggle('nz-obert', !!obert);
+  Q('#n-obre').setAttribute('aria-expanded', String(!!obert));
+}
+function nzFixa(fix){
+  Q('#pg-neudet main').classList.toggle('nz-fix', fix);
+  Q('#n-fixa').checked = fix;
+  try { localStorage.setItem('nz-fix', fix ? '1' : ''); } catch(e){ /* sense magatzem: només aquesta visita */ }
+}
 function nzPintaLlista(){
   const clau = c => c.estat_yaml == null ? NZ_SENSE_ESTAT : c.estat_yaml;
   const n = {}; KC.lista.forEach(c => { n[clau(c)] = (n[clau(c)] || 0) + 1; });
@@ -8533,15 +8575,18 @@ function nzPintaLlista(){
   // Un sol botó per campanya: la pilota d'estat ho diu tot (el títol duu el text complert de neudet). Els
   // enllaços de fitxers que hi havia sota van fora (Albert 10-12): el yaml, el PLA.md, el comprova i el
   // manifest ja es veuen i es poden obrir a la vista de la campanya, apartat «Fitxers».
-  const item = c => `<button class="cl" data-id="${escD(c.id)}"><span>${escD(c.id)}</span>${kTagYaml(c.estat_yaml)}` +
+  const item = c => `<button class="cl" data-id="${escD(c.id)}" title="${escD(c.id)}${c.creada ? ' · creada ' + escD(c.creada) : ''}">` +
+    `<small class="n-dia">${escD(String(c.creada || '').slice(8, 10))}</small><span class="n-nom">${escD(c.id)}</span>${kTagYaml(c.estat_yaml)}` +
     (c.estat_git === 'no comitada' ? `<span class="tag t-wa" data-git title="desada a neudet i encara sense comitar">local</span>` : '') +
     (c.substituïda ? `<span class="tag t-no" data-subst-a>substituïda${c.substituïda.per ? ' → ' + escD(c.substituïda.per) : ''}</span>` : '') + `</button>`;
-  const vistes = NZ_ESTAT ? KC.lista.filter(c => clau(c) === NZ_ESTAT) : KC.lista;
+  const perMes = l => l.map((c, i) => (i === 0 || nzMes(c) !== nzMes(l[i - 1]) ? `<h3 class="n-mes">${escD(nzMes(c))}</h3>` : '') + item(c)).join('');
+  const cerca = ((Q('#n-cerca') || {}).value || '').trim().toLowerCase();
+  const vistes = (NZ_ESTAT ? KC.lista.filter(c => clau(c) === NZ_ESTAT) : KC.lista).filter(c => !cerca || c.id.toLowerCase().includes(cerca));
   const princ = vistes.filter(c => c.grup === 'principal'), altres = vistes.filter(c => c.grup !== 'principal');
   const selAltres = altres.some(c => c.id === (NZ.sel && NZ.sel.id));
-  Q('#n-camps').innerHTML = (princ.map(item).join('') || `<div class="hint">${NZ_ESTAT ? 'Cap campanya principal amb aquest estat.' : 'Cap campanya amb manifest ni proposta.'}</div>`) +
-    (altres.length ? `<details id="n-altres" class="fold"${oberta || selAltres || !princ.length ? ' open' : ''}>` +
-      `<summary>altres campanyes (${altres.length})</summary>${altres.map(item).join('')}</details>` : '');
+  Q('#n-camps').innerHTML = (perMes(princ) || `<div class="hint">${NZ_ESTAT ? 'Cap campanya principal amb aquest estat.' : 'Cap campanya amb manifest ni proposta.'}</div>`) +
+    (altres.length ? `<details id="n-altres" class="fold"${oberta || selAltres || cerca || !princ.length ? ' open' : ''}>` +
+      `<summary>altres campanyes (${altres.length})</summary>${perMes(altres)}</details>` : '');
   nzMarcaLlista();
 }
 function nzMarcaLlista(){
@@ -9245,8 +9290,15 @@ Q('#n-llista').addEventListener('click', e => {
   if(!b) return;
   if(b.dataset.k === 'nova') return nzNova().catch(err => cErr(err.message));
   if(b.dataset.k === 'solt') return nzSolt().catch(err => dErr(err.message));
+  nzCalaix(false);
   nzCampanya(b.dataset.id).catch(err => kErr(err.message));
 });
+Q('#n-obre').onclick = () => nzCalaix(!Q('#pg-neudet main').classList.contains('nz-obert'));
+Q('#n-fixa').onchange = e => { nzFixa(e.target.checked); nzCalaix(false); };
+Q('#n-cerca').oninput = () => nzPintaLlista();
+document.addEventListener('click', e => { if(!e.target.closest('#n-llista')) nzCalaix(false); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape') nzCalaix(false); });
+nzFixa((() => { try { return localStorage.getItem('nz-fix') === '1'; } catch(e){ return false; } })());
 Q('#n-estat').onchange = e => { NZ_ESTAT = e.target.value; nzPintaLlista(); };
 Q('#n-subst').onchange = e => { NZ_SUBST = e.target.checked; nzLlegeixLlista().catch(err => cErr(err.message)); };
 Q('#n-bread').addEventListener('click', e => {
