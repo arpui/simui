@@ -151,17 +151,18 @@ border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:12.5px;
 .cmp{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
 #e-funcionals .cmp{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))} #e-funcionals .cmp>div{min-width:0} #e-funcionals .f-fila{flex-wrap:wrap}
 .tblwrap{overflow:auto;max-width:100%;margin:8px 0}
-table.tbl.tbl-cossos{min-width:1180px}   // §25: la taula de cossos té 8 columnes; sense mínim les cabries queden il·legibles (el marc ja fa scroll)
+table.tbl.tbl-cossos{min-width:1180px}   /* §25: la taula de cossos té 8 columnes; sense mínim les cabries queden il·legibles (el marc ja fa scroll) */
 table.tbl{border-collapse:collapse;font-size:12px;background:#fff}
 table.tbl th,table.tbl td{border:1px solid var(--line);padding:3px 6px;text-align:left;white-space:nowrap}
 table.tbl th{background:var(--panel);font-weight:700}
 table.tbl td.hl,table.tbl th.hl{background:#dbeaf1}
-#pg-inventari tr.i-rep td{background:#fbeeee}   // serial repetit: la ratlla a més de la marca, per veure-ho d'un cop d'ull
-#pg-inventari td.wrap{white-space:normal;min-width:200px;overflow-wrap:anywhere}   // comentari i «interpretat…» són text llarg
+#pg-inventari tr.i-rep td{background:#fbeeee}   /* serial repetit: la ratlla a més de la marca, per veure-ho d'un cop d'ull */
+#pg-inventari td.wrap{white-space:normal;min-width:200px;overflow-wrap:anywhere}   /* comentari i «interpretat…» són text llarg */
+#m-font code{overflow-wrap:anywhere}
 #pg-tasques td.wrap,#pg-motors td.wrap{white-space:normal;min-width:180px;max-width:520px;overflow-wrap:anywhere}
-.cl{max-height:4.6em;overflow:hidden;cursor:pointer;position:relative}
-.cl.obert{max-height:none}
-.cl:not(.obert)::after{content:"…";position:absolute;right:0;bottom:0;background:#fff;padding-left:6px;color:var(--muted)}
+.plec{max-height:4.6em;overflow:hidden;cursor:pointer;position:relative}   /* no `.cl`: és la llista de campanyes */
+.plec.obert{max-height:none}
+.plec:not(.obert)::after{content:"…";position:absolute;right:0;top:3.1em;background:#fff;padding-left:6px;color:var(--muted)}
 .t-repo{background:#e8eef3;color:#2c4a5e}
 #pg-tasques tr.t-resolta td{color:var(--muted)}
 .f-fila{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:6px 0}
@@ -631,9 +632,9 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
 </aside>
 <section class="out">
   <article class="card"><header><h3>Límits dels motors per energia</h3><span class="hint" id="m-docs-bar"></span></header>
-    <div class="tblwrap" id="m-limits"></div><div class="hint" id="m-notes"></div></article>
+    <div class="hint" id="m-limits-quan" style="padding:4px 14px"></div><div class="tblwrap" id="m-limits"></div><div class="hint" id="m-notes"></div></article>
   <article class="card"><header><h3>Discrepàncies i deficiències</h3><span class="hint" id="m-comte"></span></header>
-    <div class="tblwrap" id="m-disc"></div></article>
+    <div class="hint" id="m-disc-quan" style="padding:4px 14px"></div><div class="tblwrap" id="m-disc"></div></article>
 </section>
 </main>
 </div>
@@ -4155,7 +4156,7 @@ let TQ = null;
 function tqMd(t){
   return escD(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
 }
-function tqCl(t){ return `<div class="cl" data-cl>${tqMd(t)}</div>`; }          // text llarg: plegat, es desplega clicant
+function tqCl(t){ return `<div class="plec" data-cl>${tqMd(t)}</div>`; }          // text llarg: plegat, es desplega clicant
 function tqRepo(r, l){ return `<span class="tag t-repo">${escD(r)}</span> <span class="hint">TAULER.md:${l}</span>`; }
 function tqTaula(cols, files, cel, atr){
   if(!files.length) return '<div class="panel">Cap fila.</div>';
@@ -4234,6 +4235,15 @@ function mtFiltra(entrades, f){
 function mtEnergia(x){
   return x.sense_energia ? '<span class="hint">sense energia</span>' : `${escD(x.energia_MeV[0])} – ${escD(x.energia_MeV[1])}`;
 }
+// De quan són les dades: el commit de neudet de cada fitxer i, al registre, la data de l'entrada més recent.
+function mtVersio(nom, v){
+  const c = v.commit ? `commit <code>${escD(v.commit)}</code> (${escD(v.data)})` : `sense commit: ${escD(v.motiu)}`;
+  return `<b>${escD(nom)}</b>: ${c}` + (v.modificat ? ' <span class="tag t-wa">amb canvis sense commit</span>' : '');
+}
+function mtDeQuan(L, D){
+  return {limits: mtVersio('limits_motors.md', L.versio),
+          discrepancies: `entrada més recent: <b>${escD(D.darrera_data)}</b> · ` + mtVersio('discrepancies.yaml', D.versio)};
+}
 function mtPinta(){
   const D = MT.discrepancies;
   const fil = mtFiltra(D.entrades, {motor: Q('#m-f-motor').value, material: Q('#m-f-material').value,
@@ -4261,6 +4271,9 @@ async function mtInicia(){
     `<a href="#motors" data-mdoc="${escD(d.rel)}" data-titol="${escD(d.titol)}">${escD(d.titol)}</a>`
   ).join(' · ');
   Q('#m-font').innerHTML = `<div><code>${escD(L.font)}</code></div><div><code>${escD(D.font)}</code></div>`;
+  const q = mtDeQuan(L, D);
+  Q('#m-limits-quan').innerHTML = q.limits;
+  Q('#m-disc-quan').innerHTML = q.discrepancies;
   Q('#m-limits').innerHTML = '<table class="tbl"><thead><tr>' + L.cap.map(h => `<th>${escD(h)}</th>`).join('') + '</tr></thead><tbody>' +
     L.files.map(r => '<tr>' + L.cap.map((h, i) => i < 3 ? `<td>${tqMd(r[h])}</td>` : `<td class="wrap">${tqCl(r[h])}</td>`).join('') + '</tr>').join('') +
     '</tbody></table>';
