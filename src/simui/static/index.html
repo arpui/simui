@@ -94,6 +94,7 @@ border-radius:4px;font-size:11.5px;line-height:1.4;overflow:auto;max-height:340p
 .ps-wrap{display:grid;grid-template-columns:230px 1fr;gap:18px;margin-top:10px}
 @media (max-width:760px){.ps-wrap{grid-template-columns:1fr}}
 .ps-wrap>*{min-width:0}.ps-vista{overflow-x:auto}
+.ps-geos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:0 12px;align-items:start}.ps-geos>.ps-vista{min-width:0}
 .ps-linia{list-style:none;margin:0;padding:0 0 0 14px;border-left:2px solid var(--line)}
 .ps-linia li{margin:0 0 6px;position:relative}
 .ps-node{display:flex;gap:8px;align-items:flex-start;width:100%;text-align:left;background:#fff;color:var(--ink);
@@ -3309,7 +3310,7 @@ function psColorEscala(t){
 }
 // Geometria: tot en cm, centrat a la font; vista XY (secció del bloc). Color segons la distància a la font. La mida del
 // tub és el `Rcan` del catàleg de tubs de neudet (consulta); sense catàleg, punts sense escala (i l'avís ho diu).
-function psGeometria(v){
+function psGeometria(v, comunes){
   const [bx, by] = v.bloc || [0, 0], [hx, hy] = v.forat || [0, 0];
   if(!(bx > 0 && by > 0)) return '<div class="panel warn">La geometria no porta les mides del bloc.</div>';
   const lectura = v.tubs?.length && v.tubs.every(t => Number.isInteger(t.lectura) && t.lectura > 0);
@@ -3317,7 +3318,8 @@ function psGeometria(v){
   const lecturaMal = !lectura && (v.tubs || []).some(t => t.lectura !== undefined && t.lectura !== null);
   const clau = t => lectura ? t.lectura : t.radi;
   const cilindre = Number(v.forat_radi_cm) > 0 && !hx && !hy;
-  const radis = [...new Set((v.tubs || []).map(clau))].sort((a, b) => a - b);
+  // `comunes`: els valors de totes les geometries del mateix pas, perquè un color vulgui dir el mateix a totes
+  const radis = [...new Set(comunes || (v.tubs || []).map(clau))].sort((a, b) => a - b);
   const continu = radis.length > PS_COL.length, r0 = radis[0], r1 = radis[radis.length - 1];
   const col = r => continu ? psColorEscala((r - r0) / (r1 - r0)) : PS_COL[radis.indexOf(r)];
   const aCm = r => lectura ? `lectura ${r}` : `tubs a ${escD(fmtNum(r))} cm de la font`;
@@ -3357,12 +3359,29 @@ function psVisor(v){
   return `<div class="ps-obre"><a href="${escD(v.url)}" target="_blank" rel="noopener">Obre'l sol ↗</a></div>` +
     `<iframe class="ps-visor" sandbox="allow-scripts" src="${escD(v.url)}" title="${escD(v.titol || 'visor')}" style="height:${alt}"></iframe>`;
 }
-function psVista(v){
+function psVista(v, comunes){
   const cap = `<h5 class="ps-vtit">${escD(v.titol || '(vista sense títol)')}</h5>` +
     (v.que_mires ? `<div class="ps-mires">${escD(v.que_mires)}</div>` : '');
   if(v.avis) return `<figure class="ps-vista">${cap}<div class="panel warn">⚠ ${escD(v.avis)}</div></figure>`;
-  const cos = v.tipus === 'corbes' ? psCorbes(v) : v.tipus === 'taula' ? psTaula(v) : v.tipus === 'visor' ? psVisor(v) : psGeometria(v);
+  const cos = v.tipus === 'corbes' ? psCorbes(v) : v.tipus === 'taula' ? psTaula(v) : v.tipus === 'visor' ? psVisor(v) : psGeometria(v, comunes);
   return `<figure class="ps-vista">${cap}${cos}</figure>`;
+}
+// Les vistes d'un pas. Les geometries comparteixen escala de color (la de totes juntes; les de lectura, entre elles) i,
+// si n'hi ha més d'una de seguida, van de costat mentre hi càpiguen.
+function psVistes(vs){
+  const geo = v => v.tipus === 'geometria' && !v.avis;
+  const lectura = v => v.tubs?.length && v.tubs.every(t => Number.isInteger(t.lectura) && t.lectura > 0);
+  const de = l => vs.filter(v => geo(v) && !!lectura(v) === l).flatMap(v => (v.tubs || []).map(t => l ? t.lectura : t.radi));
+  const comunes = [de(false), de(true)];
+  const una = v => psVista(v, geo(v) ? comunes[lectura(v) ? 1 : 0] : undefined);
+  let h = '';
+  for(let i = 0; i < vs.length;){
+    let j = i;
+    while(j < vs.length && geo(vs[j])) j++;
+    if(j - i > 1){ h += `<div class="ps-geos">${vs.slice(i, j).map(una).join('')}</div>`; i = j; }
+    else h += una(vs[i++]);
+  }
+  return h;
 }
 function psLlista(titol, xs){
   return `<h5 class="ps-h">${escD(titol)}</h5><ul class="ps-ul">${xs.map(x => `<li>${escD(typeof x === 'string' ? x : JSON.stringify(x))}</li>`).join('')}</ul>`;
@@ -3382,7 +3401,7 @@ function psPas(d, i){
   if(p.estat === 'pendent') h += '<div class="panel warn"><b>Encara no s\'ha fet.</b> La fitxa només té la pregunta; neudet l\'omplirà quan el pas s\'executi.</div>';
   if(f){
     if(f.fet.length) h += psLlista('Què hem fet', f.fet);
-    if(f.vistes.length) h += f.vistes.map(psVista).join('');
+    if(f.vistes.length) h += psVistes(f.vistes);
     if(f.surt.length) h += psLlista('Què surt', f.surt);
     if(f.aprenem) h += `<h5 class="ps-h">Què n'aprenem</h5><div class="panel ok">${escD(f.aprenem)}</div>`;
     // «Límits» sempre visible (contracte): si la fitxa no en porta, es diu.
