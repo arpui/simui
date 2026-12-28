@@ -20,3 +20,10 @@ def test_les_geometries_d_un_pas_comparteixen_escala_i_van_de_costat(tmp_path):
     una = _js("psVistes(R)", [b], tmp_path)
     assert "ps-geos" not in una and una == _js("psVista(R)", b, tmp_path)       # una de sola, com abans
     assert "psVistes(f.vistes)" in INDEX
+
+
+@node
+def test_la_llegenda_va_amb_coma_decimal(tmp_path):
+    llegenda = _js("psGeometria(R)", _geo([10.1, 42.7]), tmp_path).split("</svg>")[1]
+    assert "tubs a 10,1 cm de la font" in llegenda and "tubs a 42,7 cm de la font" in llegenda
+    assert "10.1" not in llegenda

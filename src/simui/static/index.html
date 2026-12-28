@@ -3322,7 +3322,7 @@ function psGeometria(v, comunes){
   const radis = [...new Set(comunes || (v.tubs || []).map(clau))].sort((a, b) => a - b);
   const continu = radis.length > PS_COL.length, r0 = radis[0], r1 = radis[radis.length - 1];
   const col = r => continu ? psColorEscala((r - r0) / (r1 - r0)) : PS_COL[radis.indexOf(r)];
-  const aCm = r => lectura ? `lectura ${r}` : `tubs a ${escD(fmtNum(r))} cm de la font`;
+  const aCm = r => lectura ? `lectura ${r}` : `tubs a ${escD(fmtNum(r).replace('.', ','))} cm de la font`;
   const S = 340 / Math.max(bx, by), M = 22, W = bx * S + 2 * M, H = by * S + 2 * M, cx = W / 2, cy = H / 2;
   const X = a => cx + a * S, Y = a => cy - a * S;
   let g = `<rect x="${M}" y="${M}" width="${(bx * S).toFixed(1)}" height="${(by * S).toFixed(1)}" fill="#f1ede6" stroke="var(--ink)" stroke-width="1.2"><title>bloc ${bx} × ${by} cm</title></rect>`;

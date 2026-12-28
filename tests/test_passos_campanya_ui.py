@@ -241,7 +241,8 @@ def test_pagina_9_radis_o_mes_escala_continua_sense_colors_repetits(tmp_path):
         assert len(c) == len(radis) == len(set(c))
         assert "ps-barra" in h and "corona" not in h
         llegenda = h.split("</svg>")[1]
-        assert f"tubs a {radis[0]:g} cm de la font" in llegenda and f"tubs a {radis[-1]:g} cm de la font" in llegenda
+        for r in (radis[0], radis[-1]):                                  # coma decimal
+            assert f"tubs a {f'{r:g}'.replace('.', ',')} cm de la font" in llegenda
         assert llegenda.count("cm de la font") == 2
 
 
