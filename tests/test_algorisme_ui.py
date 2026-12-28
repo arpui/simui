@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import re
+
 import pytest
 
 from simui import algorisme_vista as AV
@@ -38,10 +40,56 @@ def test_fin_caixa_03_es_veu_com_avui():
     assert "algorisme" not in api.campanya_vista("fin_caixa_03")
 
 
-def test_lector_obert_cap_resultat_de_geometria():
+def test_cada_xifra_porta_la_seva_evidencia():
+    """Contracte: l'evidència és de cada xifra; el veredicte és de neudet (`null` inclòs)."""
     d = _cal("fin_caixa_04", "algorisme/index.json")
-    for x in AV.algorisme(d)["demandes"]:
-        assert set(x["capcalera"]) == set(AV.CAPCALERA)
+    for dem in AV.algorisme(d)["demandes"]:
+        assert "evidencia" in dem["capcalera"]["avis"] and dem["geometries"]
+        for g in dem["geometries"]:
+            assert {p["evidencia"] for p in g["perfil"]} == {"previst"}
+            assert all(p["evidencia"] == "previst" for p in g["particions"].values())
+            assert all(q["evidencia"] == "llegit" and "veredicte" in q for q in g["llegits"])
+            assert set(g["identitat"]) == set(AV.IDENTITAT) and "suficient" in g["cobertura"]
+            assert g["bloc"]["mides_cm"]
+
+
+def test_les_fitxes_nomes_de_punts_no_diuen_simulat():
+    assert "const nomesPunts = !(s.x || []).length" in INDEX
+    assert "(s.punts || []).length && !nomesPunts" in INDEX
+
+
+def test_les_funcions_noves_no_trepitgen_cap_altra():
+    """Una segona `function x` al mateix script substitueix la primera sense cap error."""
+    noms = re.findall(r"^(?:async )?function (kAlg\w+|kDemanda|kGeometriaFig|kComparador)\(", INDEX, re.M)
+    assert "kAlgTaula" in noms
+    for n in noms:
+        assert len(re.findall(rf"\bfunction {n}\b", INDEX)) == 1, n
+
+
+def test_comparador_fin_caixa_04_A_i_B_es_descriptiu():
+    _cal("fin_caixa_04", "algorisme/index.json")
+    r = api.algorisme_compara("fin_caixa_04:A,fin_caixa_04:B")
+    assert r["mode"] == "descriptiva"
+    a = next(x for x in AV.algorisme(CV.campanyes_root() / "fin_caixa_04")["demandes"] if x["nom"] == "A")
+    assert len(r["files"]) == len(a["geometries"])                   # el mateix candidat, una sola fila
+    assert [f["noms"][0] for f in r["files"]] == [g["nom"] for g in a["geometries"]]      # sense reordenar
+    assert sum(bool(f["celes"][0]["passa"]) for f in r["files"]) == sum(bool(g["passa"]) for g in a["geometries"])
+    assert "api.algorisme_demandes" in (Path(AV.__file__).parent / "server.py").read_text(encoding="utf-8")
+
+
+def _bloc(dem, det, *geos):
+    return {"campanya": "z", "nom": dem, "id": dem, "que": "?", "capcalera": {"detector_id": det, "N_treball": 1.0},
+            "geometries": [{"nom": n, "identitat": {k: h for k in AV.IDENTITAT}, "perfil": []} for n, h in geos]}
+
+
+def test_comparador_modes():
+    assert AV.compara([_bloc("x", "d1", ("a", "1")), _bloc("x", "d2", ("b", "2"))])["mode"] == "prestacions"
+    r = AV.compara([_bloc("x", "d1", ("a", "1")), _bloc("y", "d1", ("b", "1"))])
+    assert r["mode"] == "descriptiva" and r["files"][0]["noms"] == ["a", "b"]
+    with pytest.raises(ValueError, match="no es poden comparar"):
+        AV.compara([_bloc("x", "d1", ("a", "1")), _bloc("y", "d2", ("a", "1"))])
+    with pytest.raises(ValueError, match="dues demandes"):
+        AV.compara([_bloc("x", "d1")])
 
 
 def test_index_i_capacitat_que_fallen_es_diuen(tmp_path):

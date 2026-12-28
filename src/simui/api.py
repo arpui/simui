@@ -553,6 +553,32 @@ def campanya_vista(id_: str) -> Dict[str, Any]:
     return v
 
 
+def _blocs_algorisme() -> Dict[str, Dict[str, Any]]:
+    """«campanya:demanda» → el bloc de cada demanda publicada a `algorisme/index.json`."""
+    out: Dict[str, Dict[str, Any]] = {}
+    root = CV.campanyes_root()
+    for d in sorted(p for p in root.iterdir() if (p / AV.ALGORISME_DIR / AV.INDEX_FITXER).is_file()):
+        for b in AV.algorisme(d)["demandes"]:
+            out[f"{d.name}:{b['nom']}"] = dict(b, campanya=d.name)
+    return out
+
+
+def algorisme_demandes() -> Dict[str, Any]:
+    """v7 S4: les demandes que es poden triar al comparador."""
+    return {"demandes": [{"sel": k, "campanya": b["campanya"], "nom": b["nom"], "que": b["que"], "estat": b["estat"]}
+                         for k, b in _blocs_algorisme().items() if b["capcalera"]]}
+
+
+def algorisme_compara(sel: str) -> Dict[str, Any]:
+    """v7 S4: `sel` = «campanya:demanda,campanya:demanda»."""
+    blocs = _blocs_algorisme()
+    triats = [x for x in str(sel).split(",") if x]
+    falten = [x for x in triats if x not in blocs]
+    if falten:
+        raise ValueError(f"no hi ha cap demanda {', '.join(falten)} a disseny/campanyes/<id>/algorisme/index.json")
+    return AV.compara([blocs[x] for x in triats])
+
+
 def campanya_carrega(id_: str) -> Dict[str, Any]:
     """El `campanya.yaml` de neudet com a formulari, per obrir-lo a la pestanya Campanya. No escriu res."""
     d = CV.dir_de(id_)

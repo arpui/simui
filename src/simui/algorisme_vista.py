@@ -1,8 +1,8 @@
-"""v7 · S2: el que neudet publica a `disseny/campanyes/<id>/algorisme/` (contracte: `disseny/exemples/README.md`).
+"""v7 · S2-S4: el que neudet publica a `disseny/campanyes/<id>/algorisme/` (contracte: `disseny/exemples/README.md`,
+«Quatre regles per ensenyar-ho»).
 
-Només lectura. **Lector obert:** de `capacitat.json` només es passa la capçalera (la demanda, el detector, les classes i els
-avisos). Els resultats de cada geometria esperen els camps que neudet hi està afegint (`llegits`, `verificats`, veredicte,
-identitat, cobertura d'energia).
+Només lectura: l'evidència és de cada xifra (`perfil` i `particions`: previst; `llegits`; `verificats`), el veredicte és el
+de neudet (no es dedueix de l'error) i el comparador no ordena res que neudet no hagi ordenat.
 """
 from __future__ import annotations
 
@@ -14,7 +14,18 @@ ALGORISME_DIR = "algorisme"
 INDEX_FITXER = "index.json"
 SCHEMA_INDEX = "neudet_algorisme_index_v1"
 SCHEMA_CAPACITAT = "neudet_capacitat_v1"
-CAPCALERA = ("demanda", "detector_id", "classes", "N_treball", "avis")
+CAPCALERA = ("demanda", "detector_id", "classes", "N_treball", "avis", "estats", "corba_N")
+GEOMETRIA = ("nivell", "identitat", "cobertura", "llegits", "verificats", "origen_id", "origen", "hash", "caixa",
+             "perfil", "particions")
+IDENTITAT = ("geometria", "resposta", "lectura")
+
+
+def _geometria(nom: str, g: Dict[str, Any], caixes: Dict[str, Any]) -> Dict[str, Any]:
+    out: Dict[str, Any] = {k: g.get(k) for k in GEOMETRIA}
+    out["nom"] = nom
+    out["passa"] = (g.get("lector") or {}).get("passa")           # va a l'etapa següent; no vol dir que compleixi
+    out["bloc"] = (caixes.get(g.get("caixa")) or {}).get("bloc")
+    return out
 
 
 def _objecte(ruta: Path) -> Dict[str, Any]:
@@ -26,7 +37,7 @@ def _objecte(ruta: Path) -> Dict[str, Any]:
 
 def _demanda(arrel: Path, entrada: Dict[str, Any]) -> Dict[str, Any]:
     out: Dict[str, Any] = {k: entrada.get(k) for k in ("nom", "id", "que", "estat")}
-    out["capcalera"], out["avisos"] = None, []
+    out["capcalera"], out["geometries"], out["avisos"] = None, [], []
     rel = entrada.get("capacitat")
     if not rel:
         return out
@@ -47,6 +58,11 @@ def _demanda(arrel: Path, entrada: Dict[str, Any]) -> Dict[str, Any]:
         out["avisos"].append(f"schema desconegut a {ruta}: {cap.get('schema')!r} (esperat {SCHEMA_CAPACITAT!r})")
     out["capcalera"] = {k: cap.get(k) for k in CAPCALERA}
     out["fitxer"] = str(ruta)
+    geos = cap.get("geometries")
+    if isinstance(geos, dict) and all(isinstance(g, dict) for g in geos.values()):
+        out["geometries"] = [_geometria(n, g, cap.get("caixes") or {}) for n, g in geos.items()]   # l'ordre de neudet
+    else:
+        out["avisos"].append(f"{ruta} no porta `geometries`")
     return out
 
 
@@ -68,3 +84,39 @@ def algorisme(dir_: Path) -> Optional[Dict[str, Any]]:
         avisos.append(f"schema desconegut a {ruta}: {idx.get('schema')!r} (esperat {SCHEMA_INDEX!r})")
     return {"versio_algorisme": idx.get("versio_algorisme"), "detector_id": idx.get("detector_id"),
             "demandes": [_demanda(arrel, e) for e in entrades], "avisos": avisos}
+
+
+def compara(blocs: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """S4. `blocs`: demandes de `algorisme()`, cadascuna amb `campanya`. Mateixa demanda (`id`): de prestacions. Demandes
+    diferents amb el mateix detector: només descriptiva. Ni l'una ni l'altra: no es comparen. Cap rànquing: les files
+    surten en l'ordre de neudet, i les que passen (els empats) surten totes."""
+    if len(blocs) < 2:
+        raise ValueError("per comparar calen dues demandes")
+    sense = [f"{b['campanya']} · {b['nom']}" for b in blocs if not b.get("capcalera") or not b.get("id")]
+    if sense:
+        raise ValueError(f"sense `capacitat.json` o sense identificador, no es pot comparar: {', '.join(sense)}")
+    detectors = [b["capcalera"].get("detector_id") for b in blocs]
+    if len({b["id"] for b in blocs}) == 1:
+        mode = "prestacions"
+    elif all(detectors) and len(set(detectors)) == 1:
+        mode = "descriptiva"
+    else:
+        raise ValueError("demandes diferents i detectors diferents: no es poden comparar")
+    files: Dict[Any, Dict[str, Any]] = {}
+    for i, b in enumerate(blocs):
+        for g in b["geometries"]:
+            ident = g.get("identitat") or {}
+            clau: Any = tuple(ident.get(k) for k in IDENTITAT)
+            if not all(clau):                                          # sense identitat completa no s'aparella
+                clau = (i, g["nom"])
+            fila = files.setdefault(clau, {"noms": [], "bloc": g.get("bloc"), "celes": [None] * len(blocs)})
+            if g["nom"] not in fila["noms"]:
+                fila["noms"].append(g["nom"])
+            treball = b["capcalera"].get("N_treball")
+            previst = next((p for p in g.get("perfil") or [] if p.get("N") == treball), None)
+            fila["celes"][i] = {"previst": previst and {"N": previst.get("N"), "finestres": previst.get("finestres")},
+                                "llegits": g.get("llegits") or [], "verificats": g.get("verificats") or [],
+                                "passa": g.get("passa"), "cobertura": g.get("cobertura")}
+    return {"mode": mode, "columnes": [{"campanya": b["campanya"], "nom": b["nom"], "id": b["id"], "que": b["que"],
+                                        "detector_id": d} for b, d in zip(blocs, detectors)],
+            "files": list(files.values())}

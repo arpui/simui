@@ -158,6 +158,11 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/perfil":                            # només lectura (GET): perfil d'un detector
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             self._tracta(api.perfil, q.get("detector", ""))
+        elif path == "/api/algorisme/demandes":                # només lectura (GET): v7 S4, què es pot comparar
+            self._tracta(api.algorisme_demandes)
+        elif path == "/api/algorisme/compara":
+            q = {k: v[0] for k, v in parse_qs(url.query).items()}
+            self._tracta(api.algorisme_compara, q.get("sel", ""))
         elif path == "/api/passos/llista":                     # només lectura (GET): campanya pas a pas, quines en tenen
             self._tracta(api.passos_llista)
         elif path == "/api/passos":                            # només lectura (GET): campanya pas a pas, `neudet_passos_v1`

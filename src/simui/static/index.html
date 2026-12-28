@@ -3291,9 +3291,10 @@ function psCorbes(v, opts){
     const pts = (s.x || []).map((a, j) => [a, (s.y || [])[j]]).filter(p => ok(p[0], xl) && ok(p[1], yl));
     if(pts.length) g += `<polyline fill="none" stroke="${c}" stroke-width="1.8" ${s.discontinua ? 'stroke-dasharray="6 3"' : ''} ` +
       `points="${pts.map(p => px(p[0]).toFixed(1) + ',' + py(p[1]).toFixed(1)).join(' ')}"><title>${escD(s.nom)}</title></polyline>`;
+    const nomesPunts = !(s.x || []).length;          // sense línia, el nom de la sèrie ja diu què són (llegits, verificats)
     for(const p of s.punts || []) if(ok(p[0], xl) && ok(p[1], yl))
-      g += `<circle cx="${px(p[0]).toFixed(1)}" cy="${py(p[1]).toFixed(1)}" r="2.8" fill="${c}" fill-opacity=".55" stroke="${c}"><title>${escD(s.nom)} · ${escD(opts.titol_punt || 'simulat')}</title></circle>`;
-    llegenda.push(`<span class="ps-leg"><i style="background:${c}"></i>${escD(s.nom)}${(s.punts || []).length ? ` <span class="hint">${escD(opts.llegenda_punts || '(línia: mapa · marques: simulat)')}</span>` : ''}</span>`);
+      g += `<circle cx="${px(p[0]).toFixed(1)}" cy="${py(p[1]).toFixed(1)}" r="2.8" fill="${c}" fill-opacity=".55" stroke="${c}"><title>${escD(s.nom)}${nomesPunts ? '' : ' · ' + escD(opts.titol_punt || 'simulat')}</title></circle>`;
+    llegenda.push(`<span class="ps-leg"><i style="background:${c}"></i>${escD(s.nom)}${(s.punts || []).length && !nomesPunts ? ` <span class="hint">${escD(opts.llegenda_punts || '(línia: mapa · marques: simulat)')}</span>` : ''}</span>`);
   });
   g += `<text x="${(L + W - R) / 2}" y="${H - 6}" font-size="11" text-anchor="middle" fill="var(--ink)">${escD(psEix(v.x))}${xl ? ' · escala log' : ''}</text>` +
     `<text transform="translate(13 ${(T + H - B) / 2}) rotate(-90)" font-size="11" text-anchor="middle" fill="var(--ink)">${escD(psEix(v.y))}${yl ? ' · escala log' : ''}</text>`;
@@ -6974,21 +6975,88 @@ function kPinta(){
   }
   out.push(kFitxers(v));   // FITXERS-UI: els fitxers que es poden veure, només els que hi són
   document.getElementById('k-out').innerHTML = out.join('');
+  for(const s of document.querySelectorAll('#k-out [data-alg-geo]')) s.onchange = () => {
+    const d = v.algorisme.demandes[+s.dataset.algGeo];
+    Q(`#k-out [data-alg-fig="${s.dataset.algGeo}"]`).innerHTML = s.value === '' ? '' : kGeometriaFig(d, d.geometries[+s.value]);
+  };
+  if(v.algorisme) kComparador();
 }
-// v7 S2: les demandes que neudet publica a `algorisme/`, cadascuna a part. Tot és text de neudet; res no es calcula.
+// v7 S2-S4: les demandes que neudet publica a `algorisme/`, cadascuna a part (contracte `disseny/exemples/README.md`).
+// Cada xifra diu la seva evidència: previst (perfil i particions), llegit o Geant4. El veredicte és el de neudet. Res no es calcula.
+const algN = n => typeof n === 'number' ? fmtNum(n) : '—';
+const algAvis = l => (l || []).map(x => `<div class="panel warn">${escD(x)}</div>`).join('');
+const algVer = x => x === null || x === undefined ? 'sense veredicte (neudet: no n\'hi ha prou)' : x;
+function algPunt(p){
+  return `${algN(p.finestres)} finestres · N ${algN(p.N)}: <b>${escD(algVer(p.veredicte))}</b> <span class="hint">error ${algN(p.error)}${
+    typeof p.incertesa_relativa === 'number' ? ' ± ' + Math.round(p.incertesa_relativa * 100) + ' %' : ''}</span>`;
+}
+const algPunts = l => (l || []).length ? l.map(algPunt).join('<br>') : '—';
+const algCob = c => !c ? '<span class="tag t-wa">no es diu</span>' : c.suficient === true ? 'sí'
+  : `<span class="tag t-wa">no: la resposta va de ${escD((c.resposta_MeV || []).join(' a '))} MeV i la demanda de ${escD((c.demanda_MeV || []).join(' a '))}</span>`;
+const algPassa = x => x === true ? 'sí' : x === false ? 'no' : '—';
+const algCaixa = b => b ? `${escD((b.mides_cm || []).join(' × '))} cm ${escD(b.material ?? '')}` : '—';
 function kAlgorisme(v){
   const a = v.algorisme;
   if(!a) return '';
-  const avis = l => (l || []).map(x => `<div class="panel warn">${escD(x)}</div>`).join('');
-  const una = d => {
-    const c = d.capcalera;
-    return `<div class="panel" data-demanda="${escD(d.nom)}"><h3>Demanda ${escD(d.nom)} <span class="tag ${d.estat === 'feta' ? 't-ok' : 't-wa'}">${escD(d.estat ?? 'sense estat')}</span></h3>
-      <div><b>${escD(d.que ?? '')}</b></div>
-      <div class="hint">identificador de la demanda <code>${escD(d.id ?? '—')}</code>${c ? ` · detector <code>${escD(c.detector_id ?? '—')}</code> · classes de fonts: ${escD((c.classes || []).join(', '))} · neutrons de treball: ${escD(c.N_treball ?? '—')}` : ''}</div>
-      ${c ? Object.values(c.avis || {}).map(t => `<div class="hint">${kMd(t)}</div>`).join('') : ''}${avis(d.avisos)}</div>`;
-  };
-  return `<h2>Demandes</h2>${avis(a.avisos)}${a.demandes.map(una).join('')}
-    <div class="hint">Els resultats de cada geometria encara no es dibuixen aquí: esperen els camps que neudet està afegint a <code>capacitat.json</code>.</div>`;
+  return `<h2>Demandes</h2>${algAvis(a.avisos)}${a.demandes.map(kDemanda).join('')}<div id="k-comparador" data-comparador></div>`;
+}
+function kDemanda(d, i){
+  const c = d.capcalera, gs = d.geometries || [];
+  return `<div class="panel" data-demanda="${escD(d.nom)}"><h3>Demanda ${escD(d.nom)} <span class="tag ${d.estat === 'feta' ? 't-ok' : 't-wa'}">${escD(d.estat ?? 'sense estat')}</span></h3>
+    <div><b>${escD(d.que ?? '')}</b></div>
+    <div class="hint">identificador de la demanda <code>${escD(d.id ?? '—')}</code>${c ? ` · detector <code>${escD(c.detector_id ?? '—')}</code> · classes de fonts: ${escD((c.classes || []).join(', '))} · neutrons de treball: ${algN(c.N_treball)}` : ''}</div>
+    ${c ? Object.values(c.avis || {}).map(t => `<div class="hint" data-avis>⚠ ${kMd(t)}</div>`).join('') : ''}${algAvis(d.avisos)}
+    ${gs.length ? `<details><summary>${gs.length} geometries</summary>
+      <div class="tblw"><table class="tbl"><thead><tr><th>geometria</th><th>caixa</th><th>resposta</th><th>llegit (lector)</th><th>Geant4</th><th>cobreix l'energia</th><th>passa a l'etapa següent</th></tr></thead><tbody>${
+        gs.map(g => `<tr><td><code>${escD(g.nom)}</code></td><td>${algCaixa(g.bloc)}</td><td>${escD(g.origen ?? '—')}</td><td>${algPunts(g.llegits)}</td><td>${algPunts(g.verificats)}</td><td>${algCob(g.cobertura)}</td><td>${algPassa(g.passa)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="hint">«Passa» no vol dir «compleix»: és que neudet la porta a l'etapa següent.</div></details>
+    <label>Corbes i perfil d'una geometria: <select data-alg-geo="${i}"><option value="">— tria-la —</option>${gs.map((g, k) => `<option value="${k}">${escD(g.nom)}</option>`).join('')}</select></label>
+    <div data-alg-fig="${i}"></div>` : ''}</div>`;
+}
+// El perfil segons N i les particions d'una geometria: la línia és prevista; els llegits i els de Geant4, punts a sobre.
+function kGeometriaFig(d, g){
+  const c = d.capcalera, estats = c.estats || {}, xs = c.corba_N || [];
+  const corbes = Object.entries(g.particions || {}).map(([k, p]) => {
+    const de = l => (l || []).filter(q => q.finestres === +k).map(q => [q.N, q.error]);
+    const series = [{nom: `previst, ${k} finestres`, x: xs, y: p.corba || [], discontinua: true}];
+    if(de(g.llegits).length) series.push({nom: `llegit, ${k} finestres`, x: [], y: [], punts: de(g.llegits), color: 'var(--ink)'});
+    if(de(g.verificats).length) series.push({nom: `Geant4, ${k} finestres`, x: [], y: [], punts: de(g.verificats), color: 'var(--dest)'});
+    return `<h4>${escD(k)} finestres · talls ${escD((p.talls_MeV || []).join(' · '))} MeV</h4>
+      <div class="hint">previst: ${p.neutrons === null ? 'no hi arriba' : 'calen ' + algN(p.neutrons) + ' neutrons'} · amb neutrons infinits, error ${algN(p.limit)} · ${escD(estats[p.estat] ?? p.estat ?? '')}</div>` +
+      psCorbes({titol: `error segons els neutrons, ${k} finestres`, x: {nom: 'neutrons de la font', escala: 'log'}, y: {nom: 'error (en toleràncies)', escala: 'log'},
+        series, ratlles_y: [1]}, {marca_y: 'tolerància (1, llindar nominal)'});
+  }).join('');
+  return `<h4>Perfil segons els neutrons <span class="tag t-wa">previst</span></h4>
+    <div class="tblw"><table class="tbl"><thead><tr><th>N</th><th>finestres llegibles (previst)</th></tr></thead><tbody>${
+      (g.perfil || []).map(p => `<tr><td>${algN(p.N)}</td><td>${p.finestres === null ? 'cap' : algN(p.finestres)}</td></tr>`).join('')}</tbody></table></div>${corbes}`;
+}
+// S4: el comparador. El mode i els aparellaments els diu /api/algorisme/compara; aquí només es pinten, sense ordenar.
+async function kComparador(){
+  const el = Q('[data-comparador]');
+  if(!el) return;
+  try{
+    const l = (await api('/api/algorisme/demandes')).demandes;
+    if(l.length < 2) return;
+    el.innerHTML = `<div class="panel"><h3>Comparador</h3>${l.map(d => `<label style="display:block"><input type="checkbox" style="width:auto;margin-right:6px" data-comp-sel value="${escD(d.sel)}" ${d.campanya === KC.v.id ? 'checked' : ''}> ${escD(d.campanya)} · demanda ${escD(d.nom)} <span class="hint">${escD(d.que ?? '')}</span></label>`).join('')}
+      <button type="button" class="ghost" data-comp-fes>Compara</button><div data-comp-out></div></div>`;
+    el.querySelector('[data-comp-fes]').onclick = async () => {
+      const out = el.querySelector('[data-comp-out]');
+      const sel = [...el.querySelectorAll('[data-comp-sel]:checked')].map(x => x.value).join(',');
+      try{ out.innerHTML = kAlgTaula(await api('/api/algorisme/compara?sel=' + encodeURIComponent(sel))); }
+      catch(e){ out.innerHTML = `<div class="panel bad pre">${escD(e.message)}</div>`; }
+    };
+  } catch(e){ el.innerHTML = `<div class="panel bad pre">${escD(e.message)}</div>`; }
+}
+function kAlgTaula(r){
+  const cap = r.columnes.map(c => `${escD(c.campanya)} · ${escD(c.nom)}`);
+  const nota = r.mode === 'prestacions' ? 'Mateixa demanda: comparació de prestacions. neudet no publica cap ordre entre aquestes columnes, i per tant no se\'n fa cap.'
+    : 'Demandes diferents amb el mateix detector: comparació només descriptiva, sense cap rànquing.';
+  const cel = x => !x ? '<td colspan="4" class="hint">no hi és</td>' :
+    `<td>${x.previst ? (x.previst.finestres === null ? 'cap finestra' : algN(x.previst.finestres) + ' finestres') + ' <span class="hint">N ' + algN(x.previst.N) + '</span>' : '—'}</td><td>${algPunts(x.llegits)}</td><td>${algPunts(x.verificats)}</td><td>${algPassa(x.passa)}${x.cobertura && x.cobertura.suficient === false ? '<br>' + algCob(x.cobertura) : ''}</td>`;
+  return `<div class="panel warn" data-comp-mode="${escD(r.mode)}">${nota}</div><div class="tblw"><table class="tbl"><thead>
+    <tr><th rowspan="2">geometria</th><th rowspan="2">caixa</th>${cap.map(t => `<th colspan="4">${t}</th>`).join('')}</tr>
+    <tr>${cap.map(() => '<th>previst</th><th>llegit</th><th>Geant4</th><th>passa</th>').join('')}</tr></thead><tbody>${
+    r.files.map(f => `<tr><td><code>${escD(f.noms.join(' = '))}</code></td><td>${algCaixa(f.bloc)}</td>${f.celes.map(cel).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 // COMPOSICIO (contracte §30): la predicció per força bruta (eq. 3 del paper) és INFORMATIVA i no citable; el que és citable és el pas
 // final, l'etapa sencera amb Cd real. Els textos (`avis`) i el flag `informatiu` són de neudet, passats tal com són. Res no es calcula aquí.
