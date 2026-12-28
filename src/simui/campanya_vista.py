@@ -1078,7 +1078,8 @@ def vista(dir_: PathLike) -> Dict[str, Any]:
         "estat_yaml": None if y.get("estat") is None else str(y.get("estat")),
         "substituïda": _substituida(y),        # CON-API 24-11: a qui ha passat, amb data i motiu de neudet
         "definicio": m["definicio"],
-        "certificacio": _certificacio(d, m["certificacio"]),
+        # Una campanya amb `demandes` no corre res ni fa mai `comprova.json`: no hi ha certificació a ensenyar (`None`, i la pàgina no en pinta res).
+        "certificacio": None if y.get("demandes") and not m["certificacio"] else _certificacio(d, m["certificacio"]),
         # FITXERS-UI (encàrrec 2026-11-19): els fitxers que es poden «veure», només els que hi són.
         "fitxers_veure": _fitxers_veure(d, etapes + no_decl),
         "pareto": {"eixos": eixos, "motiu": motiu_p},
