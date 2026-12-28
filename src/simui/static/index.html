@@ -7498,9 +7498,13 @@ document.getElementById('k-out').addEventListener('click', ev => {   // «vista 
   const d = document.querySelector(`details[data-kv="${CSS.escape(a.dataset.kvopen)}"]`);
   if(d){ d.open = true; d.scrollIntoView({block: 'start'}); }
 });
+// Una etapa d'una demanda no corre transport: l'estat és el de la demanda (`algorisme/index.json`).
+function kEstatDemanda(d){
+  return `<span class="tag ${d.estat === 'feta' ? 't-ok' : 't-wa'}" data-estat-demanda>demanda ${escD(d.nom)}: ${escD(d.estat ?? 'sense estat')}</span>`;
+}
 function kEtapa(e, noDecl){
   if(e.executada === false)
-    return `<article class="card" style="margin-bottom:14px"><header><h3>${escD(e.nom)}</h3><span class="tag t-nt">${escD(kMotorsEtiqueta(e))}</span><span class="tag t-wa">encara no ha corregut</span></header>${kVerificacio(e)}${kPla(e)}</article>`;   // si neudet ha escrit la verificació, es mostra igualment (mb10b_cd)
+    return `<article class="card" style="margin-bottom:14px"><header><h3>${escD(e.nom)}</h3><span class="tag t-nt">${escD(kMotorsEtiqueta(e))}</span>${e.demanda ? kEstatDemanda(e.demanda) : '<span class="tag t-wa">encara no ha corregut</span>'}</header>${kVerificacio(e)}${kPla(e)}</article>`;   // si neudet ha escrit la verificació, es mostra igualment (mb10b_cd)
   const apart = e.anterior === true;   // UI-X06: mana el camp `anterior` de neudet, mai el nom de la carpeta
   const eix = kVaAlPareto(KC.v, noDecl) ? KC.v.pareto.eixos : null;
   const meta = [`${e.n_candidats != null ? e.n_candidats : '—'} candidats`, (e.n_csv != null && e.n_csv !== e.n_candidats) ? `${e.n_csv} al csv` : null,

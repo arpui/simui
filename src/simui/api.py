@@ -550,6 +550,7 @@ def campanya_vista(id_: str) -> Dict[str, Any]:
     alg = AV.algorisme(d)              # v7 S2: només les campanyes amb `algorisme/index.json`
     if alg is not None:
         v["algorisme"] = alg
+        AV.estat_etapes(v.get("etapes") or [], CV._yaml(d / "campanya.yaml").get("etapes") or {}, alg)
     return v
 
 

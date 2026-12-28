@@ -151,7 +151,7 @@ def test_el_bloc_pinta_el_que_es_diu_amb_dades_reals_de_forma():
 
 def test_el_bloc_es_pinta_a_la_tarjeta_i_la_taula_enllaca_des_del_directori_detapa():
     assert "${kComparacio(e)}\n    ${kVerificacio(e)}" in INDEX      # just després de la comparació de motors
-    assert "encara no ha corregut</span></header>${kVerificacio(e)}" in INDEX   # i també a la targeta no-executada
+    assert "encara no ha corregut</span>'}</header>${kVerificacio(e)}" in INDEX   # i també a la targeta no-executada
     assert "e.fitxers.dir + '/' : '') + gm.taula" in INDEX           # `taula` és relatiu al directori d'etapa
 
 

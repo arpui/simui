@@ -86,6 +86,21 @@ def algorisme(dir_: Path) -> Optional[Dict[str, Any]]:
             "demandes": [_demanda(arrel, e) for e in entrades], "avisos": avisos}
 
 
+def estat_etapes(etapes: List[Dict[str, Any]], declarades: Dict[str, Any], alg: Dict[str, Any]) -> None:
+    """Una etapa amb `demanda` al `campanya.yaml` (`transport: cap`: no corre res ni fa `comprova.json`) pren l'estat
+    d'aquella demanda a `index.json`. Sense `demanda`, l'etapa queda com era."""
+    demandes = {d.get("nom"): d for d in alg.get("demandes") or []}
+    for e in etapes:
+        nom = (declarades.get(e.get("nom")) or {}).get("demanda")
+        if nom is None:
+            continue
+        estat = (demandes.get(nom) or {}).get("estat")
+        e["demanda"] = {"nom": nom, "estat": estat}
+        if not estat:
+            alg.setdefault("avisos", []).append(
+                f"l'etapa {e.get('nom')} és de la demanda {nom} i `algorisme/index.json` no en dona l'estat")
+
+
 def compara(blocs: List[Dict[str, Any]]) -> Dict[str, Any]:
     """S4. `blocs`: demandes de `algorisme()`, cadascuna amb `campanya`. Mateixa demanda (`id`): de prestacions. Demandes
     diferents amb el mateix detector: només descriptiva. Ni l'una ni l'altra: no es comparen. Cap rànquing: les files

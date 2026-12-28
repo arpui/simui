@@ -106,3 +106,20 @@ def test_index_i_capacitat_que_fallen_es_diuen(tmp_path):
     assert "no hi ha" in a["avisos"][0]
     assert b["avisos"] == [] and b["capcalera"] is None
     assert "fora d'algorisme" in c["avisos"][0]
+
+
+def test_l_estat_d_una_etapa_de_demanda_surt_de_l_index():
+    _cal("fin_caixa_04", "algorisme/index.json")
+    v = api.campanya_vista("fin_caixa_04")
+    estats = {d["nom"]: d["estat"] for d in v["algorisme"]["demandes"]}
+    assert {e["demanda"]["nom"] for e in v["etapes"]} == set(estats)
+    assert all(e["demanda"]["estat"] == estats[e["demanda"]["nom"]] for e in v["etapes"])
+    assert "e.demanda ? kEstatDemanda(e.demanda)" in INDEX
+
+
+def test_una_etapa_sense_demanda_queda_com_era_i_una_demanda_que_falta_s_avisa():
+    alg = {"demandes": [{"nom": "A", "estat": "pendent"}]}
+    etapes = [{"nom": "a"}, {"nom": "b"}, {"nom": "c"}]
+    AV.estat_etapes(etapes, {"a": {"demanda": "A"}, "b": {"demanda": "Z"}, "c": {"transport": "cap"}}, alg)
+    assert etapes[0]["demanda"] == {"nom": "A", "estat": "pendent"} and etapes[2] == {"nom": "c"}
+    assert etapes[1]["demanda"]["estat"] is None and "demanda Z" in alg["avisos"][0]
