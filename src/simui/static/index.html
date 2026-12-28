@@ -6953,8 +6953,8 @@ function kPinta(){
   out.push(v.substituïda ? `<div class="panel warn" data-subst>Substituïda${v.substituïda.per ? ` per <a href="#neudet/${escD(v.substituïda.per)}">${escD(v.substituïda.per)}</a>` : ''}${
     v.substituïda.data ? ` <span class="hint">${escD(v.substituïda.data)}</span>` : ''}: ${
     escD(v.substituïda.motiu || 'el yaml no en diu el motiu')}</div>` : '');
-  out.push(kAPunt(v.certificacio));   // A-PUNT: verd/vermell a dalt de tot, llegit del bloc `a_punt` de neudet
-  out.push(kPortes(v.certificacio));  // PORTES-NEUDET: fum, coherència de motors, diferències declarades
+  if(v.certificacio !== null) out.push(kAPunt(v.certificacio));   // A-PUNT: verd/vermell a dalt de tot, llegit del bloc `a_punt` de neudet
+  if(v.certificacio !== null) out.push(kPortes(v.certificacio));  // PORTES-NEUDET: fum, coherència de motors, diferències declarades
   out.push(kAccions());
   out.push(KC.inf && KC.inf.error ? `<div class="panel bad" data-informes-error>Informes: ${escD(KC.inf.error)}</div>` : infConclusionsHtml(KC.inf || {}));
   if(v.provisional) out.push(`<div class="panel warn"><b>Vista provisional.</b> ${escD(v.motiu)}. Les dades són les del directori de neudet, seguint CAMP-2 §6; quan hi sigui el manifest, la vista el llegirà.</div>`);
@@ -6964,7 +6964,7 @@ function kPinta(){
   out.push(kResumInterp(v));
   out.push(kAlgorisme(v));
   out.push(kConfirmaHtml(v));
-  out.push('<h2>Certificació</h2>' + kCert(v));
+  if(v.certificacio !== null) out.push('<h2>Certificació</h2>' + kCert(v));
   if(basica) out.push('<div class="panel">Sense manifest: els resultats per etapa, el judici i el report s\'hi afegeixen quan neudet publiqui la campanya.</div>');
   else {
     out.push('<h2>Etapes</h2>' + (kEtapesAmbIntents(v.etapes) || '<div class="hint">Cap etapa amb candidats.csv.</div>'));
@@ -7089,7 +7089,7 @@ async function kCongela(){
   const r = await api('/api/campanya/carrega?id=' + kEnc(id));
   cCarrega(r.form, `<b>Definició congelada</b> de <code>${escD(id)}</code> (només lectura). ` +
     `<button class="ghost" id="c-torna">Torna a la campanya</button>` +
-    `<h3>Certificació de neudet</h3>${kCert(v)}`, true, null, id);
+    (v.certificacio !== null ? `<h3>Certificació de neudet</h3>${kCert(v)}` : ''), true, null, id);
   NZ.sel = {k: 'form', id, congelat: true};
   nzVeu();
   Q('#c-torna').onclick = () => nzCampanya(id, true);
