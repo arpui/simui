@@ -279,6 +279,20 @@ def tanteig_de_campanya(de: str) -> Dict[str, Any]:
             "candidat": None}
 
 
+def partida_de_campanya(de: str) -> Dict[str, Any]:
+    """«Partir d'una altra»: el formulari de `de` com a campanya nova, sense id (el tria qui la crea) i amb
+    `deriva_de`. No escriu res. Una campanya que el formulari no pot desar es refusa amb el motiu."""
+    f = tanteig_de_campanya(de)["form"]
+    f["deriva_de"] = de
+    for k in ("confirmacio", "substituïda_per", "substituïda_data", "substituïda_motiu"):
+        f.pop(k, None)
+    m = CC.mena(f)
+    if m is not None:
+        f["mena"] = {"id": m["id"], "versio": m["versio"]}
+    f["id"] = ""
+    return {"de": de, "form": f}
+
+
 def _tub_yaml(t: Any) -> Dict[str, Any]:
     """Un tub de neudet com a punt d'una tongada `punts`, amb tot explícit (la fitxa): x, y, z, eix, tipus i Cd."""
     cd = {"fraction": float(t.cd_fraction)}

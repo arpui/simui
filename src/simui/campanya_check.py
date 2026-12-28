@@ -59,18 +59,36 @@ def _cfg(yaml_text: Any) -> Dict[str, Any]:
     return d if isinstance(d, dict) else {}
 
 
-def te_marc(cfg: Any) -> bool:
-    """`neudet.disseny.marc.te_marc`. Un neudet d'abans del marc no té el mòdul: cap campanya seva no en porta."""
+def _marc() -> Any:
+    """`neudet.disseny.marc`, o None amb un neudet d'abans del marc."""
     try:
         DES._neudet()
         from neudet.disseny import marc                     # neudet importat de NEUDET_ROOT/src
     except DES.DesignError:
-        return False
+        return None
     except ModuleNotFoundError as exc:
         if exc.name == "neudet.disseny.marc":
-            return False
+            return None
         raise ValueError(f"no es pot saber si la campanya és del marc: a aquest Python li falta «{exc.name}»") from None
-    return bool(marc.te_marc(_cfg(cfg)))
+    return marc
+
+
+def te_marc(cfg: Any) -> bool:
+    """`neudet.disseny.marc.te_marc`. Un neudet d'abans del marc no té el mòdul: cap campanya seva no en porta."""
+    marc = _marc()
+    return marc is not None and bool(marc.te_marc(_cfg(cfg)))
+
+
+def amb_menes() -> bool:
+    """El neudet instal·lat distingeix les dues menes de campanya? Si no, SimUI fa el d'abans."""
+    return hasattr(_marc(), "mena")
+
+
+def mena(cfg: Any) -> Any:
+    """`neudet.disseny.marc.mena`: `{id, versio, declarada}`, o None si el neudet no en té. La contradicció entre el
+    `mena:` declarat i els blocs és el ValueError de neudet, tal com és."""
+    marc = _marc()
+    return marc.mena(_cfg(cfg)) if hasattr(marc, "mena") else None
 
 
 def _on_es(cfg: Dict[str, Any]) -> str:

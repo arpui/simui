@@ -145,6 +145,7 @@ def llista(substituïdes: bool = False) -> List[Dict[str, Any]]:
     root = campanyes_root()
     if not root.is_dir():
         raise CampanyaError(f"no trobo {root}: neudet no té disseny/campanyes/")
+    from . import campanya_check as CC
     from . import campanya_git as CG
     git = CG.estats(root)                                    # None si neudet no és un repo git: no s'afirma res
     for d in sorted(p for p in root.iterdir() if p.is_dir() and (p / "campanya.yaml").is_file()):
@@ -163,9 +164,15 @@ def llista(substituïdes: bool = False) -> List[Dict[str, Any]]:
         subst = _substituida(y)
         if subst and not substituïdes:
             continue
+        mena, mena_error = None, None
+        if y:                                                # un yaml il·legible no té mena: no es dedueix del no-res
+            try:
+                mena = CC.mena(y)
+            except ValueError as exc:                        # el motiu de neudet, a la fila: la llista no cau
+                mena_error = str(exc)
         creada = y.get("creada")
         out.append({"id": d.name, "estat_yaml": estat_yaml, "estat_manifest": estat_manifest,
-                    "substituïda": subst,
+                    "substituïda": subst, "mena": None if mena is None else mena["id"], "mena_error": mena_error,
                     # DESA-NOVA: la data de creació (text ISO o None) per ordenar «les més noves abans», i l'estat git
                     "creada": None if creada is None else str(creada),
                     "modificable": estat_yaml in ESTATS_MODIFICABLES,

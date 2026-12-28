@@ -8515,7 +8515,7 @@ function nzPrincipal(){ const p = KC.lista.find(c => c.grup === 'principal') || 
 async function nzInicia(sub){
   await nzLlegeixLlista();
   const s = Array.isArray(sub) ? sub : (sub ? [sub] : []);
-  if(s[0] === 'nova') return nzNova();
+  if(s[0] === 'nova') return nzPortes();
   if(s[0] === 'solt') return nzSolt();
   if(s[0] && !KC.lista.some(c => c.id === s[0]) && !NZ_SUBST){        // SUBST: pot ser una substituida amagada
     NZ_SUBST = true; await nzLlegeixLlista();                         // l'adreça mana; la casella queda marcada
@@ -8545,7 +8545,8 @@ async function nzFull(camp, hash){
 // substituïdes i marquem la casella — un enllaç antic a una substituida no ha de caure en una altra campanya.
 let NZ_SUBST = false;
 async function nzLlegeixLlista(){
-  KC.lista = (await api('/api/campanyes' + (NZ_SUBST ? '?substituides=1' : ''))).campanyes;
+  const r = await api('/api/campanyes' + (NZ_SUBST ? '?substituides=1' : ''));
+  KC.lista = r.campanyes; KC.menes = !!r.menes;
   const x = Q('#n-subst'); if(x) x.checked = NZ_SUBST;
   nzPintaLlista();
 }
@@ -8570,6 +8571,9 @@ function nzFixa(fix){
   Q('#n-fixa').checked = fix;
   try { localStorage.setItem('nz-fix', fix ? '1' : ''); } catch(e){ /* sense magatzem: només aquesta visita */ }
 }
+// v7 §4.1: la mena la diu neudet (`marc.mena`); amb un neudet que no en té, la llista surt com abans.
+const nzTagMena = c => c.mena_error ? `<span class="tag t-no" data-mena="error" title="${escD(c.mena_error)}">mena ⚠</span>` :
+  c.mena ? `<span class="tag" data-mena="${escD(c.mena)}" title="campanya ${c.mena === 'espectrometria' ? "d'espectrometria" : 'de disseny del detector'}">${c.mena === 'espectrometria' ? 'espectr.' : escD(c.mena)}</span>` : '';
 function nzPintaLlista(){
   const clau = c => c.estat_yaml == null ? NZ_SENSE_ESTAT : c.estat_yaml;
   const n = {}; KC.lista.forEach(c => { n[clau(c)] = (n[clau(c)] || 0) + 1; });
@@ -8584,7 +8588,7 @@ function nzPintaLlista(){
   // enllaços de fitxers que hi havia sota van fora (Albert 10-12): el yaml, el PLA.md, el comprova i el
   // manifest ja es veuen i es poden obrir a la vista de la campanya, apartat «Fitxers».
   const item = c => `<button class="cl" data-id="${escD(c.id)}" title="${escD(c.id)}${c.creada ? ' · creada ' + escD(c.creada) : ''}">` +
-    `<small class="n-dia">${escD(String(c.creada || '').slice(8, 10))}</small><span class="n-nom">${escD(c.id)}</span>${kTagYaml(c.estat_yaml)}` +
+    `<small class="n-dia">${escD(String(c.creada || '').slice(8, 10))}</small><span class="n-nom">${escD(c.id)}</span>${nzTagMena(c)}${kTagYaml(c.estat_yaml)}` +
     (c.estat_git === 'no comitada' ? `<span class="tag t-wa" data-git title="desada a neudet i encara sense comitar">local</span>` : '') +
     (c.substituïda ? `<span class="tag t-no" data-subst-a>substituïda${c.substituïda.per ? ' → ' + escD(c.substituïda.per) : ''}</span>` : '') + `</button>`;
   const perMes = l => l.map((c, i) => (i === 0 || nzMes(c) !== nzMes(l[i - 1]) ? `<h3 class="n-mes">${escD(nzMes(c))}</h3>` : '') + item(c)).join('');
@@ -8600,7 +8604,7 @@ function nzPintaLlista(){
 function nzMarcaLlista(){
   const s = NZ.sel || {}, d = NZ.dis;
   const cur = d ? (d.volta || {}).id : (['camp', 'form', 'passos'].includes(s.k) ? s.id : null);
-  const kind = d ? (d.volta || {}).k : s.k;
+  const kind = d ? (d.volta || {}).k : s.k === 'portes' ? 'nova' : s.k;
   QA('#n-llista [data-id]').forEach(b => b.classList.toggle('on', !!cur && b.dataset.id === cur));
   QA('#n-llista [data-k]').forEach(b => b.classList.toggle('on', b.dataset.k === kind));
 }
@@ -8613,7 +8617,7 @@ function nzHash(){
     return 'neudet/' + camp;
   }
   if(s.k === 'solt') return 'neudet/solt';
-  if(s.k === 'nova') return 'neudet/nova';
+  if(s.k === 'nova' || s.k === 'portes') return 'neudet/nova';
   if(['camp', 'form', 'passos'].includes(s.k)) return 'neudet/' + (s.id || '');
   return 'neudet';
 }
@@ -8622,7 +8626,7 @@ function nzBread(){
   let h;
   if(d) h = `${arrel}<button data-go="volta">${escD((d.volta || {}).id || 'sense campanya')}</button><span>›</span><b>${escD(d.nom || '—')}</b>`;
   else if(s.k === 'solt') h = `${arrel}<b>Disseny</b>` + (DS.cur && DS.cur.design ? `<span>›</span><b>${escD(DS.cur.nom || '—')}</b>` : '');
-  else if(s.k === 'nova') h = `${arrel}<b>proposta nova</b>`;
+  else if(s.k === 'nova' || s.k === 'portes') h = `${arrel}<b>proposta nova</b>`;
   else h = `${arrel}<b>${escD(s.id || '—')}</b>`;
   Q('#n-bread').innerHTML = h;
 }
@@ -8711,7 +8715,43 @@ async function nzCampanya(id, def){
   nzVeu();
   return kCarrega(id);
 }
-// «+ Nova»: els valors per defecte de neudet (c04_draft), amb un id que cal triar abans de desar.
+// «+ Nova» (v7 §4.1): tres portes. Amb un neudet sense menes no hi ha res a triar: el formulari, com abans.
+async function nzPortes(){
+  if(!KC.menes) return nzNova();
+  NZ.dis = null;
+  ++NZ_SEQ; ++KC.seq;
+  NZ.sel = {k: 'portes'};
+  nzVeu();
+  const bases = KC.lista.filter(c => c.mena === 'disseny');
+  const model = KC.lista.find(c => c.id === 'fin_58x50_01');
+  Q('#k-out').innerHTML = `<div class="panel" data-portes><h3>Campanya nova</h3>
+    <p><button type="button" data-porta="disseny">Disseny del detector</button> <span class="hint">eficiència, planor, fons, blindatges i geometries; s'omple el formulari</span></p>
+    <p><button type="button" data-porta="espectrometria">Espectrometria</button> <span class="hint">quants neutrons hi ha a cada finestra d'energia; aquí s'explica com es fa</span></p>
+    <p><button type="button" data-porta="altra">Partir d'una altra</button> <select id="n-porta-de" aria-label="campanya de partida">${
+      bases.map(c => `<option>${escD(c.id)}</option>`).join('')}</select> <span class="hint">una còpia d'una campanya de disseny, amb un id nou</span></p>
+    <div id="n-porta-txt"></div></div>`;
+  Q('#k-out [data-porta="disseny"]').onclick = () => nzNova().catch(e => cErr(e.message));
+  Q('#k-out [data-porta="altra"]').onclick = () => nzPartida(Q('#n-porta-de').value).catch(e => { Q('#n-porta-txt').innerHTML = `<div class="bad pre">${escD(e.message)}</div>`; });
+  Q('#k-out [data-porta="espectrometria"]').onclick = () => {
+    Q('#n-porta-txt').innerHTML = `<div data-porta-espectr><p>Una campanya d'espectrometria encara no es desa des de SimUI: s'escriu el <code>campanya.yaml</code> a neudet
+      (<code>disseny/campanyes/&lt;id&gt;/</code>), amb els blocs <code>detector</code>, <code>q</code>, <code>fonts_S</code>, <code>lector</code> i <code>decisio</code>
+      i <code>mena: {id: espectrometria, versio: 1}</code> (<code>disseny/README.md</code> §0a bis i §0b). Aquí després es veu i es valida.</p>${
+      model ? `<p><button type="button" class="ghost" data-porta-model>Obre ${escD(model.id)}, el model</button></p>` : ''}</div>`;
+    const b = Q('#n-porta-txt [data-porta-model]');
+    if(b) b.onclick = () => nzCampanya(model.id).catch(e => kErr(e.message));
+  };
+}
+async function nzPartida(de){
+  if(!de) throw new Error('no hi ha cap campanya de disseny a la llista per partir-ne');
+  const seq = ++NZ_SEQ;
+  await cInit();
+  const r = await api('/api/campanya/tanteig', {de, partida: true});
+  if(seq !== NZ_SEQ) return;
+  NZ.sel = {k: 'nova'};
+  cCarrega(r.form, `Proposta nova a partir de <code>${escD(de)}</code>. Posa-li un id abans de desar: l'original no es toca.`);
+  return nzVeu();
+}
+// «+ Nova» → disseny: els valors per defecte de neudet (c04_draft), amb un id que cal triar abans de desar.
 async function nzNova(){
   NZ.dis = null;
   ++NZ_SEQ;
@@ -9296,7 +9336,7 @@ async function nzTorna(){
 Q('#n-llista').addEventListener('click', e => {
   const b = e.target.closest('button[data-id],button[data-k]');
   if(!b) return;
-  if(b.dataset.k === 'nova') return nzNova().catch(err => cErr(err.message));
+  if(b.dataset.k === 'nova'){ nzCalaix(false); return nzPortes().catch(err => nzErr(err.message)); }
   if(b.dataset.k === 'solt') return nzSolt().catch(err => dErr(err.message));
   nzCalaix(false);
   nzCampanya(b.dataset.id).catch(err => kErr(err.message));

@@ -378,8 +378,12 @@ def campanya_schema() -> Dict[str, Any]:
 
 
 def campanya_defaults() -> Dict[str, Any]:
-    """El `campanya.yaml` de c04_draft, tal com és a neudet."""
-    return CF.defaults()
+    """El `campanya.yaml` de c04_draft, tal com és a neudet. Una campanya nova des d'aquí és de disseny, i si neudet
+    distingeix les menes ho declara."""
+    d = CF.defaults()
+    if CC.amb_menes():
+        d["mena"] = {"id": "disseny", "versio": 1}
+    return d
 
 
 def campanya_escenari(nom: str) -> Dict[str, Any]:
@@ -424,6 +428,8 @@ def campanya_tanteig(body: Dict[str, Any]) -> Dict[str, Any]:
         raise ValueError("cal `de`: l'id de la campanya a tantejar")
     if body.get("hash"):
         return CD.tanteig_de_candidat(de, str(body["hash"]), body.get("etapa") or None)
+    if body.get("partida"):
+        return CD.partida_de_campanya(de)
     return CD.tanteig_de_campanya(de)
 
 
@@ -532,7 +538,7 @@ def campanya_objectius(body: Dict[str, Any]) -> Dict[str, Any]:
 def campanyes(substituïdes: bool = False) -> Dict[str, Any]:
     """Les campanyes de neudet (`disseny/campanyes/*/campanya.yaml`), amb estat i si tenen manifest.
     Les declarades `substituïda_per` no hi surten si no és demanant `substituïdes` (Albert, 24-11)."""
-    return {"campanyes": CV.llista(bool(substituïdes))}
+    return {"campanyes": CV.llista(bool(substituïdes)), "menes": CC.amb_menes()}
 
 
 def campanya_vista(id_: str) -> Dict[str, Any]:
@@ -547,6 +553,7 @@ def campanya_carrega(id_: str) -> Dict[str, Any]:
     cert = CV._certificacio(d, "comprova.json" if (d / "comprova.json").is_file() else None)
     form = CF.de_fitxer(d / "campanya.yaml", marca=True)
     return {"id": id_, "form": form, "marc": CC.te_marc(form),                                # campanya del marc: no es desa des del formulari
+            "mena": CC.mena(form),
             "resum_text": cert.get("resum_text"), "confirmacio": cert.get("confirmacio"),     # CONF-P: el que neudet entén que farà
             "opcions_cost": cert.get("opcions_cost"),
             "avisos_en_paraules": cert.get("avisos_en_paraules"),   # MOTORS-UI (§26): els límits que neudet va escriure a `comprova.json`, tal com són
