@@ -7024,7 +7024,7 @@ function kDemanda(d, i){
   return `<div class="panel" data-demanda="${escD(d.nom)}"><h3>Demanda ${escD(d.nom)} <span class="tag ${d.estat === 'feta' ? 't-ok' : 't-wa'}">${escD(d.estat ?? 'sense estat')}</span></h3>
     <div><b>${escD(d.que ?? '')}</b></div>
     <div class="hint">identificador de la demanda <code>${escD(d.id ?? '—')}</code>${c ? ` · detector <code>${escD(c.detector_id ?? '—')}</code> · classes de fonts: ${escD((c.classes || []).join(', '))} · neutrons de treball: ${algN(c.N_treball)}` : ''}</div>
-    ${c ? Object.values(c.avis || {}).map(t => `<div class="hint" data-avis>⚠ ${kMd(t)}</div>`).join('') : ''}${algAvis(d.avisos)}
+    ${c ? Object.values(c.avis || {}).map(t => `<div class="hint" data-avis>⚠ ${kMd(t).replace(/^<p>([\s\S]*?)<\/p>/, '$1')}</div>`).join('') : ''}${algAvis(d.avisos)}
     ${gs.length ? `<details><summary>${gs.length} geometries</summary>
       <div class="tblw"><table class="tbl"><thead><tr><th>geometria</th><th>caixa</th><th>resposta</th><th>llegit (lector)</th><th>Geant4</th><th>cobreix l'energia</th><th>passa a l'etapa següent</th></tr></thead><tbody>${
         gs.map(g => `<tr><td><code>${escD(g.nom)}</code></td><td>${algCaixa(g.bloc)}</td><td>${escD(g.origen ?? '—')}</td><td>${algPunts(g.llegits)}</td><td>${algPunts(g.verificats)}</td><td>${algCob(g.cobertura)}</td><td>${algPassa(g.passa)}</td></tr>`).join('')}</tbody></table></div>

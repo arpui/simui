@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 
 from tests.test_passos_campanya_ui import INDEX, _colors, _geo, _js, node
 
@@ -27,3 +28,17 @@ def test_la_llegenda_va_amb_coma_decimal(tmp_path):
     llegenda = _js("psGeometria(R)", _geo([10.1, 42.7]), tmp_path).split("</svg>")[1]
     assert "tubs a 10,1 cm de la font" in llegenda and "tubs a 42,7 cm de la font" in llegenda
     assert "10.1" not in llegenda
+
+
+@node
+def test_el_triangle_d_avis_va_a_la_mateixa_linia_que_el_text(tmp_path):
+    a, b = INDEX.index("function kMd("), INDEX.index("// Un candidat (fila de la taula")
+    c, d = INDEX.index("function kDemanda("), INDEX.index("// El perfil segons N i les particions")
+    js = ("const escD = s => String(s ?? ''), kFit = x => x, infFit = (c, x) => x, algAvis = () => '', algN = String;\n"
+          + INDEX[a:b] + INDEX[c:d]
+          + "console.log(kDemanda({nom: 'A', capcalera: {avis: {dades: 'Xifres **previstes**.'}}, geometries: []}, 0));")
+    fit = tmp_path / "avis.js"
+    fit.write_text(js, encoding="utf-8")
+    p = subprocess.run(["node", str(fit)], capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr[-2000:]
+    assert '<div class="hint" data-avis>⚠ Xifres <b>previstes</b>.</div>' in p.stdout
