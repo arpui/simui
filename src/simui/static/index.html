@@ -106,6 +106,7 @@ border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:12.5px;
 .ps-pregunta{border-left:4px solid var(--accent);font-size:14px;margin:8px 0}
 .ps-h{margin:14px 0 4px;font-size:13px}.ps-ul{margin:2px 0 0;padding-left:20px;font-size:13px}
 .ps-vista{margin:12px 0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:#fff}
+.ps-visor{display:block;width:100%;border:0}.ps-obre{text-align:right;font-size:12px}
 .ps-vtit{margin:0;font-size:13px}.ps-mires{font-size:12px;color:var(--muted);margin:2px 0 6px}
 .ps-llegenda{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11.5px;margin-top:4px}
 .ps-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
@@ -3348,11 +3349,18 @@ function psGeometria(v){
     (lecturaMal ? '<div class="panel warn">Alguns tubs no porten una <code>lectura</code> vàlida (1, 2, 3…): els colors són per distància a la font, no per lectura.</div>' : '') +
     (v.avis_escala ? `<div class="panel warn">${escD(v.avis_escala)}</div>` : '');
 }
+// El visor és una pàgina sencera de neudet: s'ensenya aïllada (mateix sandbox que el Lab CP), sense tocar-la.
+function psVisor(v){
+  if(!v.url) return '<div class="panel warn">⚠ El visor no porta adreça.</div>';
+  const alt = Number(v.alt_px) > 0 ? Number(v.alt_px) + 'px' : '80vh';
+  return `<div class="ps-obre"><a href="${escD(v.url)}" target="_blank" rel="noopener">Obre'l sol ↗</a></div>` +
+    `<iframe class="ps-visor" sandbox="allow-scripts" src="${escD(v.url)}" title="${escD(v.titol || 'visor')}" style="height:${alt}"></iframe>`;
+}
 function psVista(v){
   const cap = `<h5 class="ps-vtit">${escD(v.titol || '(vista sense títol)')}</h5>` +
     (v.que_mires ? `<div class="ps-mires">${escD(v.que_mires)}</div>` : '');
   if(v.avis) return `<figure class="ps-vista">${cap}<div class="panel warn">⚠ ${escD(v.avis)}</div></figure>`;
-  const cos = v.tipus === 'corbes' ? psCorbes(v) : v.tipus === 'taula' ? psTaula(v) : psGeometria(v);
+  const cos = v.tipus === 'corbes' ? psCorbes(v) : v.tipus === 'taula' ? psTaula(v) : v.tipus === 'visor' ? psVisor(v) : psGeometria(v);
   return `<figure class="ps-vista">${cap}${cos}</figure>`;
 }
 function psLlista(titol, xs){

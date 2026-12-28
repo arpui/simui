@@ -91,6 +91,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path.startswith("/lab/cp0/"):
             from .atles_cp import pagina
             self._send(*pagina(path.removeprefix("/lab/cp0/")))
+        elif path.startswith("/lab/campanya/") and path.endswith("/visor"):
+            from .passos_campanya import visor
+            self._send(*visor(path.removeprefix("/lab/campanya/").removesuffix("/visor")))
         elif path == "/api/meta":
             self._json(meta())
         elif path == "/api/llm":

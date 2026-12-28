@@ -29,6 +29,8 @@ INDEX_FITXER = "index.json"
 META_FITXER = "meta.json"
 SCHEMA_INDEX = "neudet_passos_v1"
 SCHEMA_PAS = "neudet_pas_v1"
+#: l'únic fitxer que serveix la ruta del visor (`/lab/campanya/<id>/visor`), relatiu a la carpeta de la campanya.
+VISOR_REL = "visor/visor.html"
 CATALEG_REL = "mc/geant4/detector/config/tubs.json"
 ESTATS = ("fet", "en_curs", "pendent")
 # `parametres` de l'índex (opcional): què és fix i què és lliure. Mai es dedueix del `campanya.yaml`.
@@ -46,6 +48,7 @@ VISTES = {
     "corbes": ("x", "y", "series"),
     "taula": ("columnes", "files"),
     "geometria": ("bloc", "forat", "font", "tubs"),
+    "visor": ("fitxer",),
 }
 
 
@@ -110,7 +113,36 @@ def _cataleg(avisos: List[str]) -> Dict[str, Dict[str, Any]]:
     return {t["nom"]: {"Rcan": t.get("Rcan")} for t in tubs if isinstance(t, dict) and t.get("nom")}
 
 
-def _vista(v: Any, cataleg: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+def _fitxer_visor(id_: str) -> Optional[Path]:
+    """El `visor/visor.html` de la campanya, o `None` si no hi és o és un enllaç cap a un altre lloc."""
+    try:
+        file = DES.neudet_root().resolve(strict=True) / CAMP_REL / _id_valid(id_) / VISOR_REL
+        return file if file.resolve(strict=True) == file and file.is_file() else None
+    except (OSError, RuntimeError, ValueError):
+        return None
+
+
+def _on_visor(id_: str) -> str:
+    return (f"no hi ha {_arrel() / id_ / VISOR_REL}. El fa neudet amb `python scripts/disseny/marc_visor.py {id_}` "
+            f"(encàrrec: {DES.neudet_root()}/docs/site/handoff/2026-12-28_simui_visor_campanya.md)")
+
+
+def visor(id_: str):
+    """La pàgina del visor d'una campanya, tal com neudet l'ha escrita (només lectura, mateixa política que el Lab CP)."""
+    from .atles_cp import POLICY
+    headers = {"Content-Security-Policy": POLICY, "X-Content-Type-Options": "nosniff"}
+    plain = "text/plain; charset=utf-8"
+    try:
+        _id_valid(id_)
+        file = _fitxer_visor(id_)
+        if file is None:
+            return 404, _on_visor(id_).encode(), plain, headers
+    except Esp3Error as exc:
+        return 404, str(exc).encode(), plain, headers
+    return 200, file.read_bytes(), "text/html; charset=utf-8", headers
+
+
+def _vista(v: Any, cataleg: Dict[str, Dict[str, Any]], campanya: str) -> Dict[str, Any]:
     """Una vista tal com ve, amb `avis` si no es pot dibuixar. Mai s'hi afegeix cap dada."""
     if not isinstance(v, dict):
         return {"tipus": None, "avis": f"vista que no és un objecte: {v!r}"}
@@ -124,6 +156,13 @@ def _vista(v: Any, cataleg: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
     if falten:
         out["avis"] = f"la vista {tipus!r} {v.get('titol')!r} no porta {falten}: no es pot dibuixar."
         return out
+    if tipus == "visor":
+        if v["fitxer"] != VISOR_REL:
+            out["avis"] = f"la vista 'visor' demana {v['fitxer']!r}; simui només serveix {VISOR_REL!r}."
+        elif _fitxer_visor(campanya) is None:
+            out["avis"] = _on_visor(campanya)
+        else:
+            out["url"] = f"/lab/campanya/{campanya}/visor"
     if tipus == "geometria":
         # cotes de cada tipus de tub, del catàleg (consulta); un tipus que no hi és es diu, no s'inventa.
         cotes: Dict[str, Any] = {}
@@ -171,7 +210,7 @@ def _pas(dir_: Path, entrada: Dict[str, Any], cataleg: Dict[str, Dict[str, Any]]
     out["fitxa"] = {
         "fet": f.get("fet") or [], "surt": f.get("surt") or [], "aprenem": f.get("aprenem"),
         "limits": f.get("limits") or [], "seguent": f.get("seguent"), "fonts": f.get("fonts") or [],
-        "vistes": [_vista(v, cataleg) for v in vistes],
+        "vistes": [_vista(v, cataleg, dir_.parent.name) for v in vistes],
         # opcional: sense `detector`, el pas no porta botó al perfil.
         "detector": f.get("detector"),
     }

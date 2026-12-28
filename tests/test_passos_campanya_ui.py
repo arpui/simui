@@ -465,3 +465,89 @@ def test_una_lectura_que_falta_o_comenca_per_zero_s_avisa(tmp_path, lectures):
             t["lectura"] = j
     h = _js("psGeometria(R)", g, tmp_path)
     assert _colors(h) == _colors(abans) and "no per lectura" in h and "no per lectura" not in abans
+
+
+# ── vista `visor` (handoff 2026-12-28): la pàgina de neudet dins d'un iframe ─────────────────────────
+_VISOR = {"tipus": "visor", "titol": "He-3 i talls", "que_mires": "x", "fitxer": PC.VISOR_REL, "alt_px": 1500}
+
+
+def _faux_visor(tmp_path, monkeypatch, fitxer=True, **vista):
+    neu = _faux(tmp_path, monkeypatch, pas=_fitxa(vistes=[{**_VISOR, **vista}]))
+    if fitxer:
+        d = neu / PC.CAMP_REL / "c1" / "visor"
+        d.mkdir()
+        (d / "visor.html").write_bytes(b"<p>visor</p>")
+    return neu
+
+
+def test_visor_porta_adreca_i_la_ruta_serveix_el_fitxer_amb_la_politica_del_lab_cp(tmp_path, monkeypatch):
+    from simui import atles_cp
+    _faux_visor(tmp_path, monkeypatch)
+    v = PC.passos("c1")["passos"][0]["fitxa"]["vistes"][0]
+    assert v["url"] == "/lab/campanya/c1/visor" and "avis" not in v
+    codi, cos, tipus, caps = PC.visor("c1")
+    assert (codi, cos, tipus) == (200, b"<p>visor</p>", "text/html; charset=utf-8")
+    assert caps == {"Content-Security-Policy": atles_cp.POLICY, "X-Content-Type-Options": "nosniff"}
+
+
+def test_campanya_sense_visor_avisa_on_es_i_la_ruta_dona_404(tmp_path, monkeypatch):
+    _faux_visor(tmp_path, monkeypatch, fitxer=False)
+    v = PC.passos("c1")["passos"][0]["fitxa"]["vistes"][0]
+    assert "url" not in v and "marc_visor.py c1" in v["avis"]
+    codi, cos, _, _ = PC.visor("c1")
+    assert codi == 404 and "marc_visor.py" in cos.decode()
+
+
+@pytest.mark.parametrize("id_", ["..", ".", "", "../c1", "c1/..", "a\\b", "%2e%2e"])
+def test_visor_amb_un_id_que_no_es_una_campanya_no_serveix_res(tmp_path, monkeypatch, id_):
+    neu = _faux_visor(tmp_path, monkeypatch)
+    (neu / "disseny" / "visor").mkdir()
+    (neu / "disseny" / "visor" / "visor.html").write_bytes(b"fora")   # on aniria a parar `..`
+    codi, cos, _, _ = PC.visor(id_)
+    assert codi == 404 and b"fora" not in cos
+
+
+def test_visor_no_serveix_un_enllac_ni_un_altre_fitxer(tmp_path, monkeypatch):
+    neu = _faux_visor(tmp_path, monkeypatch, fitxer=False)
+    d = neu / PC.CAMP_REL / "c1" / "visor"
+    d.mkdir()
+    (tmp_path / "secret").write_bytes(b"secret")
+    (d / "visor.html").symlink_to(tmp_path / "secret")
+    assert PC.visor("c1")[0] == 404
+    v = PC._vista({**_VISOR, "fitxer": "../campanya.yaml"}, {}, "c1")
+    assert "url" not in v and PC.VISOR_REL in v["avis"]
+
+
+def test_la_ruta_del_visor_per_http(tmp_path, monkeypatch):
+    import threading
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+
+    from simui.server import Handler
+    _faux_visor(tmp_path, monkeypatch)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{srv.server_address[1]}/lab/campanya/c1/visor") as r:
+            assert r.read() == b"<p>visor</p>" and r.headers["X-Content-Type-Options"] == "nosniff"
+            assert r.headers["Content-Security-Policy"].startswith("sandbox allow-scripts")
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+@node
+def test_pagina_visor_iframe_aillat_amb_l_alcada_de_neudet_i_enllac_per_obrir_lo_sol(tmp_path):
+    h = _js("psVista(R)", {**_VISOR, "url": "/lab/campanya/c1/visor"}, tmp_path)
+    assert 'sandbox="allow-scripts"' in h and 'src="/lab/campanya/c1/visor"' in h and "height:1500px" in h
+    assert 'target="_blank"' in h and "Obre'l sol" in h
+    assert "<iframe" not in _js("psVista(R)", {**_VISOR, "avis": "no hi és"}, tmp_path)
+
+
+@pytest.mark.skipif(not (_NEU / PC.CAMP_REL / "fin_caixa_03" / PC.VISOR_REL).is_file(),
+                    reason="no hi ha neudet amb fin_caixa_03/visor/ (branca claude/festive-wright-29pcdd)")
+def test_fin_caixa_03_porta_el_visor_sense_avisos():
+    vs = [v for p in PC.passos("fin_caixa_03")["passos"] for v in (p["fitxa"] or {}).get("vistes", [])
+          if v.get("tipus") == "visor"]
+    assert vs and all(v["url"] == "/lab/campanya/fin_caixa_03/visor" and "avis" not in v for v in vs)
+    assert PC.visor("fin_caixa_03")[0] == 200
