@@ -6961,6 +6961,7 @@ function kPinta(){
   out.push(kEstatConf(v));
   out.push(kDefinicio(v));
   out.push(kResumInterp(v));
+  out.push(kAlgorisme(v));
   out.push(kConfirmaHtml(v));
   out.push('<h2>Certificació</h2>' + kCert(v));
   if(basica) out.push('<div class="panel">Sense manifest: els resultats per etapa, el judici i el report s\'hi afegeixen quan neudet publiqui la campanya.</div>');
@@ -6973,6 +6974,21 @@ function kPinta(){
   }
   out.push(kFitxers(v));   // FITXERS-UI: els fitxers que es poden veure, només els que hi són
   document.getElementById('k-out').innerHTML = out.join('');
+}
+// v7 S2: les demandes que neudet publica a `algorisme/`, cadascuna a part. Tot és text de neudet; res no es calcula.
+function kAlgorisme(v){
+  const a = v.algorisme;
+  if(!a) return '';
+  const avis = l => (l || []).map(x => `<div class="panel warn">${escD(x)}</div>`).join('');
+  const una = d => {
+    const c = d.capcalera;
+    return `<div class="panel" data-demanda="${escD(d.nom)}"><h3>Demanda ${escD(d.nom)} <span class="tag ${d.estat === 'feta' ? 't-ok' : 't-wa'}">${escD(d.estat ?? 'sense estat')}</span></h3>
+      <div><b>${escD(d.que ?? '')}</b></div>
+      <div class="hint">identificador de la demanda <code>${escD(d.id ?? '—')}</code>${c ? ` · detector <code>${escD(c.detector_id ?? '—')}</code> · classes de fonts: ${escD((c.classes || []).join(', '))} · neutrons de treball: ${escD(c.N_treball ?? '—')}` : ''}</div>
+      ${c ? Object.values(c.avis || {}).map(t => `<div class="hint">${kMd(t)}</div>`).join('') : ''}${avis(d.avisos)}</div>`;
+  };
+  return `<h2>Demandes</h2>${avis(a.avisos)}${a.demandes.map(una).join('')}
+    <div class="hint">Els resultats de cada geometria encara no es dibuixen aquí: esperen els camps que neudet està afegint a <code>capacitat.json</code>.</div>`;
 }
 // COMPOSICIO (contracte §30): la predicció per força bruta (eq. 3 del paper) és INFORMATIVA i no citable; el que és citable és el pas
 // final, l'etapa sencera amb Cd real. Els textos (`avis`) i el flag `informatiu` són de neudet, passats tal com són. Res no es calcula aquí.

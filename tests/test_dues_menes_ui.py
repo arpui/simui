@@ -204,7 +204,11 @@ def test_6_una_v7_sense_resultats_s_obre(tmp_path, monkeypatch):
 def test_6_fin_caixa_04_s_obre():
     d = _cal("fin_caixa_04")
     if (d / "passos" / "index.json").is_file():
-        assert "pendent" in {s["estat_text"] for s in PC.passos("fin_caixa_04")["passos"]}
+        # l'estat de cada pas és el que diu neudet (amb els resultats definitius, a8df0907, ja no en queda cap de
+        # pendent; el «pendent» el fixa la prova sintètica de sota)
+        index = json.loads((d / "passos" / "index.json").read_text(encoding="utf-8"))
+        assert [s["estat_text"] for s in PC.passos("fin_caixa_04")["passos"]] == \
+            [PC.ESTAT_TEXT[p["estat"]] for p in sorted(index["passos"], key=lambda p: p["ordre"])]
     else:
         _sense_resultats("fin_caixa_04")
 

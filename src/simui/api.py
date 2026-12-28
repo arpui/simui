@@ -39,6 +39,7 @@ from simphy.mcgen import results_tub as RES
 from . import campanya_form as CF
 from . import campanya_check as CC
 from . import campanya_geometria as GEO
+from . import algorisme_vista as AV
 from . import campanya_vista as CV
 from . import campanya_llindar as LL
 from . import campanya_desa as CD
@@ -544,7 +545,12 @@ def campanyes(substituïdes: bool = False) -> Dict[str, Any]:
 def campanya_vista(id_: str) -> Dict[str, Any]:
     """La campanya com a dades: etapes, candidats, Pareto, certificació, judici i report (`campanya_vista.vista`).
     Sense `campanya_ui.json` és provisional, i ho diu."""
-    return CV.vista(CV.dir_de(id_))
+    d = CV.dir_de(id_)
+    v = CV.vista(d)
+    alg = AV.algorisme(d)              # v7 S2: només les campanyes amb `algorisme/index.json`
+    if alg is not None:
+        v["algorisme"] = alg
+    return v
 
 
 def campanya_carrega(id_: str) -> Dict[str, Any]:
