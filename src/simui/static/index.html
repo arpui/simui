@@ -7121,7 +7121,7 @@ function kEstatConf(v){
 }
 function kResumInterp(v){
   const rs = v.certificacio && v.certificacio.resum_text;
-  return (rs ? `<details class="fold" open><summary>Què entén neudet que farà (resum)${diagTag(v.diagnostic)}</summary>${diagAv(v.diagnostic)}<div class="panel pre" style="white-space:pre-wrap">${escD(rs)}</div></details>` : '') +
+  return (rs ? `<details class="fold"${nzBase(v.id) === v.id ? ' open' : ''}><summary>Què entén neudet que farà (resum)${diagTag(v.diagnostic)}</summary>${diagAv(v.diagnostic)}<div class="panel pre" style="white-space:pre-wrap">${escD(rs)}</div></details>` : '') +
     kEntreHtml(v) +
     (v.interpretacio ? `<details class="fold" open><summary>Interpretació del planificador (PLA.md)</summary><div class="panel">${kMd(v.interpretacio)}</div></details>` : '');
 }
@@ -7937,13 +7937,18 @@ function kDoc(p, titol){
 }
 // LLINDAR (coordinador 1-12): tota ε porta el seu llindar d'edep («llindar 0 keV» a la xarxa); sense llindar declarat, «llindar no declarat»
 const kLlHint = (e, k) => /^eps/.test(k) && e.llindar && e.llindar.etiqueta ? `<br><span class="hint" data-llindar>${escD(e.llindar.etiqueta)}</span>` : '';
+// Una campanya que es tria per l'error de lectura surt ordenada per l'error, no pel rang Pareto.
+function kOrdre(e){
+  const err = (KC.v.metriques || []).find(m => m.startsWith('error_') && (e.columnes || []).includes(m));
+  return KC.ordre[e.nom] || {k: err || 'pareto_rang', asc: true};
+}
 function kTaula(e){
   const cols = [{k: 'nom', t: 'nom'}, {k: 'hash', t: 'hash'}, {k: 'ronda', t: 'ronda'}, {k: 'n', t: 'n'}, {k: 'pareto_rang', t: 'rang Pareto'},
     {k: 'robusta', t: 'robusta'},
     ...(KC.v.metriques || []).filter(m => (e.columnes || []).includes(m))
       .map(m => ({k: m, t: m, sig: (e.columnes || []).includes(m + '_sig') ? m + '_sig' : null, formula: (KC.v.formules_metriques || {})[m]})),
     {k: 'g4', t: 'verificat a G4'}];
-  const ord = KC.ordre[e.nom] || {k: 'pareto_rang', asc: true};
+  const ord = kOrdre(e);
   const val = (c, k) => k === 'g4' ? (c.g4 || []).length : c[k];
   const rows = [...(e.candidats || [])].sort((a, b) => kCmp(val(a, ord.k), val(b, ord.k), ord.asc));
   const head = cols.map(c => `<th data-st="${escD(e.nom)}" data-c="${escD(c.k)}" style="cursor:pointer" title="${escD('ordena' + (c.formula ? ' · ' + c.formula : ''))}">${escD(c.t)}${ord.k === c.k ? (ord.asc ? ' ▲' : ' ▼') : ''}${kLlHint(e, c.k)}</th>`).join('');
@@ -8549,7 +8554,7 @@ document.getElementById('k-out').addEventListener('click', e => {
   if(fx){ fxObre(KC.id, fx.dataset.fxRel, fx.dataset.fxNom); return; }   // FITXERS-UI: visor de només lectura
   const th = e.target.closest('th[data-st]');
   if(th){
-    const st = th.dataset.st, c = th.dataset.c, o = KC.ordre[st] || {k: 'pareto_rang', asc: true};
+    const st = th.dataset.st, c = th.dataset.c, o = kOrdre((KC.v.etapes || []).find(e => e.nom === st) || {nom: st});
     KC.ordre[st] = o.k === c ? {k: c, asc: !o.asc} : {k: c, asc: true};
     kPinta(); return;
   }
@@ -8700,7 +8705,7 @@ function nzPintaLlista(){
     (c.substituïda ? `<span class="tag t-no" data-subst-a>substituïda${c.substituïda.per ? ' → ' + escD(c.substituïda.per) : ''}</span>` : '') + `</button>`;
   const perMes = l => l.map((c, i) => (i === 0 || nzMes(c) !== nzMes(l[i - 1]) ? `<h3 class="n-mes">${escD(nzMes(c))}</h3>` : '') + item(c)).join('');
   const cerca = ((Q('#n-cerca') || {}).value || '').trim().toLowerCase();
-  const vistes = (NZ_ESTAT ? KC.lista.filter(c => clau(c) === NZ_ESTAT) : KC.lista).filter(c => !cerca || c.id.toLowerCase().includes(cerca));
+  const vistes = (NZ_ESTAT ? KC.lista.filter(c => clau(c) === NZ_ESTAT) : KC.lista).filter(c => nzBase(c.id) === c.id || !KC.lista.some(x => x.id === nzBase(c.id))).filter(c => !cerca || c.id.toLowerCase().includes(cerca));
   const princ = vistes.filter(c => c.grup === 'principal'), altres = vistes.filter(c => c.grup !== 'principal');
   const selAltres = altres.some(c => c.id === (NZ.sel && NZ.sel.id));
   Q('#n-camps').innerHTML = (perMes(princ) || `<div class="hint">${NZ_ESTAT ? 'Cap campanya principal amb aquest estat.' : 'Cap campanya amb manifest ni proposta.'}</div>`) +
@@ -8712,7 +8717,7 @@ function nzMarcaLlista(){
   const s = NZ.sel || {}, d = NZ.dis;
   const cur = d ? (d.volta || {}).id : (['camp', 'form', 'passos'].includes(s.k) ? s.id : null);
   const kind = d ? (d.volta || {}).k : s.k === 'portes' ? 'nova' : s.k;
-  QA('#n-llista [data-id]').forEach(b => b.classList.toggle('on', !!cur && b.dataset.id === cur));
+  QA('#n-llista [data-id]').forEach(b => b.classList.toggle('on', !!cur && b.dataset.id === nzBase(cur)));
   QA('#n-llista [data-k]').forEach(b => b.classList.toggle('on', b.dataset.k === kind));
 }
 function nzHash(){
@@ -8759,11 +8764,14 @@ let NZ_SEQ = 0;
 async function npTe(id){
   try { return ((await api('/api/passos/llista')).campanyes || []).some(c => c.id === id); } catch(e){ return false; }
 }
+// neudet desa la taula de candidats d'una campanya del marc a `<id>_resultats` (`scripts/disseny/marc_resultats.py`): «Resultats» hi porta.
+const nzBase = id => String(id || '').replace(/_resultats$/, '');
+const nzTeRes = id => (KC.lista || []).some(c => c.id === id + '_resultats');
 function npBarra(){
-  const s = NZ.sel || {}, hi = !NZ.dis && !!s.id && s.id === NP.amb && ['camp', 'form', 'passos'].includes(s.k);
+  const s = NZ.sel || {}, hi = !NZ.dis && !!s.id && nzBase(s.id) === NP.amb && ['camp', 'form', 'passos'].includes(s.k);
   Q('#n-vista').hidden = !hi;
   Q('#n-passos').hidden = !(hi && s.k === 'passos');
-  const c = (KC.lista || []).find(x => x.id === s.id);
+  const c = (KC.lista || []).find(x => x.id === nzBase(s.id));
   QA('#n-vista button').forEach(b => b.classList.toggle('on', (b.dataset.nv === 'passos') === (s.k === 'passos')));
   Q('#n-vista [data-nv="def"]').textContent = c && c.estat_yaml !== 'proposta' ? 'Resultats' : 'Definició';
 }
@@ -8791,13 +8799,14 @@ async function nzPassos(id){
 Q('#n-camp').addEventListener('click', e => {
   const b = e.target.closest('[data-nv]');
   if(!b) return;
-  const id = (NZ.sel || {}).id;
+  const id = nzBase((NZ.sel || {}).id);
   (b.dataset.nv === 'passos' ? nzPassos(id) : nzCampanya(id, true)).catch(err => nzErr(err.message));
 });
 async function nzCampanya(id, def){
   const seq = ++NZ_SEQ;
   NZ.dis = null;
-  if(id){ const te = await npTe(id); if(seq !== NZ_SEQ) return; NP.amb = te ? id : null; if(te && !def) return (NZ.ultima = id, nzPassos(id)); }
+  if(def && nzTeRes(id)) id += '_resultats';
+  if(id){ const b = nzBase(id), te = await npTe(b); if(seq !== NZ_SEQ) return; NP.amb = te ? b : null; if(!te && nzTeRes(b)) id = b + '_resultats'; if(te && !def && b === id) return (NZ.ultima = id, nzPassos(id)); }
   if(!id){
     NZ.sel = {k: 'camp', id: null}; nzVeu();
     return kErr('neudet no té cap campanya a disseny/campanyes/ (cal un campanya.yaml).');
