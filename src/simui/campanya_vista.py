@@ -612,7 +612,7 @@ def _candidats(nom: str, rows: Sequence[Dict[str, str]], doc: Optional[Dict[str,
     vistos = set()
     for r in rows:
         h = (r.get("hash") or "").strip()
-        c: Dict[str, Any] = {k: (v if k in _TEXT else _num(v)) for k, v in r.items() if k is not None}
+        c: Dict[str, Any] = {k: (v if k in _TEXT or k.startswith(("tria_", "talls_")) else _num(v)) for k, v in r.items() if k is not None}   # tria i talls: text de neudet
         c["hash"] = h
         jc = tubs.get(h)
         c["amb_tubs"] = jc is not None

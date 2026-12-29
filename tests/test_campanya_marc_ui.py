@@ -179,7 +179,7 @@ def test_el_pas_a_pas_es_veu_dins_de_l_espai_de_campanyes():
     neudet = INDEX[INDEX.index('id="pg-neudet"'):INDEX.index('id="n-dis"')]
     assert 'id="n-vista"' in neudet and 'id="n-passos"' in neudet
     obre = INDEX.split("async function nzCampanya(id, def){")[1].split("\n}\n")[0]
-    assert "if(te && !def)" in obre and "nzPassos(id)" in obre
+    assert "if(te && !def && b === id)" in obre and "nzPassos(id)" in obre   # `<id>_resultats` obre la taula, no el pas a pas
     assert "div.innerHTML = psTot(NP.d, NP.i)" in INDEX          # la mateixa vista que al Laboratori, no una còpia
     assert "Veure-la a «Campanya pas a pas»" not in INDEX
 
