@@ -119,6 +119,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/campanya/vista":
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             self._tracta(api.campanya_vista, q.get("id", ""))
+        elif path == "/api/campanya/simulacre":               # «Prova amb un espectre»: només lectura
+            q = {k: v[0] for k, v in parse_qs(url.query).items()}
+            self._tracta(api.campanya_simulacre, q.get("id", ""), q.get("nom", ""))
         elif path == "/api/campanya/carrega":
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             self._tracta(api.campanya_carrega, q.get("id", ""))

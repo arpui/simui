@@ -511,6 +511,7 @@ a.fx{color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline
     <div id="d-nota"></div>
     <div id="d-viol"></div>
     <div id="d-esc"></div>
+    <div id="d-simulacre"></div>
     <div id="d-visor">
       <div class="dgrid" id="d-dib">
         <div class="svgbox" id="d-xy"></div>
@@ -8647,7 +8648,8 @@ async function nzFull(camp, hash){
     throw new Error(`la campanya ${camp} no és a la llista de neudet (disseny/campanyes/)`);
   await nzCampanya(camp, true);
   // etapes multi-motor: els candidats són a cada `motors[]`, no a l'arrel de l'etapa
-  const cand = ((KC.v && KC.v.etapes) || []).flatMap(x => [...(x.candidats || []), ...(x.motors || []).flatMap(m => m.candidats || [])]).find(c => c.hash === hash);
+  const cand = ((KC.v && KC.v.etapes) || []).flatMap(x => [...(x.candidats || []), ...(x.motors || []).flatMap(m => m.candidats || [])])
+    .concat((((KC.v && KC.v.algorisme) || {}).demandes || []).flatMap(x => x.geometries || [])).find(c => c.hash === hash);   // i les geometries de l'algorisme
   return nzObreCandidat({hash, nom: cand ? cand.nom : hash, de: camp});
 }
 // La llista es torna a llegir en cada visita: una proposta desada des del formulari hi ha d'aparèixer.
@@ -9402,6 +9404,7 @@ async function nzObreCandidat(c){
   dInformes(c); dEspectro(c);                                                  // ESPECTRO-UI: en paral·lel, no bloqueja el visor
   dDieaway(c);                                                   // DIEAWAY: ídem (sense la clau de neudet, no surt res)
   dFluencia(c);                                                  // FLUENCIA-3D: ídem (sense el .npz de simphy, el motiu)
+  dSimulacre(c);                                                 // SIMULACRE: «Prova amb un espectre», només si neudet l'ha escrit
   dEscenari(c);                                                  // FITXA-ESCENARI: el component únic del formulari, amb l'escenari de neudet
   await dInit();
   const vigent = () => NZ.dis && NZ.dis.hash === c.hash;
@@ -9422,6 +9425,95 @@ async function nzObreCandidat(c){
   dCampSet(c.de);
   dTantejaEstat();
   return rLoad();
+}
+// SIMULACRE-UI-BEGIN — «Prova amb un espectre»: tot surt de `neudet_simulacre_candidat_v1`; aquí només es tria, es canvia d'unitats i es dibuixa.
+const SM_ORIGEN = {cataleg_S2: 'catàleg S2', sag4n_extern: 'extern (SaG4n)', cf252: 'Cf-252', mescla: 'mescla', prova_fora_S2: 'prova fora de S2'};
+const SM_CLASSE = {fissio: 'fissió', '(alfa,n)': '(α,n)', mescla: 'mescla', altres: 'altres'};
+const smE = x => String(Number(x.toPrecision(3))).replace('.', ',');
+const smN = N => N === 1e6 ? '10⁶' : N === 1e8 ? '10⁸' : fmtNum(N);
+const smNeu = x => x == null ? '—' : typeof x === 'number' ? fmtNum(x) : escD(x);
+const smVal = (f, N, u) => u === 'n' ? fmtNum(f * N) : (100 * f).toFixed(1) + ' %';
+// La tria, sempre vàlida: si la combinació no hi és, s'agafa la primera que neudet sí que ha escrit.
+function smTria(d, sel){
+  const esp = d.espectres.find(e => e.id === sel.esp) || d.espectres[0];
+  const exp = d.exposicions.find(e => e.id === sel.exp) || d.exposicions[0];
+  const dels = d.resultats.filter(r => r.espectre === esp.id && r.exposicio === exp.id);
+  const r = dels.find(r => r.S === sel.S) || dels[0] || null;
+  return {esp, exp, r, hiHaS: dels.map(r => r.S), u: sel.u === 'n' ? 'n' : 'pct'};
+}
+function smGrafic(fin, r, N, u){
+  const W = 640, H = 240, X0 = 64, Y0 = 200, A = 180;
+  const max = Math.max(...r.finestres.flatMap(f => [f.real.fraccio, f.nomes_S.max, f.recuperat.fraccio + f.recuperat.mes_menys])) || 1;
+  const y = v => Y0 - A * Math.min(Math.max(v, 0), max) / max, pas = (W - X0 - 8) / fin.length, b = Math.min(pas / 4, 40);
+  let g = '';
+  for(const t of [0, .5, 1]) g += `<line x1="${X0}" x2="${W - 8}" y1="${y(t * max)}" y2="${y(t * max)}" stroke="var(--line)"/>` +
+    `<text x="${X0 - 6}" y="${y(t * max) + 4}" text-anchor="end" font-size="11" fill="currentColor">${smVal(t * max, N, u)}</text>`;
+  fin.forEach((w, i) => {
+    const f = r.finestres[i], x = X0 + pas * i + (pas - 3 * b - 8) / 2, m = x + 2 * (b + 4) + b / 2, e = f.recuperat;
+    g += `<rect data-sm="real" x="${x}" y="${y(f.real.fraccio)}" width="${b}" height="${Y0 - y(f.real.fraccio)}" fill="#475569"><title>real ${smVal(f.real.fraccio, N, u)}</title></rect>` +
+      `<rect data-sm="banda" x="${x + b + 4}" y="${y(f.nomes_S.max)}" width="${b}" height="${y(f.nomes_S.min) - y(f.nomes_S.max)}" fill="#d97706" opacity=".25"><title>només S: de ${smVal(f.nomes_S.min, N, u)} a ${smVal(f.nomes_S.max, N, u)}</title></rect>` +
+      `<line x1="${x + b + 4}" x2="${x + 2 * b + 4}" y1="${y(f.nomes_S.fraccio)}" y2="${y(f.nomes_S.fraccio)}" stroke="#d97706" stroke-width="2"/>` +
+      `<rect data-sm="detector" x="${x + 2 * (b + 4)}" y="${y(e.fraccio)}" width="${b}" height="${Y0 - y(e.fraccio)}" fill="#1f6f8b"><title>detector ${smVal(e.fraccio, N, u)} ± ${smVal(e.mes_menys, N, u)}</title></rect>` +
+      `<path data-sm="error" d="M${m} ${y(e.fraccio - e.mes_menys)}V${y(e.fraccio + e.mes_menys)}M${m - 6} ${y(e.fraccio - e.mes_menys)}h12M${m - 6} ${y(e.fraccio + e.mes_menys)}h12" stroke="currentColor" stroke-width="1.5" fill="none"/>` +
+      `<text x="${X0 + pas * (i + .5)}" y="${Y0 + 18}" text-anchor="middle" font-size="12" fill="currentColor">${smE(w.E0_MeV)}–${smE(w.E1_MeV)} MeV</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px" role="img" aria-label="real, només la suposició i detector, per finestra">${g}</svg>` +
+    '<div class="hint"><span style="color:#475569">■</span> real · <span style="color:#d97706">■</span> només S, sense detector (la banda, el que permet; la ratlla, el valor) · <span style="color:#1f6f8b">■</span> detector, L ± σ</div>';
+}
+function smHtml(R, sel){
+  if(!R.te) return '';
+  if(!R.demandes.length) return `<h2>Prova amb un espectre</h2><div class="hint" data-sm="pendent">Pendent: neudet no ha escrit el simulacre d'aquest candidat (només n'hi pot haver per als que tenen Geant4). S'hi fa amb <code>${escD(R.ordre)}</code>.</div>`;
+  const D = R.demandes[sel.dem || 0] || R.demandes[0], d = D.dades, t = smTria(d, sel), e = t.esp, N = t.exp.N;
+  const tria = (k, nom, ops) => `<label style="display:inline-block;margin-right:12px">${nom}<br><select data-smk="${k}">${ops.map(o =>
+    `<option value="${escD(String(o.v))}"${o.on ? ' selected' : ''}${o.no ? ' disabled' : ''}>${escD(o.t)}</option>`).join('')}</select></label>`;
+  let h = '<h2>Prova amb un espectre</h2><div>' +
+    (R.demandes.length > 1 ? tria('dem', 'Demanda', R.demandes.map((x, i) => ({v: i, t: x.dades.demanda, on: x === D}))) : '') +
+    tria('esp', 'Espectre', d.espectres.map(x => ({v: x.id, t: `${x.nom} · ${SM_ORIGEN[x.origen] || x.origen}`, on: x.id === e.id}))) +
+    tria('S', 'Suposició S', d.nivells_S.map(x => ({v: x.id, t: `${x.id} · ${x.nom}${t.hiHaS.includes(x.id) ? '' : ' (no té sentit amb aquesta font)'}`, on: t.r && t.r.S === x.id, no: !t.hiHaS.includes(x.id)}))) +
+    tria('exp', 'Exposició N', d.exposicions.map(x => ({v: x.id, t: `${smN(x.N)} · ${x.calibrat ? 'calibrat' : 'sense calibrar'}`, on: x.id === t.exp.id}))) +
+    tria('u', 'Unitats', [{v: 'pct', t: "% de l'espectre", on: t.u === 'pct'}, {v: 'n', t: 'neutrons absoluts', on: t.u === 'n'}]) + '</div>';
+  const notes = [`${SM_ORIGEN[e.origen] || e.origen}, ${SM_CLASSE[e.classe] || e.classe}`];
+  if(e.fraccio_sobre_10MeV > 0) notes.push(`el ${(100 * e.fraccio_sobre_10MeV).toFixed(1)} % és per sobre de 10 MeV i no es llegeix`);
+  if(e.blanc_exclos_S2) notes.push('el blanc és exclòs de S2');
+  if(e.blanc_pes_zero) notes.push('el blanc té pes zero a la campanya');
+  if(!t.r) return h + `<div class="bad">neudet no ha escrit cap resultat per a aquesta font amb aquesta exposició (${escD(D.fitxer)}).</div>`;
+  const r = t.r, nv = d.nivells_S.find(x => x.id === r.S) || {descripcio: ''};
+  h += `<div class="hint" data-sm="espectre">${escD(notes.join(' · '))}. ${escD(r.S)}: ${escD(nv.descripcio)}.</div>` +
+    (r.font_dins_S === false ? `<div class="bad" data-sm="fora">Aquesta font NO compleix la suposició ${escD(r.S)}.</div>` :
+      r.font_dins_S === null ? '<div class="hint">No s\'ha comprovat si la font compleix la suposició.</div>' : '') +
+    `<div class="panel" data-sm="veredicte"><b>Decisió: ${escD(r.decisio.sortida)}</b> — ${escD(r.decisio.motiu)}<br>` +
+    `Comptes detectats: <b>${fmtNum(r.comptes.total)}</b> en ${r.comptes.canals_llegits} canals llegits, de ${smN(N)} neutrons emesos.</div>` +
+    smGrafic(d.finestres, r, N, t.u) +
+    '<div class="tblwrap"><table><tr><th>finestra (MeV)</th><th>real</th><th>només S</th><th>recuperat ±</th><th>desviació</th><th>tolerància</th><th>decisió</th></tr>' +
+    d.finestres.map((w, i) => {
+      const f = r.finestres[i], v = x => smVal(x, N, t.u), dv = f.recuperat.fraccio - f.real.fraccio;
+      return `<tr><td>${smE(w.E0_MeV)}–${smE(w.E1_MeV)}</td><td>${v(f.real.fraccio)}</td><td>${v(f.nomes_S.fraccio)} <span class="hint">(${v(f.nomes_S.min)} a ${v(f.nomes_S.max)})</span></td>` +
+        `<td>${v(f.recuperat.fraccio)} ± ${v(f.recuperat.mes_menys)}</td><td>${dv < 0 ? '−' : '+'}${v(Math.abs(dv))}</td>` +
+        `<td>± ${v(f.tolerancia)} <span class="hint">${f.real_dins_tolerancia ? 'dins' : 'fora'}</span></td>` +
+        `<td title="${escD(f.decisio.motiu)}">${escD(f.decisio.sortida)}</td></tr>`;
+    }).join('') + '</table></div>';
+  const p = D.procedencia, mo = d.motor;
+  return h + (mo ? `<div class="hint" data-sm="motor">Lector: <b>${escD(mo.lector)}</b>. Comptes: ${escD(mo.comptes)}. Neutrons del lector: ${smNeu(mo.neutrons_lector)}; dels comptes: ${smNeu(mo.neutrons_comptes)}.</div>` :
+      '<div class="bad" data-sm="motor">El fitxer no diu el <code>motor</code> (és d\'abans que neudet l\'escrivís): no se sap amb quin lector ni d\'on surten els comptes. Cal tornar-lo a generar.</div>') +
+    `<div class="hint">Talls declarats: ${d.talls_MeV.map(smE).join(' i ')} MeV. És un sol detector i un sol sorteig: un exemple, no una estadística. «Real» només se sap perquè és un simulacre.<br>` +
+    `<code>${escD(D.fitxer)}</code> · ${p.falta ? escD(p.falta) : `neudet ${escD(p.neudet || '?')}${p.brut ? ' (amb canvis sense commatar)' : ''} · ${escD(p.script || '')}`} · ronda ${d.ronda}</div>`;
+}
+// SIMULACRE-UI-END
+const SM = {sel: {}, R: null, seq: 0};
+function smPinta(){
+  const w = Q('#d-simulacre');
+  w.innerHTML = smHtml(SM.R, SM.sel);
+  w.querySelectorAll('[data-smk]').forEach(s => s.onchange = () => { SM.sel[s.dataset.smk] = s.dataset.smk === 'dem' ? Number(s.value) : s.value; smPinta(); });
+}
+async function dSimulacre(c){
+  const seq = ++SM.seq, w = Q('#d-simulacre');
+  w.innerHTML = ''; SM.R = null;
+  if(!c || !c.de || !c.nom) return;
+  try {
+    const R = await api(`/api/campanya/simulacre?id=${encodeURIComponent(c.de)}&nom=${encodeURIComponent(c.nom)}`);
+    if(seq !== SM.seq) return;
+    SM.R = R; smPinta();
+  } catch(e){ if(seq === SM.seq) w.innerHTML = `<h2>Prova amb un espectre</h2><div class="bad pre">${escD(e.message)}</div>`; }
 }
 // FITXA-ESCENARI: la fitxa d'un candidat de campanya NO dibuixa res pròpiament: demana a neudet `escenari_expandit` del candidat (hash + etapa)
 // i el pinta amb el MATEIX component del formulari (`escResHtml` + `escDibuixa`: planta, alçat, perfil, 3D i llesques dels cossos de neudet).

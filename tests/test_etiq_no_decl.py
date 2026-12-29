@@ -398,7 +398,11 @@ def test_el_cens_porta_el_mateix_joc_de_claus_que_el_flux():
         # 12-22 (1 campanya): ESP3-DISS-F01, Fase 0 tancada, manifest nou a `main` de neudet
             "dis_f0": "f4ca4eaa",
     }
-    conesgut = set(DESPRES_DE_06DE072) | set(DESPRES_DE_MB10A_D01)
+    # 12-29 (3 campanyes: 99358777): els `<id>_resultats`, la taula de totes les geometries d'una campanya
+    DESPRES_DE_RESULTATS = {
+        "fin_caixa_04_resultats": "99358777", "fin_caixa_03_resultats": "99358777", "fin_58x50_01_resultats": "99358777",
+    }
+    conesgut = set(DESPRES_DE_06DE072) | set(DESPRES_DE_MB10A_D01) | set(DESPRES_DE_RESULTATS)
     noms = {d.name for d in ds}
     assert set(DESPRES_DE_06DE072) <= noms and len(DESPRES_DE_06DE072) == 31, set(DESPRES_DE_06DE072) - noms
     # Divergència fixada (23-12): `dis_f0` surt de l'energia mitjana i neudet la retira a `claude/task-6jn58g`;
@@ -406,9 +410,10 @@ def test_el_cens_porta_el_mateix_joc_de_claus_que_el_flux():
     opcionals = {"dis_f0"}
     assert set(DESPRES_DE_MB10A_D01) - opcionals <= noms and len(DESPRES_DE_MB10A_D01) == 103, \
         set(DESPRES_DE_MB10A_D01) - opcionals - noms
-    esperats = 164 - len(opcionals - noms)
+    assert set(DESPRES_DE_RESULTATS) <= noms, set(DESPRES_DE_RESULTATS) - noms
+    esperats = 167 - len(opcionals - noms)
     assert len(ds) == esperats, f"són {len(ds)} manifests, no {esperats} (30 de `06de072` + 31 de DESPRES_DE_06DE072 + " \
-                           f"103 de DESPRES_DE_MB10A_D01): ({len(noms - conesgut)} fora de la llista); si n'hi ha " \
+                           f"103 de DESPRES_DE_MB10A_D01 + 3 de DESPRES_DE_RESULTATS): ({len(noms - conesgut)} fora de la llista); si n'hi ha " \
                            f"de nous, afegeix-los amb la seva comissió a la llista que els toqui"
     n_cens = 0
     for d in ds:

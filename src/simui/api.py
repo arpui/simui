@@ -41,6 +41,7 @@ from . import campanya_check as CC
 from . import campanya_geometria as GEO
 from . import algorisme_vista as AV
 from . import campanya_vista as CV
+from . import simulacre as SM
 from . import campanya_llindar as LL
 from . import campanya_desa as CD
 from . import inventari as INV
@@ -552,6 +553,11 @@ def campanya_vista(id_: str) -> Dict[str, Any]:
         v["algorisme"] = alg
         AV.estat_etapes(v.get("etapes") or [], CV._yaml(d / "campanya.yaml").get("etapes") or {}, alg)
     return v
+
+
+def campanya_simulacre(id_: str, candidat: str) -> Dict[str, Any]:
+    """«Prova amb un espectre»: el `simulacre/<candidat>.json` de neudet (`simulacre.simulacre`)."""
+    return SM.simulacre(id_, candidat)
 
 
 def _blocs_algorisme() -> Dict[str, Dict[str, Any]]:
